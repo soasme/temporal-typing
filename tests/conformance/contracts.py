@@ -40,7 +40,20 @@ def mutating(xs: list[int]) -> Annotated[int, Ensures(lambda xs, result: result 
     return len(xs)
 
 
+def scaled(n: int, *, by: int) -> Annotated[int, Ensures(lambda n, by, result: result == n * by)]:
+    return n * by
+
+
+def keyword_only(n: int, *, k: int = 1) -> int:  # E: unsupported
+    return n + k
+
+
+def calls_keyword_only(n: int) -> Annotated[int, Ensures(lambda n, result: result == keyword_only(n))]:
+    return n + 1
+
+
 halve_model = Model(halve, domains={Nat: range(10)})
+scaled_model = Model(scaled, domains={int: range(3)})
 halve_missing = Model(halve)  # E: missing-domain
 halve_extras = Model(halve, domains={Nat: range(10)}, actions=["x"])  # E: bad-model
 plain_model = Model(prime)  # E: bad-model

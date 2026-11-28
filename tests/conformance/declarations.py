@@ -82,6 +82,12 @@ class Roles:
     def pick(self, k: int) -> Pure[int]:
         return k
 
+    def keyword_arity(self) -> Annotated[None, Action(lambda s: s.scaled(1, 2) > 0)]:  # E: bad-arity
+        self.g = 4
+
+    def scaled(self, k: int, *, by: int = 2) -> Pure[int]:
+        return k * by
+
     @staticmethod
     def helper() -> Pure[int]:  # E: unsupported
         return 0
