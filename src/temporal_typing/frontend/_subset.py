@@ -1,0 +1,691 @@
+"""The Python a checker must give its meaning to (checker.md §4), and its levels.
+
+``Checker.expression`` checks a predicate: every name is known, every
+construct is in the subset, and nothing is above the clause's level.
+``Checker.body`` checks a method or function body, and finds the state it
+writes and the methods it calls.
+"""
+
+from __future__ import annotations
+
+import ast
+from dataclasses import dataclass, field
+from typing import Optional, Protocol
+
+from ._load import Builtin, Def, Lib, Loader, Module, Report, Unresolved
+from ._values import class_kind, enum_members
+
+CONSTANT, STATE, ACTION, TEMPORAL = 0, 1, 2, 3
+LEVELS = {CONSTANT: "the constants", STATE: "one state", ACTION: "a step", TEMPORAL: "a behaviour"}
+
+TEMPORAL_PRIMITIVES = {"always": 1, "eventually": 1, "leads_to": 2}
+FAIRNESS_PRIMITIVES = frozenset({"weak_fairness", "strong_fairness"})
+BUILTIN_ARITY: dict[str, tuple[int, Optional[int]]] = {
+    "len": (1, 1),
+    "abs": (1, 1),
+    "min": (1, None),
+    "max": (1, None),
+    "sum": (1, 1),
+    "all": (1, 1),
+    "any": (1, 1),
+    "range": (1, 3),
+    "enumerate": (1, 1),
+    "sorted": (1, 1),
+    "reversed": (1, 1),
+    "zip": (1, None),
+    "tuple": (0, 1),
+    "list": (0, 1),
+    "set": (0, 1),
+    "frozenset": (0, 1),
+    "dict": (0, 1),
+}
+VALUE_METHODS = frozenset(
+    {
+        "union", "intersection", "difference", "symmetric_difference", "issubset", "issuperset", "isdisjoint",
+        "keys", "values", "items", "get", "index", "count", "copy",
+    }
+)
+MUTATORS = frozenset(
+    {
+        "append", "extend", "insert", "pop", "remove", "clear", "sort", "reverse", "add", "discard", "update",
+        "difference_update", "intersection_update", "symmetric_difference_update", "popitem", "setdefault",
+    }
+)
+FRESH_CALLS = frozenset({"list", "tuple", "set", "frozenset", "dict", "sorted"})
+
+
+class Members(Protocol):
+    """What a receiver ``s`` or ``self`` has: the kind of each member, and an operator's or action's arity."""
+
+    def kind(self, name: str) -> Optional[str]: ...
+
+    def arity(self, name: str) -> tuple[int, int]: ...
+
+
+@dataclass
+class Scope:
+    module: Module
+    label: str
+    limit: int
+    members: Optional[Members] = None
+    receiver: Optional[str] = None
+    names: dict[str, int] = field(default_factory=dict)
+    fairness: bool = False
+    in_body: bool = False
+    writes: bool = False
+    locals: dict[str, str] = field(default_factory=dict)
+    """In a body, how each local came to be: "param", "alias" (it may share a value) or "fresh"."""
+
+
+@dataclass
+class BodyFacts:
+    """What a body does: the state it writes and the methods and functions it calls."""
+
+    writes: set[str] = field(default_factory=set)
+    calls: set[str] = field(default_factory=set)
+    functions: set[int] = field(default_factory=set)
+    asserts: int = 0
+
+
+class Checker:
+    def __init__(self, loader: Loader, report: Report) -> None:
+        self.loader = loader
+        self.report = report
+        self.checked_functions: dict[int, bool] = {}
+
+    def error(self, scope: Scope, node: ast.AST, code: str, message: str) -> None:
+        self.report.add(scope.module.at(node), code, message)
+
+    # -- expressions ------------------------------------------------------
+
+    def expression(self, scope: Scope, node: ast.expr) -> int:
+        """Check ``node`` and give its level."""
+        return self._expr(scope, node, facts=None)
+
+    def _raise_to(self, scope: Scope, node: ast.AST, level: int) -> int:
+        if level > scope.limit:
+            self.error(
+                scope,
+                node,
+                "level-error",
+                f"{scope.label} is about {LEVELS[scope.limit]}, but {ast.unparse(node)} is about {LEVELS[level]}",
+            )
+        return level
+
+    def _exprs(self, scope: Scope, nodes: list[ast.expr], facts: Optional[BodyFacts]) -> int:
+        return max((self._expr(scope, n, facts) for n in nodes), default=CONSTANT)
+
+    def _expr(self, scope: Scope, node: ast.expr, facts: Optional[BodyFacts]) -> int:
+        if isinstance(node, ast.Constant):
+            if node.value is None or isinstance(node.value, (bool, int, str)):
+                return CONSTANT
+            kind = "..." if node.value is Ellipsis else type(node.value).__name__
+            self.error(scope, node, "unsupported", f"a {kind} has no meaning a checker can give it")
+            return CONSTANT
+        if isinstance(node, ast.Name):
+            return self._name(scope, node)
+        if isinstance(node, ast.Attribute):
+            return self._attribute(scope, node, facts)
+        if isinstance(node, ast.BoolOp):
+            return self._exprs(scope, node.values, facts)
+        if isinstance(node, ast.UnaryOp):
+            if isinstance(node.op, ast.Invert):
+                self.error(scope, node, "unsupported", "~ is not supported")
+            return self._expr(scope, node.operand, facts)
+        if isinstance(node, ast.BinOp):
+            if isinstance(node.op, ast.Div):
+                self.error(scope, node, "unsupported", "/ gives a float; use //")
+            elif isinstance(node.op, (ast.MatMult, ast.LShift, ast.RShift)):
+                self.error(scope, node, "unsupported", f"{ast.unparse(node)!r}: this operator is not supported")
+            return self._exprs(scope, [node.left, node.right], facts)
+        if isinstance(node, ast.Compare):
+            for op, right in zip(node.ops, node.comparators):
+                if isinstance(op, (ast.Is, ast.IsNot)) and not any(
+                    isinstance(x, ast.Constant) and (x.value is None or isinstance(x.value, bool)) for x in (node.left, right)
+                ):
+                    self.error(scope, node, "unsupported", "is compares with None, True or False only; use ==")
+            return self._exprs(scope, [node.left, *node.comparators], facts)
+        if isinstance(node, ast.IfExp):
+            return self._exprs(scope, [node.test, node.body, node.orelse], facts)
+        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+            level = CONSTANT
+            for e in node.elts:
+                level = max(level, self._expr(scope, e.value if isinstance(e, ast.Starred) else e, facts))
+            return level
+        if isinstance(node, ast.Dict):
+            return self._exprs(scope, [*(k for k in node.keys if k is not None), *node.values], facts)
+        if isinstance(node, ast.Subscript):
+            level = self._expr(scope, node.value, facts)
+            s = node.slice
+            if isinstance(s, ast.Slice):
+                parts = [p for p in (s.lower, s.upper, s.step) if p is not None]
+                return max(level, self._exprs(scope, parts, facts))
+            return max(level, self._expr(scope, s, facts))
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            return self._comprehension(scope, node, facts)
+        if isinstance(node, ast.Call):
+            return self._call(scope, node, facts)
+        if isinstance(node, ast.Lambda):
+            self.error(scope, node, "unsupported", "a lambda is not a value here")
+            return CONSTANT
+        if isinstance(node, ast.NamedExpr):
+            self.error(scope, node, "unsupported", ":= is not supported")
+            return self._expr(scope, node.value, facts)
+        if isinstance(node, ast.JoinedStr):
+            self.error(scope, node, "unsupported", "f-strings are not supported")
+            return CONSTANT
+        if isinstance(node, ast.Starred):
+            self.error(scope, node, "unsupported", "* is supported inside a tuple, list or set display only")
+            return CONSTANT
+        self.error(scope, node, "unsupported", f"{type(node).__name__.lower()} expressions are not supported")
+        return CONSTANT
+
+    def _name(self, scope: Scope, node: ast.Name) -> int:
+        if node.id in scope.names:
+            level = scope.names[node.id]
+            if level >= ACTION:
+                return self._raise_to(scope, node, level)
+            return level
+        if node.id in ("True", "False", "None"):
+            return CONSTANT
+        if node.id == scope.receiver:
+            self.error(scope, node, "unsupported", f"{node.id} is the state; use its fields, as in {node.id}.x")
+            return STATE
+        b = self.loader.resolve(scope.module, node)
+        if isinstance(b, Def):
+            if isinstance(b.node, ast.ClassDef):
+                self.error(scope, node, "unsupported", f"the class {b.name} is not a value; a model value is {b.name}('name')")
+            elif isinstance(b.node, ast.FunctionDef):
+                self.error(scope, node, "unsupported", f"the function {b.name} is not a value; call it")
+            return CONSTANT
+        if isinstance(b, Unresolved):
+            self.error(scope, node, "unresolved-import", f"{b.qualname} is imported from a module no search root holds")
+            return CONSTANT
+        if b is None:
+            self.error(scope, node, "unknown-name", f"{node.id!r} is not defined")
+            return CONSTANT
+        if isinstance(b, Lib) or isinstance(b, Builtin):
+            self.error(scope, node, "unsupported", f"{node.id} is not a value; call it")
+            return CONSTANT
+        self.error(scope, node, "unsupported", f"{node.id} has no meaning a checker can give it")
+        return CONSTANT
+
+    def _member(self, scope: Scope, node: ast.Attribute) -> Optional[str]:
+        """The kind of ``s.x``, reporting an unknown member."""
+        assert scope.members is not None
+        kind = scope.members.kind(node.attr)
+        if kind is None:
+            self.error(
+                scope, node, "unknown-name", f"{node.attr!r} is not a constant, variable, operator or action of the specification"
+            )
+        return kind
+
+    def _attribute(self, scope: Scope, node: ast.Attribute, facts: Optional[BodyFacts]) -> int:
+        if isinstance(node.value, ast.Name) and node.value.id == scope.receiver and scope.members is not None:
+            kind = self._member(scope, node)
+            if kind == "constant":
+                return CONSTANT
+            if kind in ("state", "ghost"):
+                return self._raise_to(scope, node, STATE)
+            if kind == "property":
+                return self._raise_to(scope, node, STATE)
+            if kind == "operator":
+                self.error(scope, node, "unsupported", f"{node.attr} is an operator; call it, as in {ast.unparse(node)}()")
+            elif kind == "action":
+                self.error(scope, node, "unsupported", f"{node.attr} is an action, not a value")
+            elif kind == "method":
+                self.error(scope, node, "unsupported", f"{node.attr} is a method; call it")
+            return STATE
+        owner = self.loader.resolve(scope.module, node.value)
+        if isinstance(owner, Def) and isinstance(owner.node, ast.ClassDef) and class_kind(self.loader, owner) == "enum":
+            if node.attr not in enum_members(owner):
+                self.error(scope, node, "unknown-name", f"{owner.name} has no member {node.attr!r}")
+            return CONSTANT
+        b = self.loader.resolve(scope.module, node)
+        if isinstance(b, Def) and not isinstance(b.node, (ast.ClassDef, ast.FunctionDef)):
+            return CONSTANT
+        if b is not None and not isinstance(b, Def):
+            if isinstance(b, Unresolved):
+                self.error(scope, node, "unresolved-import", f"{b.qualname} is imported from a module no search root holds")
+            else:
+                self.error(scope, node, "unsupported", f"{ast.unparse(node)} is not a value; call it")
+            return CONSTANT
+        self.error(scope, node, "unsupported", f"{ast.unparse(node)}: attributes of values are not supported")
+        return self._expr(scope, node.value, facts)
+
+    def _comprehension(self, scope: Scope, node: ast.expr, facts: Optional[BodyFacts]) -> int:
+        assert isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp))
+        saved = dict(scope.names)
+        level = CONSTANT
+        try:
+            for gen in node.generators:
+                if gen.is_async:
+                    self.error(scope, gen, "unsupported", "async comprehensions are not supported")
+                it = self._expr(scope, gen.iter, facts)
+                level = max(level, it)
+                for name in self._targets(scope, gen.target):
+                    scope.names[name] = it
+                level = max(level, self._exprs(scope, gen.ifs, facts))
+            if isinstance(node, ast.DictComp):
+                level = max(level, self._exprs(scope, [node.key, node.value], facts))
+            else:
+                level = max(level, self._expr(scope, node.elt, facts))
+        finally:
+            scope.names = saved
+        return level
+
+    def _targets(self, scope: Scope, target: ast.expr) -> list[str]:
+        if isinstance(target, ast.Name):
+            return [target.id]
+        if isinstance(target, (ast.Tuple, ast.List)):
+            return [n for t in target.elts for n in self._targets(scope, t)]
+        self.error(scope, target, "unsupported", f"cannot bind {ast.unparse(target)}; bind names or tuples of names")
+        return []
+
+    def _arity(self, scope: Scope, node: ast.Call, name: str, low: int, high: Optional[int]) -> None:
+        n = len(node.args)
+        if n < low or (high is not None and n > high):
+            want = str(low) if low == high else f"{low} to {high}" if high is not None else f"at least {low}"
+            self.error(scope, node, "bad-arity", f"{name}() takes {want} argument{'s' if want != '1' else ''}, not {n}")
+
+    def _call(self, scope: Scope, node: ast.Call, facts: Optional[BodyFacts], action_ok: bool = False) -> int:
+        func = node.func
+        if any(isinstance(a, ast.Starred) for a in node.args) or any(k.arg is None for k in node.keywords):
+            self.error(scope, node, "unsupported", "* and ** in a call are not supported")
+            return CONSTANT
+        # s.member(...)
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == scope.receiver and scope.members is not None:
+            kind = self._member(scope, func)
+            level = self._exprs(scope, node.args, facts)
+            if node.keywords:
+                self.error(scope, node, "unsupported", f"call {func.attr} with positional arguments")
+            if kind is None:
+                return STATE
+            if kind in ("operator", "action", "method"):
+                low, high = scope.members.arity(func.attr)
+                self._arity(scope, node, func.attr, low, high)
+            if kind == "action":
+                if facts is not None:
+                    facts.calls.add(func.attr)
+                    return STATE
+                if not action_ok:
+                    self.error(
+                        scope, node, "misplaced-clause",
+                        f"{ast.unparse(node)} is an action; a predicate uses it as enabled({ast.unparse(node)}) or in a fairness formula",
+                    )
+                return max(level, STATE)
+            if kind == "method":
+                if facts is None:
+                    self.error(scope, node, "unsupported", f"{func.attr} is not Pure; a predicate calls Pure operators only")
+                else:
+                    facts.calls.add(func.attr)
+                return STATE
+            if kind == "operator":
+                if facts is not None:
+                    facts.calls.add(func.attr)
+                return self._raise_to(scope, node, max(level, STATE))
+            self.error(scope, node, "unsupported", f"{func.attr} is not callable")
+            return STATE
+        b = self.loader.resolve(scope.module, func)
+        if isinstance(b, Lib):
+            return self._primitive(scope, node, b.name, facts)
+        if isinstance(b, Builtin) and b.name in BUILTIN_ARITY:
+            if node.keywords:
+                self.error(scope, node, "unsupported", f"{b.name}() here takes no keyword arguments")
+            least, most = BUILTIN_ARITY[b.name]
+            self._arity(scope, node, b.name, least, most)
+            return self._args(scope, node, facts)
+        if isinstance(b, Def) and isinstance(b.node, ast.ClassDef):
+            if class_kind(self.loader, b) == "sort":
+                if len(node.args) != 1 or node.keywords or not (
+                    isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str) and node.args[0].value.isidentifier()
+                ):
+                    self.error(scope, node, "unsupported", f"{b.name}() takes one name, an identifier string")
+                return CONSTANT
+            self.error(scope, node, "unsupported", f"constructing a {b.name} is not supported")
+            return CONSTANT
+        if isinstance(b, Def) and isinstance(b.node, ast.FunctionDef):
+            if node.keywords:
+                self.error(scope, node, "unsupported", f"call {b.name} with positional arguments")
+            a = b.node.args
+            total = len(a.posonlyargs) + len(a.args)
+            self._arity(scope, node, b.name, total - len(a.defaults), total)
+            self.function(b)
+            if facts is not None:
+                facts.functions.add(id(b.node))
+            return self._args(scope, node, facts)
+        if isinstance(func, ast.Attribute) and b is None:
+            if func.attr in MUTATORS and func.attr not in VALUE_METHODS:
+                if facts is None:
+                    self.error(scope, node, "unsupported", f".{func.attr}() changes a value; a predicate changes nothing")
+                    return self._expr(scope, func.value, facts)
+                return max(self._mutation(scope, func.value, node, facts), self._args(scope, node, facts))
+            if func.attr in VALUE_METHODS:
+                return max(self._expr(scope, func.value, facts), self._args(scope, node, facts))
+            self.error(scope, node, "unsupported", f".{func.attr}() is not supported")
+            return self._args(scope, node, facts)
+        if isinstance(b, Unresolved):
+            self.error(scope, node, "unresolved-import", f"{b.qualname} is imported from a module no search root holds")
+            return CONSTANT
+        if b is None:
+            self.error(scope, node, "unknown-name", f"{ast.unparse(func)!r} is not defined")
+            return CONSTANT
+        self.error(scope, node, "unsupported", f"{ast.unparse(func)}() is not supported")
+        return CONSTANT
+
+    def _args(self, scope: Scope, node: ast.Call, facts: Optional[BodyFacts]) -> int:
+        level = CONSTANT
+        for a in node.args:
+            if isinstance(a, ast.GeneratorExp):
+                level = max(level, self._comprehension(scope, a, facts))
+            else:
+                level = max(level, self._expr(scope, a, facts))
+        return level
+
+    def _primitive(self, scope: Scope, node: ast.Call, name: str, facts: Optional[BodyFacts]) -> int:
+        if scope.in_body:
+            self.error(scope, node, "misplaced-clause", f"{name}() belongs in a predicate, not in a body")
+            return CONSTANT
+        kw = {k.arg: k.value for k in node.keywords}
+        if name in FAIRNESS_PRIMITIVES:
+            if not scope.fairness:
+                self.error(scope, node, "misplaced-clause", f"{name}() belongs in a Fairness clause")
+                return scope.limit
+            if set(kw) - {"on"}:
+                self.error(scope, node, "unsupported", f"{name}() takes an action and on=")
+            self._arity(scope, node, name, 1, 1)
+            if node.args:
+                self._action_call(scope, node.args[0], name)
+            if "on" in kw:
+                on = self._expr(scope, kw["on"], facts)
+                if on > STATE:
+                    self.error(scope, kw["on"], "level-error", f"{name}'s on= is the variables of one state")
+            return self._raise_to(scope, node, TEMPORAL)
+        if kw:
+            self.error(scope, node, "unsupported", f"{name}() takes no keyword arguments")
+        if name in TEMPORAL_PRIMITIVES:
+            self._arity(scope, node, name, TEMPORAL_PRIMITIVES[name], TEMPORAL_PRIMITIVES[name])
+            self._args(scope, node, facts)
+            return self._raise_to(scope, node, TEMPORAL)
+        if name == "prime":
+            self._arity(scope, node, name, 1, 1)
+            inner = self._args(scope, node, facts)
+            if inner >= ACTION:
+                self.error(scope, node, "level-error", f"{ast.unparse(node)} primes an expression already about a step")
+            return self._raise_to(scope, node, ACTION)
+        if name == "unchanged":
+            self._arity(scope, node, name, 1, None)
+            inner = self._args(scope, node, facts)
+            if inner >= ACTION:
+                self.error(scope, node, "level-error", "unchanged() takes expressions of one state")
+            return self._raise_to(scope, node, ACTION)
+        if name == "enabled":
+            self._arity(scope, node, name, 1, 1)
+            if node.args:
+                self._action_call(scope, node.args[0], name)
+            return self._raise_to(scope, node, STATE)
+        if name == "implies":
+            self._arity(scope, node, name, 2, 2)
+            return self._args(scope, node, facts)
+        if name == "choose":
+            self._arity(scope, node, name, 1, 2)
+            level = self._expr(scope, node.args[0], facts) if node.args else CONSTANT
+            if len(node.args) == 2:
+                pred = node.args[1]
+                if not isinstance(pred, ast.Lambda) or len(pred.args.args) != 1 or pred.args.vararg or pred.args.kwarg or pred.args.kwonlyargs:
+                    self.error(scope, pred, "unsupported", "choose() takes a lambda of one parameter")
+                else:
+                    saved = dict(scope.names)
+                    scope.names[pred.args.args[0].arg] = level
+                    try:
+                        level = max(level, self._expr(scope, pred.body, facts))
+                    finally:
+                        scope.names = saved
+            return level
+        self.error(scope, node, "unsupported", f"{name}() is not an expression")
+        return CONSTANT
+
+    def _action_call(self, scope: Scope, node: ast.expr, primitive: str) -> None:
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == scope.receiver
+            and scope.members is not None
+            and scope.members.kind(node.func.attr) == "action"
+        ):
+            self._call(scope, node, None, action_ok=True)
+            return
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and scope.members is not None and isinstance(node.func.value, ast.Name) and node.func.value.id == scope.receiver:
+            self._member(scope, node.func)
+            if scope.members.kind(node.func.attr) is not None:
+                self.error(scope, node, "unsupported", f"{primitive}() takes an action, and {node.func.attr} is not one")
+            return
+        self.error(scope, node, "unsupported", f"{primitive}() takes an action call, as in {primitive}({scope.receiver or 's'}.act(...))")
+
+    # -- bodies -----------------------------------------------------------
+
+    def function(self, d: Def) -> None:
+        """Check a module-level function a predicate or body calls, once."""
+        assert isinstance(d.node, ast.FunctionDef)
+        key = id(d.node)
+        if key in self.checked_functions:
+            return
+        self.checked_functions[key] = True
+        a = d.node.args
+        if a.vararg or a.kwarg or a.kwonlyargs:
+            self.report.add(d.module.at(d.node), "unsupported", f"{d.name} takes plain parameters only")
+        names = {p.arg: CONSTANT for p in [*a.posonlyargs, *a.args]}
+        scope = Scope(d.module, f"the function {d.name}", CONSTANT, names=names, in_body=True)
+        self.body(scope, d.node.body, writes_allowed=False)
+
+    def body(self, scope: Scope, stmts: list[ast.stmt], *, writes_allowed: bool) -> BodyFacts:
+        """Check a body; ``scope.names`` holds its parameters."""
+        facts = BodyFacts()
+        scope.in_body = True
+        scope.writes = writes_allowed
+        scope.limit = TEMPORAL  # levels are a predicate's notion; a body is checked for its constructs
+        scope.locals = {name: "param" for name in scope.names}
+        self._block(scope, _drop_docstring(stmts), facts, wrote=False, loop=False)
+        return facts
+
+    def _block(
+        self, scope: Scope, stmts: list[ast.stmt], facts: BodyFacts, wrote: bool, loop: bool
+    ) -> bool:
+        for stmt in stmts:
+            wrote = self._stmt(scope, stmt, facts, wrote, loop)
+        return wrote
+
+    def _stmt(
+        self, scope: Scope, stmt: ast.stmt, facts: BodyFacts, wrote: bool, loop: bool
+    ) -> bool:
+        before = len(facts.writes)
+        if isinstance(stmt, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+            value = stmt.value
+            if value is not None:
+                self._expr(scope, value, facts)
+            targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+            if isinstance(stmt, ast.AnnAssign) and value is None:
+                self.error(scope, stmt, "unsupported", "a declaration without a value does nothing here")
+            fresh = value is not None and _is_fresh(value)
+            for target in targets:
+                self._assign(scope, target, facts, fresh, augmented=isinstance(stmt, ast.AugAssign))
+        elif isinstance(stmt, ast.Expr):
+            if isinstance(stmt.value, ast.Call):
+                before_errors = len(self.report.items)
+                self._call(scope, stmt.value, facts)
+                if len(self.report.items) == before_errors and not self._has_effect(scope, stmt.value):
+                    self.error(scope, stmt, "unsupported", "a value computed and thrown away; a statement here changes state or calls an action")
+            elif not (isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str)):
+                self.error(scope, stmt, "unsupported", "a value computed and thrown away")
+        elif isinstance(stmt, ast.If):
+            self._expr(scope, stmt.test, facts)
+            a = self._block(scope, stmt.body, facts, wrote, loop)
+            b = self._block(scope, stmt.orelse, facts, wrote, loop)
+            wrote = wrote or a or b
+        elif isinstance(stmt, (ast.For, ast.While)):
+            if stmt.orelse:
+                self.error(scope, stmt, "unsupported", f"{'for' if isinstance(stmt, ast.For) else 'while'}-else is not supported")
+            if isinstance(stmt, ast.For):
+                self._expr(scope, stmt.iter, facts)
+                for name in self._targets(scope, stmt.target):
+                    scope.names[name] = CONSTANT
+                    scope.locals[name] = "alias"
+            else:
+                self._expr(scope, stmt.test, facts)
+            loop_writes = self._writes_in(stmt.body, scope) if scope.writes else False
+            wrote = self._block(scope, stmt.body, facts, wrote or loop_writes, True) or wrote
+        elif isinstance(stmt, (ast.Break, ast.Continue)):
+            if not loop:
+                self.error(scope, stmt, "unsupported", f"{type(stmt).__name__.lower()} outside a loop")
+        elif isinstance(stmt, ast.Return):
+            if stmt.value is not None:
+                self._expr(scope, stmt.value, facts)
+        elif isinstance(stmt, ast.Pass):
+            pass
+        elif isinstance(stmt, ast.Assert):
+            facts.asserts += 1
+            self._expr(scope, stmt.test, facts)
+        elif isinstance(stmt, ast.Raise):
+            if wrote and scope.writes:
+                self.error(scope, stmt, "unsupported", "raise after the state has changed: a failed call must leave the state as it was")
+        elif isinstance(stmt, ast.Delete):
+            for target in stmt.targets:
+                if isinstance(target, ast.Subscript):
+                    self._mutation(scope, target.value, target, facts)
+                    self._expr(scope, target.slice, facts)
+                else:
+                    self.error(scope, target, "unsupported", "del takes an element, as in del self.d[k]")
+        elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            self.error(scope, stmt, "unsupported", f"a nested {'class' if isinstance(stmt, ast.ClassDef) else 'function'} is not supported")
+        else:
+            words = {
+                ast.Try: "try", ast.With: "with", ast.Global: "global", ast.Nonlocal: "nonlocal",
+                ast.Import: "import", ast.ImportFrom: "import", ast.AsyncWith: "async with", ast.AsyncFor: "async for",
+                ast.Match: "match",
+            }
+            word = next((w for t, w in words.items() if isinstance(stmt, t)), type(stmt).__name__)
+            self.error(scope, stmt, "unsupported", f"{word} is not supported in a body")
+        return wrote or len(facts.writes) > before
+
+    def _writes_in(self, stmts: list[ast.stmt], scope: Scope) -> bool:
+        receiver = scope.receiver
+        for node in ast.walk(ast.Module(body=stmts, type_ignores=[])):
+            if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Delete)):
+                targets = node.targets if isinstance(node, (ast.Assign, ast.Delete)) else [node.target]
+                if any(_root(t) == receiver for t in targets):
+                    return True
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                if _root(node.func.value) == receiver and (node.func.attr in MUTATORS or isinstance(node.func.value, ast.Name)):
+                    return True
+        return False
+
+    def _has_effect(self, scope: Scope, call: ast.Call) -> bool:
+        func = call.func
+        if isinstance(func, ast.Attribute):
+            if isinstance(func.value, ast.Name) and func.value.id == scope.receiver and scope.members is not None:
+                return scope.members.kind(func.attr) in ("action", "method")
+            return func.attr in MUTATORS
+        return False
+
+    def _assign(
+        self, scope: Scope, target: ast.expr, facts: BodyFacts, fresh: bool, augmented: bool
+    ) -> None:
+        if isinstance(target, ast.Name):
+            if target.id == scope.receiver:
+                self.error(scope, target, "unsupported", f"assigning {target.id} itself is not supported")
+                return
+            if augmented and target.id not in scope.locals and target.id not in scope.names:
+                self.error(scope, target, "unknown-name", f"{target.id!r} is not defined")
+            scope.locals[target.id] = "fresh" if fresh or augmented else "alias"
+            scope.names[target.id] = CONSTANT
+            return
+        if isinstance(target, (ast.Tuple, ast.List)):
+            for t in target.elts:
+                self._assign(scope, t.value if isinstance(t, ast.Starred) else t, facts, False, augmented)
+            return
+        if isinstance(target, ast.Attribute):
+            if isinstance(target.value, ast.Name) and target.value.id == scope.receiver and scope.members is not None:
+                self._write(scope, target, target.attr, facts)
+                return
+            self.error(scope, target, "unsupported", f"assigning {ast.unparse(target)}: only the state's own fields are assigned")
+            return
+        if isinstance(target, ast.Subscript):
+            self._mutation(scope, target.value, target, facts)
+            self._expr(scope, target.slice, facts)
+            return
+        self.error(scope, target, "unsupported", f"cannot assign {ast.unparse(target)}")
+
+    def _write(self, scope: Scope, node: ast.AST, name: str, facts: BodyFacts) -> None:
+        assert scope.members is not None
+        kind = scope.members.kind(name)
+        if kind is None:
+            self.error(scope, node, "unknown-name", f"{name!r} is not a variable of the specification; declare it State[...]")
+        elif kind not in ("state", "ghost"):
+            self.error(scope, node, "bad-write", f"{name} is {'a constant' if kind == 'constant' else 'not a variable'}; it cannot be assigned")
+        elif not scope.writes:
+            self.error(scope, node, "bad-write", f"{scope.label} is Pure, but writes {name}")
+        else:
+            facts.writes.add(name)
+
+    def _mutation(
+        self, scope: Scope, value: ast.expr, node: ast.AST, facts: BodyFacts
+    ) -> int:
+        """``value`` is changed in place: it must be the state's field or a fresh local."""
+        root = value
+        while isinstance(root, ast.Subscript):
+            self._expr(scope, root.slice, facts)
+            root = root.value
+        if isinstance(root, ast.Attribute) and isinstance(root.value, ast.Name) and root.value.id == scope.receiver and scope.members is not None:
+            self._write(scope, root, root.attr, facts)
+            return STATE
+        if isinstance(root, ast.Name) and root.id != scope.receiver:
+            state = scope.locals.get(root.id)
+            if state == "fresh":
+                return CONSTANT
+            if state in ("alias", "param"):
+                self.error(
+                    scope, node, "unsupported",
+                    f"{root.id} may be shared with the state or a caller; change a copy, as in {root.id} = list({root.id})",
+                )
+                return CONSTANT
+            if root.id in scope.names:
+                return CONSTANT
+            self.error(scope, root, "unknown-name", f"{root.id!r} is not defined")
+            return CONSTANT
+        self.error(scope, node, "unsupported", f"changing {ast.unparse(value)} in place is not supported")
+        return CONSTANT
+
+
+def _drop_docstring(stmts: list[ast.stmt]) -> list[ast.stmt]:
+    if stmts and isinstance(stmts[0], ast.Expr) and isinstance(stmts[0].value, ast.Constant) and isinstance(stmts[0].value.value, str):
+        return stmts[1:]
+    return stmts
+
+
+def is_ellipsis_body(stmts: list[ast.stmt]) -> bool:
+    """``...``, with or without a docstring: the method has no body."""
+    rest = _drop_docstring(stmts)
+    if not rest:
+        return True  # a docstring alone
+    return len(rest) == 1 and isinstance(rest[0], ast.Expr) and isinstance(rest[0].value, ast.Constant) and rest[0].value.value is Ellipsis
+
+
+def _is_fresh(value: ast.expr) -> bool:
+    """Whether ``x = value`` makes a value no one else holds."""
+    if isinstance(value, (ast.List, ast.Set, ast.Dict, ast.Tuple, ast.ListComp, ast.SetComp, ast.DictComp, ast.Constant, ast.BinOp, ast.UnaryOp, ast.Compare, ast.BoolOp)):
+        return True
+    if isinstance(value, ast.Subscript) and isinstance(value.slice, ast.Slice):
+        return True
+    if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id in FRESH_CALLS:
+        return True
+    if isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and value.func.attr == "copy":
+        return True
+    return False
+
+
+def _root(node: ast.expr) -> Optional[str]:
+    while isinstance(node, (ast.Subscript, ast.Attribute)):
+        node = node.value
+    return node.id if isinstance(node, ast.Name) else None
+

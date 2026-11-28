@@ -1,0 +1,294 @@
+"""What the front-end gives a checker: the declarations, resolved and checked.
+
+Expressions and bodies stay Python ``ast`` nodes, which a checker translates;
+everything around them (names, types, levels, frames, domains, models) is
+resolved here once, the same way for every checker.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Literal, Optional, Union
+
+Severity = Literal["error", "warning"]
+
+
+@dataclass(frozen=True, order=True)
+class Location:
+    """A place in a source file; lines and columns count from 1."""
+
+    path: str
+    line: int
+    column: int
+
+    def __str__(self) -> str:
+        return f"{self.path}:{self.line}:{self.column}"
+
+
+@dataclass(frozen=True)
+class Diagnostic:
+    """Something wrong with a declaration: an error stops a check, a warning does not."""
+
+    location: Location
+    code: str
+    message: str
+    severity: Severity = "error"
+
+    def __str__(self) -> str:
+        return f"{self.location}: {self.severity}[{self.code}]: {self.message}"
+
+
+# ---------------------------------------------------------------------------
+# Values a model gives
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ModelValueRef:
+    """A model value, ``Proc("p1")``, of the sort ``Proc`` names."""
+
+    sort: str
+    name: str
+
+    def __repr__(self) -> str:
+        return f"{self.sort.rpartition('.')[2]}({self.name!r})"
+
+
+class SymmetrySet(frozenset[ModelValueRef]):
+    """A ``Symmetry(...)`` set of model values."""
+
+    def __repr__(self) -> str:
+        return f"Symmetry({{{', '.join(sorted(map(repr, self)))}}})" if self else "Symmetry()"
+
+
+@dataclass(frozen=True)
+class FunctionValue:
+    """A ``dict`` value: a finite function, hashable, in insertion order."""
+
+    items: tuple[tuple[object, object], ...]
+
+    def __repr__(self) -> str:
+        return "{" + ", ".join(f"{k!r}: {v!r}" for k, v in self.items) + "}"
+
+
+Value = object
+"""An int, bool, str, None, tuple, frozenset, range, FunctionValue, ModelValueRef or SymmetrySet."""
+
+
+# ---------------------------------------------------------------------------
+# Types
+# ---------------------------------------------------------------------------
+
+TypeKind = Literal[
+    "int", "bool", "str", "none", "seq", "tuple", "set", "dict", "union", "literal", "enum", "sort", "typevar", "class"
+]
+
+
+@dataclass(frozen=True)
+class Predicate:
+    """A predicate as written: a lambda, or a module-level function."""
+
+    node: Union[ast.Lambda, ast.FunctionDef]
+    params: tuple[str, ...]
+    description: Optional[str]
+    location: Location
+    module: str
+
+    @property
+    def body(self) -> Union[ast.expr, list[ast.stmt]]:
+        """The lambda's expression, or the function's statements."""
+        return self.node.body
+
+
+@dataclass(frozen=True)
+class TypeRef:
+    """A declared type, its ``Where`` clauses, and the alias it was written as.
+
+    ``kind`` is one of: ``int``, ``bool``, ``str``, ``none``, ``seq``
+    (``tuple[T, ...]``, ``list[T]``), ``tuple`` (``tuple[A, B]``), ``set``
+    (``frozenset``, ``set``), ``dict``, ``union`` (``Optional`` too),
+    ``literal``, ``enum``, ``sort`` (a ``ModelValue`` subclass),
+    ``typevar`` and ``class`` (any other class).
+    """
+
+    kind: TypeKind
+    args: tuple[TypeRef, ...] = ()
+    name: Optional[str] = None
+    values: tuple[object, ...] = ()
+    wheres: tuple[Predicate, ...] = field(default=(), compare=False)
+    aliases: tuple[str, ...] = field(default=(), compare=False)
+
+    def bare(self) -> TypeRef:
+        """The type without its ``Where`` clauses and alias."""
+        return TypeRef(self.kind, self.args, self.name, self.values)
+
+    def __str__(self) -> str:
+        if self.aliases:
+            return self.aliases[0].rpartition(".")[2]
+        if self.kind in ("int", "bool", "str"):
+            return self.kind
+        if self.kind == "none":
+            return "None"
+        if self.kind == "seq":
+            return f"tuple[{self.args[0]}, ...]"
+        if self.kind == "tuple":
+            return f"tuple[{', '.join(map(str, self.args))}]"
+        if self.kind == "set":
+            return f"frozenset[{self.args[0]}]"
+        if self.kind == "dict":
+            return f"dict[{self.args[0]}, {self.args[1]}]"
+        if self.kind == "union":
+            return " | ".join(map(str, self.args))
+        if self.kind == "literal":
+            return f"Literal[{', '.join(map(repr, self.values))}]"
+        return (self.name or "?").rpartition(".")[2]
+
+
+# ---------------------------------------------------------------------------
+# Declarations
+# ---------------------------------------------------------------------------
+
+ClauseKind = Literal["Assume", "Init", "Invariant", "ActionInvariant", "Property", "Fairness"]
+
+
+@dataclass(frozen=True)
+class Clause:
+    """A named clause of ``@spec``."""
+
+    kind: ClauseKind
+    name: str
+    predicate: Predicate
+
+
+@dataclass(frozen=True)
+class Field:
+    """A ``Constant``, ``State`` or ``Ghost`` field."""
+
+    name: str
+    role: Literal["constant", "state", "ghost"]
+    type: TypeRef
+    location: Location
+    has_default: bool = False
+    default: Value = None
+
+
+@dataclass(frozen=True)
+class Param:
+    name: str
+    type: TypeRef
+    location: Location
+
+
+@dataclass(frozen=True)
+class Action:
+    """An action: its guard, transition, obligations and frame.
+
+    ``body`` is ``None`` when the method's body is ``...``. ``frame`` is the
+    variables the action may change, by semantics.md §5's rule.
+    """
+
+    name: str
+    params: tuple[Param, ...]
+    returns: TypeRef
+    requires: tuple[Predicate, ...]
+    predicate: Optional[Predicate]
+    ensures: tuple[Predicate, ...]
+    modifies: Optional[tuple[str, ...]]
+    body: Optional[tuple[ast.stmt, ...]]
+    frame: tuple[str, ...]
+    node: ast.FunctionDef
+    location: Location
+    module: str
+
+
+@dataclass(frozen=True)
+class Operator:
+    """A ``Pure`` method, property or helper method a predicate or body may use."""
+
+    name: str
+    params: tuple[Param, ...]
+    returns: Optional[TypeRef]
+    node: ast.FunctionDef
+    is_property: bool
+    is_pure: bool
+    location: Location
+    module: str
+
+
+@dataclass(frozen=True)
+class Refinement:
+    """``-> Refines[target]``: each of the target's constants and variables, as an expression."""
+
+    name: str
+    target: str
+    mapping: Mapping[str, ast.expr]
+    location: Location
+    module: str
+
+
+@dataclass(frozen=True)
+class Spec:
+    """A specification class, its bases' declarations merged in."""
+
+    name: str
+    qualname: str
+    path: str
+    module: str
+    is_protocol: bool
+    constants: Mapping[str, Field]
+    variables: Mapping[str, Field]
+    clauses: Mapping[str, Clause]
+    actions: Mapping[str, Action]
+    operators: Mapping[str, Operator]
+    refinements: Mapping[str, Refinement]
+    location: Location
+
+    def clauses_of(self, kind: ClauseKind) -> tuple[Clause, ...]:
+        return tuple(c for c in self.clauses.values() if c.kind == kind)
+
+
+@dataclass(frozen=True)
+class Contract:
+    """A module-level function with ``Requires`` or ``Ensures``."""
+
+    name: str
+    qualname: str
+    path: str
+    module: str
+    params: tuple[Param, ...]
+    returns: TypeRef
+    requires: tuple[Predicate, ...]
+    ensures: tuple[Predicate, ...]
+    node: ast.FunctionDef
+    location: Location
+
+
+@dataclass(frozen=True)
+class Model:
+    """A ``Model``, everything resolved: what a checker checks.
+
+    ``domains`` gives each quantified parameter (``"action.param"`` or the
+    contract's ``"param"``) its collection, before ``Where`` narrows it.
+    ``symmetry`` names the constants whose ``Symmetry`` the check may use,
+    and ``dropped_symmetry`` those it may not.
+    """
+
+    name: str
+    qualname: str
+    path: str
+    spec: Union[Spec, Contract]
+    constants: Mapping[str, Value]
+    domains: Mapping[str, tuple[Value, ...]]
+    actions: tuple[str, ...]
+    invariants: tuple[str, ...]
+    properties: tuple[str, ...]
+    state_constraint: Optional[Predicate]
+    action_constraint: Optional[Predicate]
+    check_deadlock: bool
+    symmetry: tuple[str, ...]
+    dropped_symmetry: tuple[str, ...]
+    location: Location
+    sources: tuple[str, ...] = ()
+    """The files the model is read from: its own and every local module it imports."""
