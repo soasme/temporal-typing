@@ -158,3 +158,30 @@ class Aliased:
 
 
 aliased = Model(Aliased)
+
+
+@dataclass(slots=True)  # E: misplaced-clause
+@spec(init=Init(lambda s: s.n == 0))
+class SlotsOver:
+    n: State[int] = 0
+
+    def inc(self) -> Annotated[None, Action()]:
+        self.n += 1
+
+
+@spec(init=Init(lambda s: s.n == 0))
+@dataclass(slots=True)
+class SlotsUnder:
+    n: State[int] = 0
+
+    def inc(self) -> Annotated[None, Action()]:
+        self.n += 1
+
+
+@dataclass(slots=False)
+@spec(init=Init(lambda s: s.n == 0))
+class NoSlotsOver:
+    n: State[int] = 0
+
+    def inc(self) -> Annotated[None, Action()]:
+        self.n += 1

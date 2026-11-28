@@ -84,6 +84,16 @@ class Scanner:
         for dec in reversed(node.decorator_list):  # the order Python applies them
             call = dec if isinstance(dec, ast.Call) else None
             b = self.loader.resolve(module, call.func if call else dec)
+            slots = call is not None and any(
+                k.arg == "slots" and not (isinstance(k.value, ast.Constant) and not k.value.value) for k in call.keywords
+            )
+            if spec_seen and slots and b == Std("dataclasses", "dataclass"):
+                self.error(
+                    module,
+                    dec,
+                    "misplaced-clause",
+                    "@dataclass(slots=True) makes a new class, which @spec did not see: put @spec above it",
+                )
             if isinstance(b, Lib) and b.name == "spec":
                 raw.declares = True
                 if call is None:
