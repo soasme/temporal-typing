@@ -14,6 +14,38 @@ from typing import Literal
 
 Severity = Literal["error", "warning"]
 
+Code = Literal[
+    "syntax-error",
+    "unresolved-import",
+    "unknown-name",
+    "bad-binding",
+    "bad-clause",
+    "role-conflict",
+    "level-error",
+    "misplaced-clause",
+    "duplicate-clause",
+    "no-init",
+    "no-actions",
+    "no-transition",
+    "missing-type",
+    "missing-domain",
+    "unbound-constant",
+    "vacuous",
+    "bad-domain",
+    "bad-model",
+    "unsupported",
+    "bad-write",
+    "missing-mapping",
+    "bad-arity",
+    "unannotated-mutator",
+    "symmetry-dropped",
+    "unused-domain",
+]
+"""Every diagnostic code, in the order of checker.md §9."""
+
+WARNINGS: frozenset[Code] = frozenset({"unannotated-mutator", "symmetry-dropped", "unused-domain"})
+"""The codes that are warnings; every other code is an error."""
+
 
 @dataclass(frozen=True, order=True)
 class Location:
@@ -32,7 +64,7 @@ class Diagnostic:
     """Something wrong with a declaration: an error stops a check, a warning does not."""
 
     location: Location
-    code: str
+    code: Code
     message: str
     severity: Severity = "error"
 

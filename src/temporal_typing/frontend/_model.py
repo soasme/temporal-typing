@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 
 from . import ir
 from ._load import Builtin, Def, Module, Unresolved
+from ._report import Unsupported
 from ._shared import Members, check_predicate
 from ._subset import ACTION, STATE, Scope
-from ._values import Unsupported
 
 if TYPE_CHECKING:
     from ._scan import Scanner
@@ -29,8 +29,8 @@ class ModelBuild:
         self.keywords = keywords
         self.used_keys: set[int] = set()
 
-    def error(self, node: ast.AST, code: str, message: str, severity: ir.Severity = "error") -> None:
-        self.s.report.add(self.module.at(node), code, message, severity)
+    def error(self, node: ast.AST, code: ir.Code, message: str) -> None:
+        self.s.report.add(self.module.at(node), code, message)
 
     def build(self) -> ir.Model | None:
         s, call = self.s, self.call
@@ -119,7 +119,6 @@ class ModelBuild:
                 kw.get("constants", call),
                 "symmetry-dropped",
                 f"the Symmetry of {', '.join(dropped)} is not used: the model checks {why}, which symmetry reduction would make unsound",
-                "warning",
             )
         return self.model(
             spec,
@@ -323,9 +322,7 @@ class ModelBuild:
         inherited = node is not None and not any(k.value is node for k in getattr(self.d.node, "keywords", ()))
         for i, (t, _, k, module) in enumerate(entries):
             if i not in self.used_keys and not inherited:
-                self.s.report.add(
-                    module.at(k), "unused-domain", f"no parameter the model {self.d.name} checks has the type {t}", "warning"
-                )
+                self.s.report.add(module.at(k), "unused-domain", f"no parameter the model {self.d.name} checks has the type {t}")
         return out
 
     def lookup(

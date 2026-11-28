@@ -5,8 +5,9 @@ from __future__ import annotations
 import ast
 
 from . import ir
-from ._load import Builtin, Def, Lib, Loader, Module, Report, Std, Unresolved
+from ._load import Builtin, Def, Lib, Loader, Module, Std, Unresolved
 from ._model import ModelBuild
+from ._report import Report
 from ._shared import RawClass, RawMethod, arg_names, bind, check_predicate, check_wheres, params_of
 from ._spec import SpecBuild
 from ._subset import CONSTANT, Checker, Scope
@@ -28,8 +29,8 @@ class Scanner:
         self.models: list[ir.Model] = []
         self.model_nodes: set[int] = set()
 
-    def error(self, module: Module, node: ast.AST, code: str, message: str, severity: ir.Severity = "error") -> None:
-        self.report.add(module.at(node), code, message, severity)
+    def error(self, module: Module, node: ast.AST, code: ir.Code, message: str) -> None:
+        self.report.add(module.at(node), code, message)
 
     # -- a module ---------------------------------------------------------
 

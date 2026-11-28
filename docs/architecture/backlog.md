@@ -1,0 +1,45 @@
+# Backlog
+
+The inventory taken at 0.3.0 (5abd653), and what is left of it. Each item
+names its evidence; a done item says where it went. Pending decisions, which
+are the maintainer's to make, are at the end.
+
+## Duplicate implementations
+
+| # | What | Evidence | Status |
+|---|---|---|---|
+| D1 | The library's vocabulary restated as strings | `CLAUSE_NAMES`, `ROLE_NAMES`, `METHOD_META` (`_values`), `ClauseKind` (`ir`), `CLAUSE_LIMITS` (`_spec`), `TEMPORAL_PRIMITIVES`, `FAIRNESS_PRIMITIVES` (`_subset`), the clause list in three messages | |
+| D2 | Two lists of mutating methods, which disagree | `_subset.MUTATORS` has `sort`, `reverse`, `*_update`; `_spec.unannotated`'s inline list does not, so `self.items.sort()` in a public helper is not warned about | |
+| D3 | Diagnostic codes as free strings | 25 codes in 48 `report.add` calls and three `error` wrappers; `CODES` again in `test_conformance`; again in checker.md §9 | Done: `ir.Code` is the list, mypy checks every call, a code's severity follows from `ir.WARNINGS`; the tests read both |
+| D4 | Three `error` wrappers over `Report.add` | `Scanner.error`, `ModelBuild.error`, `Checker.error` | |
+| D5 | A body checked two ways as a Pure function | `Scanner._contract` builds its own scope and pokes `Checker.checked_functions`; `Checker._function` does the same for a called function, with other parameter names | |
+| D6 | The members a state predicate sees, built twice | `SpecBuild.members`, and `ModelBuild.constraint`'s own, whose operator arity ignores defaults | |
+| D7 | A string annotation parsed in three places | `Scanner.mentions_library`, `Scanner._refines_target`, `Types._annotation` | |
+| D8 | A method's receiver and parameters, read inline | `args.args[0].arg if ... else` five times in `_spec`; `[*posonlyargs, *args]` five times | |
+| D9 | "imported from a module no search root holds" | 12 copies of the message | |
+| D10 | `Members` as a Protocol and as a dataclass | `_subset.Members`, `_shared.Members`: the Protocol exists only to avoid an import cycle | |
+| D11 | Test helpers that write a file and load it | `test_limits.run`, `test_frontend.read` | |
+
+## Deviations from the architecture
+
+| # | What | Evidence | Status |
+|---|---|---|---|
+| A1 | A module named for what it shares, not what it does | `_shared.py`: functions that take the scanner as their first argument | |
+| A2 | One module, two jobs | `_values.py` holds `Values` and `Types` (690 lines); `Types` keeps a `Values` it never uses | |
+| A3 | Reporting inside loading | `Report` lives in `_load.py`; `Unsupported` in `_values.py`, raised by four modules | Done: `_report.py` |
+| A4 | Private access across modules | `SpecBuild` calls `Scanner._refines_target` | |
+| A5 | A contract built inside the scanner | Specs and models have builders; contracts are 60 lines of `Scanner` | |
+| A6 | Callers fill a `Scope` that the callee overwrites | `Checker.body` resets `limit`, `in_body`, `writes`, `locals`; `check_predicate` resets `module` | |
+| A7 | Stringly-typed kinds and levels | member kinds `"state"`, `"operator"`, ...; levels as bare ints | |
+| A8 | No enforced dependency direction | cycles `_scan` ↔ `_spec`/`_model`/`_shared` by `TYPE_CHECKING` imports, unrecorded | |
+
+## Bugs the inventory found
+
+| # | What | Evidence | Status |
+|---|---|---|---|
+| B1 | `str()` of a type with an unreadable part raises | `frozenset[Unknown]` gives `TypeRef("set", ())`; `TypeRef.__str__` indexes `args[0]`. 43 of 3,031 mutants. `tuple[int, Unknown]` silently becomes `tuple[int]` | |
+| B2 | The same `path` stored twice | `Spec.path`, `Contract.path`, `Model.path` beside `location.path` | |
+
+## Pending decisions
+
+None yet.

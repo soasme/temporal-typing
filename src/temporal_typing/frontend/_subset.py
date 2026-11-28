@@ -12,8 +12,10 @@ import ast
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from ._load import Builtin, Def, Lib, Loader, Module, Report, Unresolved
+from ._load import Builtin, Def, Lib, Loader, Module, Unresolved
+from ._report import Report
 from ._values import class_kind, enum_members
+from .ir import Code
 
 CONSTANT, STATE, ACTION, TEMPORAL = 0, 1, 2, 3
 LEVELS = {CONSTANT: "the constants", STATE: "one state", ACTION: "a step", TEMPORAL: "a behaviour"}
@@ -117,7 +119,7 @@ class Checker:
         self.report = report
         self.checked_functions: set[int] = set()
 
-    def error(self, scope: Scope, node: ast.AST, code: str, message: str) -> None:
+    def error(self, scope: Scope, node: ast.AST, code: Code, message: str) -> None:
         self.report.add(scope.module.at(node), code, message)
 
     # -- expressions ------------------------------------------------------

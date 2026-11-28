@@ -14,39 +14,13 @@ import tokenize
 import unittest
 from collections import Counter
 from pathlib import Path
+from typing import get_args
 
 from temporal_typing.frontend import load
+from temporal_typing.frontend.ir import Code
 
 HERE = Path(__file__).parent / "conformance"
-CODES = frozenset(
-    {
-        "syntax-error",
-        "unresolved-import",
-        "unknown-name",
-        "bad-binding",
-        "bad-clause",
-        "role-conflict",
-        "level-error",
-        "misplaced-clause",
-        "duplicate-clause",
-        "no-init",
-        "no-actions",
-        "no-transition",
-        "missing-type",
-        "missing-domain",
-        "unbound-constant",
-        "vacuous",
-        "bad-domain",
-        "bad-model",
-        "unsupported",
-        "bad-write",
-        "missing-mapping",
-        "bad-arity",
-        "unannotated-mutator",
-        "symmetry-dropped",
-        "unused-domain",
-    }
-)
+CODES = frozenset(get_args(Code))
 MARK = re.compile(r"\b([EW]):((?:\s+[a-z][a-z-]*)+)")
 
 

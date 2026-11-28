@@ -14,21 +14,19 @@ import enum
 import sys
 import typing
 import warnings
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import temporal_typing
 
 from ._names import undefined
-from .ir import Diagnostic, Location, Severity
+from ._report import TOO_DEEP, Report
+from .ir import Location
 
 LIBRARY = "temporal_typing"
 LIBRARY_NAMES = frozenset(temporal_typing.__all__)
 TYPING_MODULES = frozenset({"typing", "typing_extensions", "collections.abc"})
 STDLIB = frozenset(sys.stdlib_module_names)
-TOO_DEEP = "nested too deeply for the front-end to read"
 STD_NAMES = {m.__name__: frozenset(dir(m)) for m in (typing, dataclasses, enum, collections.abc)}
 
 
@@ -125,61 +123,6 @@ class Module:
 
     def at(self, node: ast.AST) -> Location:
         return Location(self.display, getattr(node, "lineno", 1), getattr(node, "col_offset", 0) + 1)
-
-
-class Report:
-    """The diagnostics found so far, each once, and the units they were found in.
-
-    A unit is what a checker checks or refuses as a whole: a class, a
-    module-level function, a model. Reading one unit can read another, a base
-    or a function it calls; ``depends`` records that, so a model is refused
-    for the errors of what it reads and no more. A diagnostic found outside
-    any unit (a syntax error, an import) belongs to its file.
-    """
-
-    def __init__(self) -> None:
-        self.items: dict[tuple[Location, str, str], Diagnostic] = {}
-        self.units: dict[Diagnostic, set[str | None]] = {}
-        self.depends: dict[str, set[str]] = {}
-        self.stack: list[str] = []
-
-    @contextmanager
-    def unit(self, key: str, at: Location) -> Iterator[None]:
-        """Read the unit ``key``; one too deeply nested to read is refused, at ``at``, and the rest go on."""
-        if self.stack:
-            self.depends.setdefault(self.stack[-1], set()).add(key)
-        self.stack.append(key)
-        try:
-            yield
-        except RecursionError:
-            self.add(at, "unsupported", TOO_DEEP)
-        finally:
-            self.stack.pop()
-
-    def add(self, location: Location, code: str, message: str, severity: Severity = "error") -> None:
-        key = (location, code, message)
-        if key not in self.items:
-            self.items[key] = Diagnostic(location, code, message, severity)
-        self.units.setdefault(self.items[key], set()).add(self.stack[-1] if self.stack else None)
-
-    def errors_in(self, key: str) -> bool:
-        """Whether an error was found in what ``key`` reads."""
-        reach = self.reach(key)
-        return any(d.severity == "error" and units & reach for d, units in self.units.items())
-
-    def reach(self, key: str) -> set[str]:
-        """``key`` and every unit it reads, directly or not."""
-        out: set[str] = set()
-        stack = [key]
-        while stack:
-            k = stack.pop()
-            if k not in out:
-                out.add(k)
-                stack.extend(self.depends.get(k, ()))
-        return out
-
-    def sorted(self) -> tuple[Diagnostic, ...]:
-        return tuple(sorted(self.items.values(), key=lambda d: (d.location, d.code, d.message)))
 
 
 class Loader:

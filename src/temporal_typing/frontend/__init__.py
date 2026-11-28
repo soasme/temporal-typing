@@ -19,7 +19,8 @@ from os import PathLike
 from pathlib import Path
 from typing import Union
 
-from ._load import Loader, Report
+from ._load import Loader
+from ._report import Report
 from ._scan import Scanner
 from .ir import (
     Action,

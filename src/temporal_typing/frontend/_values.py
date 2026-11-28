@@ -10,19 +10,11 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass, field
 
-from ._load import Builtin, Def, Lib, Loader, Module, Report, Std, Unresolved
+from ._load import Builtin, Def, Lib, Loader, Module, Std, Unresolved
+from ._report import Report, Unsupported
 from .ir import FunctionValue, ModelValueRef, Predicate, SymmetrySet, TypeRef, Value
 
 MAX_VALUES = 1_000_000
-
-
-class Unsupported(Exception):
-    """A construct the front-end will not give a meaning to; the message says which."""
-
-    def __init__(self, node: ast.AST, message: str, code: str = "unsupported") -> None:
-        super().__init__(message)
-        self.node = node
-        self.code = code
 
 
 # ---------------------------------------------------------------------------

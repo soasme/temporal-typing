@@ -8,9 +8,10 @@ from typing import TYPE_CHECKING
 
 from . import ir
 from ._load import Def, Lib, Module, Std, Unresolved
+from ._report import Unsupported
 from ._shared import Members, RawClass, RawMethod, arg_names, bind, check_predicate, check_wheres, params_of, predicate_expr
 from ._subset import ACTION, CONSTANT, STATE, TEMPORAL, Scope, drop_docstring, is_ellipsis_body
-from ._values import CLAUSE_NAMES, Unsupported
+from ._values import CLAUSE_NAMES
 
 if TYPE_CHECKING:
     from ._scan import Scanner
@@ -470,7 +471,6 @@ class SpecBuild:
                         m.node,
                         "unannotated-mutator",
                         f"{name} changes {target} but is not an action, so no check covers it; mark it with Action() or make it private",
-                        "warning",
                     )
                     break
 
