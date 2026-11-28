@@ -1,104 +1,106 @@
-# temporal-typing User Guide
+# Guide
 
-This guide walks through the main patterns for declaring signature-level
-behavioural specifications in Python with `temporal-typing`.
+How to write specifications with `temporal-typing`. [semantics.md](semantics.md)
+is the reference; this is the tour.
 
-## 1. Pure Signature-Level vs Executable State Machines
+## 1. A specification is a class
 
-`temporal-typing` uses one uniform set of PEP 593 `Annotated` clauses for both pure
-TLA⁺-style models and executable Python classes.
-
-### Pure declarative model
-
-Declare state, initial predicates, actions, and invariants directly in class
-annotations:
+State is a field, a clause is a keyword of `@spec`, and an action is a
+method:
 
 ```python
-from typing import Annotated
-from temporal_typing import Action, Init, Invariant, State, prime
+from typing import Annotated, Protocol
+from temporal_typing import Action, Init, Invariant, Model, Requires, State, prime, spec
 
 
-class Counter:
+@spec(
+    init=Init(lambda s: s.x == 0),
+    bounded=Invariant(lambda s: 0 <= s.x <= 10),
+)
+class Counter(Protocol):
     x: State[int]
-
-    init: Annotated[bool, Init(lambda s: s.x == 0)]
-    bounded: Annotated[bool, Invariant(lambda s: 0 <= s.x <= 10)]
-
-    increment: Annotated[bool, Action(lambda s: s.x < 10 and prime(s.x) == s.x + 1)]
-    reset: Annotated[bool, Action(lambda s: prime(s.x) == 0)]
-```
-
-### Executable Python class (`@dataclass` or ordinary class)
-
-Attach `Action(...)` directly to real Python methods so the class executes
-natively while a checker verifies conformance against the specification. On a
-`@dataclass`, wrap class-level specification annotations in `ClassVar[...]` so
-`dataclasses` does not treat them as `__init__` fields:
-
-```python
-from dataclasses import dataclass
-from typing import Annotated, ClassVar
-from temporal_typing import Action, Init, Invariant, Requires, State, prime
-
-
-@dataclass
-class Counter:
-    x: State[int] = 0
-
-    init: ClassVar[Annotated[bool, Init(lambda s: s.x == 0)]]
-    bounded: ClassVar[Annotated[bool, Invariant(lambda s: 0 <= s.x <= 10)]]
 
     def increment(self) -> Annotated[
         None,
         Requires(lambda s: s.x < 10),
         Action(lambda s: prime(s.x) == s.x + 1),
-    ]:
+    ]: ...
+
+    def reset(self) -> Annotated[None, Action(lambda s: prime(s.x) == 0)]: ...
+
+
+model = Model(Counter)
+```
+
+In every predicate `s.x` is the value now and `prime(s.x)` the value after
+the step. An action changes only what it says it changes: `increment` leaves
+every variable but `x` alone.
+
+`@spec` adds nothing to the class's type, so `Counter` is still a protocol
+any class with an `x` and the two methods satisfies.
+
+## 2. Code that is its own specification
+
+Give the method a body and `Action()` without a predicate, and the body is
+the transition:
+
+```python
+from dataclasses import dataclass
+
+
+@spec(bounded=Invariant(lambda s: 0 <= s.x <= 10))
+@dataclass
+class Counter:
+    x: State[int] = 0  # the default is part of the initial state
+
+    def increment(self) -> Annotated[None, Requires(lambda s: s.x < 10), Action()]:
         self.x += 1
-
-    def reset(self) -> Annotated[None, Action(lambda s: prime(s.x) == 0)]:
-        self.x = 0
 ```
 
-You can also use `Action()` without a predicate when the method body itself
-defines the transition, or attach specifications externally to an existing
-class:
+The class is ordinary Python: `Counter().increment()` runs, with no checking
+at run time.
+
+## 3. Code checked against its specification
+
+Give the method both a body and a predicate, and the checker checks the body
+does what the predicate says, in every reachable state, for every argument:
 
 ```python
-SafeCounter = Annotated[
-    Counter,
-    Init(lambda s: s.x == 0),
-    Invariant(lambda s: 0 <= s.x <= 10),
-]
+def withdraw(self, amount: Positive) -> Annotated[
+    Positive,
+    Requires(lambda s, amount: amount <= s.balance),
+    Action(lambda s, amount: prime(s.balance) == s.balance - amount),
+    Ensures(lambda s, amount, result: result == amount),
+    Modifies("balance"),
+]:
+    self.balance -= amount
+    return amount
 ```
 
-## 2. Reusable Refined Types with `Where`
+If someone later changes the body to `self.balance -= amount + 1`, the
+specification and the code disagree, and the check fails with the state and
+the argument where they do. An `assert` in a body is checked the same way.
 
-Define domain types once as standard PEP 593 `Annotated` aliases and reuse them
-across constants, state variables, parameters, and return types:
+## 4. Refined types
+
+A `Where` on a type is a set comprehension. Define the type once:
 
 ```python
-from typing import Annotated
-from temporal_typing import Constant, Pure, State, Where
+from temporal_typing import Constant, Where
 
 Positive = Annotated[int, Where(lambda x: x > 0, "positive")]
 NonNegative = Annotated[int, Where(lambda x: x >= 0, "non-negative")]
-
-
-class Wallet:
-    limit: Constant[Positive]
-    balance: State[NonNegative] = 0
-
-    def remaining(self) -> Pure[NonNegative]:
-        return self.limit - self.balance
 ```
 
-## 3. Function Contracts
+On a constant it is an assumption, on a variable an invariant, on a
+parameter a guard, and on a return type an obligation.
 
-Attach `Requires`, `Ensures`, `Preserves`, `Modifies`, and `Unchanged` to any
-function or method using `Annotated` on its return type:
+## 5. Function contracts
+
+A function with `Requires` or `Ensures` is checked on its own, over the
+arguments its model gives:
 
 ```python
-from typing import Annotated
 from temporal_typing import Ensures, Pure, Requires
 
 
@@ -107,124 +109,97 @@ def clamp(value: int, low: int, high: int) -> Annotated[
     Requires(lambda low, high: low <= high),
     Ensures(lambda value, low, high, result: low <= result <= high),
 ]:
-    if value < low:
-        return low
-    if value > high:
-        return high
-    return value
+    return max(low, min(value, high))
+
+
+clamp_model = Model(clamp, domains={int: range(-3, 4)})
 ```
 
-Use `Preserves` when an operation maintains a property whenever it held before
-the call (`P(s) => P(s')`), and `old(...)` inside `Ensures` to relate the
-return value or post-state to the pre-state.
+## 6. Fairness and liveness
 
-## 4. Behavioural Protocols and Refinement
-
-Use Python's `typing.Protocol` to define a pure signature-level behavioural
-interface, and `Refines[Abstract]` to connect a concrete implementation whose
-internal state differs from the abstract specification:
+A `Property` is a temporal formula; a `Fairness` clause is what the system
+may assume about the scheduler:
 
 ```python
-from typing import Annotated, Generic, Protocol, TypeVar
-from temporal_typing import Action, Ensures, Init, Refines, Requires, State, old, prime
+from temporal_typing import Fairness, Property, leads_to, strong_fairness, weak_fairness
 
-T = TypeVar("T")
-
-
-class Stack(Protocol[T]):
-    items: State[tuple[T, ...]]
-
-    init: Annotated[bool, Init(lambda s: s.items == ())]
-
-    def push(self, item: T) -> Annotated[
-        None,
-        Action(lambda s, item: prime(s.items) == s.items + (item,)),
-    ]: ...
-
-    def pop(self) -> Annotated[
-        T,
-        Requires(lambda s: len(s.items) > 0),
-        Action(lambda s: prime(s.items) == s.items[:-1]),
-        Ensures(lambda s, result: result == old(s.items)[-1]),
-    ]: ...
-
-
-class ArrayStack(Generic[T]):
-    _data: State[tuple[T, ...]]
-
-    def __init__(self) -> None:
-        self._data = ()
-
-    def as_stack(self) -> Refines[Stack[T]]:
-        return Refines(items=self._data)
+@spec(
+    fair=Fairness(lambda s: all(strong_fairness(s.acquire(p)) and weak_fairness(s.release(p)) for p in s.procs)),
+    starvation_free=Property(lambda s: all(leads_to(p in s.waiting, s.holder == p) for p in s.procs)),
+)
 ```
 
-See [examples/bounded_queue.py](../examples/bounded_queue.py) for a full
-circular-buffer refinement example.
+`weak_fairness(s.release(p))` is `WF_vars(release(p))`: the action is called
+like a method, and `on=` gives another subscript.
 
-## 5. Fairness and Liveness Properties
+## 7. Refinement
 
-Attach per-action fairness directly on the action signature:
+A ring buffer is a queue. Say how its state maps onto the queue's, and the
+checker checks every ring-buffer behaviour is a queue behaviour, fairness
+included:
 
 ```python
-def release(self) -> Annotated[
-    None,
-    Requires(lambda s: s.available < s.capacity),
-    Action(lambda s: prime(s.available) == s.available + 1),
-    WeakFairness(),
-]:
-    self.available += 1
+def refines_queue(self) -> Refines[BoundedQueue[T]]:
+    return Refines(
+        capacity=self.capacity,
+        items=tuple(self.buf[(self.head + i) % self.capacity] for i in range(self.size)),
+    )
 ```
 
-For parameterized fairness (such as per-process fairness `\A p \in procs : SF_vars(acquire(p))`),
-declare a `Fairness` annotation using `weak_fairness` / `strong_fairness`, and
-express liveness with `Property` using `always`, `eventually`, and `leads_to`:
+The method is real Python too: calling it gives the queue a ring buffer
+stands for, which a test can compare with a real queue. See
+[examples/bounded_queue.py](../examples/bounded_queue.py).
+
+## 8. Models
+
+A model makes a specification finite: values for its constants and finite
+domains for the types it quantifies over, keyed by type:
 
 ```python
-fair: Annotated[
-    bool,
-    Fairness(lambda s: all(strong_fairness(s.acquire(p)) for p in s.procs)),
-]
-starvation_free: Annotated[
-    bool,
-    Property(lambda s: all(leads_to(p in s.waiting, s.holder == p) for p in s.procs)),
-]
-```
-
-## 6. Configuring Finite Models
-
-Use `Model`, `Domain`, `ModelValue`, and `Symmetry` to declare finite
-model-checking configurations alongside your specifications:
-
-```python
-from dataclasses import replace
-from temporal_typing import Domain, Model, ModelValue, Symmetry
+from temporal_typing import ModelValue, Symmetry
 
 
-class Node(ModelValue):
+class Proc(ModelValue):
     pass
 
 
-NODES = Symmetry({Node("n1"), Node("n2"), Node("n3")})
+PROCS = frozenset({Proc("p1"), Proc("p2"), Proc("p3")})
 
-small_model = Model(
-    MyProtocol,
-    constants={"nodes": NODES, "max_retries": 2},
-    domains={Node: NODES, "send.retries": Domain.range(0, 2)},
-    state_constraint=lambda s: len(s.log) <= 4,
-    check_deadlock=True,
-)
-
-no_deadlock_model = replace(small_model, check_deadlock=False)
+model = Model(Mutex, constants={"procs": PROCS}, domains={Proc: PROCS})
+small = Model(BankAccount, constants={"owner": "alice"}, domains={Positive: range(1, 4)})
+safety = Model(Mutex, constants={"procs": Symmetry(PROCS)}, domains={Proc: PROCS}, properties=())
 ```
 
-## 7. Static Type Checking
+- A domain is any finite collection: `range`, `frozenset`, a list.
+- A domain is never made up: a type the check needs and the model does not
+  give is an error. `bool`, `Literal[...]` and an `Enum` need none.
+- A `Symmetry` set lets the checker treat permutations of its model values as
+  one state. It is ignored when the model checks a temporal property.
+- `actions`, `invariants` and `properties` pick clauses by name. A name that
+  does not exist is an error, not a check of nothing.
+- `state_constraint` bounds the search: a result holds of the states the
+  search reached.
 
-`temporal-typing` ships a `py.typed` marker (PEP 561) and passes `mypy --strict` and
-`Pyright` (`strict` mode on `temporal_typing` itself). Because every declaration uses
-standard PEP 593 `Annotated` metadata:
+## 9. Checking
 
-- `mypy --strict` type-checks all annotated specifications and examples cleanly.
-- If you run Pyright in `strict` mode on user specs, prefer named typed
-  predicate functions over untyped lambdas inside clauses to avoid
-  `reportUnknownLambdaType`.
+`temporal-typing` does not check; checkers do, as `mypy` does for `typing`.
+`python -m temporal_typing PATH ...` reads your declarations the way every
+checker does and reports what it finds wrong with them: an unknown name, a
+predicate parameter that binds nothing, a `prime` in an `Invariant`, Python a
+checker cannot give its meaning to, a type with no domain. A file it reports
+nothing for is one a checker can check.
+
+What a checker's result means:
+
+- **PASS** holds for the finite model only: those constants, those domains,
+  the states the constraint let it reach. A checker says which.
+- **FAIL** comes with a behaviour: the states, the actions and their
+  arguments.
+- **ERROR** means nothing was checked.
+
+## 10. Type checkers
+
+The package is typed (PEP 561) and its declarations are ordinary `typing`
+constructs, so `mypy --strict` and Pyright check a specification like any
+other code. In Pyright's strict mode, prefer named predicate functions to
+lambdas, whose parameters it cannot infer.

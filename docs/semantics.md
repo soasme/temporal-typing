@@ -1,387 +1,270 @@
-# temporal-typing Specification Semantics
+# Semantics
 
-This document defines the formal semantics of `temporal-typing` declarations in terms
-of TLA⁺ (*Specifying Systems*, Lamport 2002).
+This document defines what `temporal-typing` declarations mean, in TLA⁺
+(*Specifying Systems*, Lamport 2002). [checker.md](checker.md) defines what a
+checker must do with them.
 
-`temporal-typing` is a purely passive declaration library. Checkers analyse
-Python source annotated with `temporal-typing` according to the semantics
-specified here; [checker.md](checker.md) specifies what a checker must do.
+Declarations are passive. Importing a module, decorating a class,
+constructing a clause or a `Model`, instantiating a class and calling its
+methods never run a predicate. The expression primitives (`prime`,
+`always`, ...) raise `NotImplementedError` if Python calls them.
 
----
+## 1. Units
 
-## 1. Execution Model and Levels
+A **specification** is a class: plain, `@dataclass`, `typing.Protocol` or
+`Generic`. Its declarations are:
 
-A TLA⁺ specification describes a set of infinite *behaviors*
-$\sigma = \langle s_0, s_1, s_2, \dots \rangle$, where each state $s_i$ assigns
-values to the specification's state variables.
-
-Every Temporal declaration belongs to one of TLA⁺'s four expression levels:
-
-| Level | Name | Declarations | May reference |
-| --- | --- | --- | --- |
-| 0 | Constant | `Constant[T]`, `Assume` | Constants and constant operators |
-| 1 | State | `State[T]`, `Ghost[T]`, `Pure[T]`, `Init`, `Invariant` | Level 0 + current-state variables |
-| 2 | Action | `Action`, `ActionInvariant`, `Requires`, `Ensures`, `Preserves`, `Modifies`, `Unchanged` | Level 1 + next-state values (`prime` / post-state), `unchanged`, `enabled` |
-| 3 | Temporal | `Property`, `Fairness`, `WeakFairness`, `StrongFairness` | Level 2 + `always`, `eventually`, `leads_to`, `weak_fairness`, `strong_fairness` |
-
-A lower-level declaration must not contain higher-level primitives (for
-example, `Invariant` must not use `prime` or `eventually`; `Assume` must not
-reference `State` variables).
-
-### Passivity
-
-Temporal declarations perform zero runtime validation and zero automatic
-evaluation:
-
-- Importing a specification, instantiating a class, calling an annotated
-  function, or constructing clauses, `Domain`, `Refines`, or `Model` never
-  invokes user predicates.
-- All TLA⁺ expression primitives (`implies`, `iff`, `choose`, `old`, `prime`,
-  `unchanged`, `enabled`, `always`, `eventually`, `leads_to`, `weak_fairness`,
-  `strong_fairness`) are purely declarative stubs that raise
-  `NotImplementedError` if called directly at runtime.
-- Standard `typing.get_type_hints(..., include_extras=True)`, `typing.get_origin`,
-  and `typing.get_args` expose the PEP 593 `Annotated` metadata directly.
-
----
-
-## 2. Specification Units and Declaration Forms
-
-A Temporal specification may be declared as:
-
-1. **A class** (ordinary class, `@dataclass`, or `Generic[T]` class).
-2. **A behavioural protocol** (`typing.Protocol` or `Protocol[T]`): declares an
-   abstract behavioural interface purely at the signature level.
-3. **An external type alias**: `SafeAccount = Annotated[BankAccount, Init(...), Invariant(...)]`
-   attaches behavioural declarations to an existing class without modifying it.
-4. **A Python module**: module-level annotations and functions declare
-   constants, state variables, assumptions, initial predicates, actions,
-   invariants, properties, and fairness.
-5. **A standalone function**: annotated with `Pure[T]`, `Where`, `Requires`,
-   `Ensures`, and/or `Preserves`.
-
-### Signature-Level Declaration Forms
-
-System clauses (`Assume`, `Init`, `Action`, `Invariant`, `ActionInvariant`,
-`Property`, `Fairness`) accept an optional predicate and support three
-equivalent PEP 593 forms:
-
-1. **Inline class annotation** (no method or runtime attribute created):
-   ```python
-   non_negative: Annotated[bool, Invariant(lambda s: s.balance >= 0)]
-   ```
-   Inside `@dataclass`, wrap with `ClassVar[...]` so `dataclasses` does not
-   create an `__init__` field:
-   ```python
-   non_negative: ClassVar[Annotated[bool, Invariant(lambda s: s.balance >= 0)]]
-   ```
-2. **Method return annotation** (predicate inline or defined by the body):
-   ```python
-   def deposit(self, amount: int) -> Annotated[
-       None,
-       Action(lambda s, amount: prime(s.balance) == s.balance + amount),
-   ]:
-       self.balance += amount
-   ```
-   When `predicate` is omitted (e.g. `Annotated[None, Action()]` or
-   `Annotated[bool, Action()]`), the method body itself defines the predicate
-   or transition.
-3. **External class annotation**:
-   ```python
-   SafeAccount = Annotated[BankAccount, Init(...), Invariant(...)]
-   ```
-
-### Composition and Inheritance
-
-- Subclasses inherit declarations along Python's Method Resolution Order (MRO).
-- Conflicting roles on the same symbol (such as `State[Constant[int]]` or
-  overriding a `Constant` as a `State`) are invalid.
-- Generic specifications (`Generic[T]`, `Protocol[T]`) are parameterized by
-  type variables whose finite domains may be bound in a `Model`.
-
----
-
-## 3. Constants and State Variables
-
-### `Constant[T]`
-
-Declares a TLA⁺ `CONSTANT`. Its value is fixed throughout a behavior and does
-not change across transitions. A `Model.constants` binding overrides any Python
-default value.
-
-### `State[T]`
-
-Declares a TLA⁺ `VARIABLE` representing runtime state of the system. Let
-$\text{vars}$ denote the tuple of all `State` and `Ghost` variables of the
-specification.
-
-### `Ghost[T]`
-
-Declares an auxiliary (specification-only) TLA⁺ `VARIABLE`, such as a history
-or prophecy variable.
-
-- In model checking, `Ghost` variables participate in the state space alongside
-  `State` variables and are included in $\text{vars}$.
-- In implementation conformance checking, runtime code is not required to store
-  or mutate `Ghost` attributes; their transitions are specified declaratively
-  via `Init`, `Action`, or `Ensures`.
-
-### Inline Type Refinements (`Where`)
-
-`Where(predicate)` defines the subset type $\{x \in T : \text{predicate}(x)\}$.
-When composed with a declaration via `Annotated` (for example
-`Positive = Annotated[int, Where(lambda x: x > 0)]`):
-
-| Position | Verification obligation |
-| --- | --- |
-| `Constant[Positive]` | Constant assumption: `ASSUME predicate(c)` |
-| `State[Positive]` / `Ghost[Positive]` | State invariant: `[] predicate(v)` |
-| Function/action parameter `x: Positive` | Precondition: `predicate(x)` |
-| Function/action return `-> Positive` | Postcondition: `predicate(result)` |
-
-Multiple `Where` clauses on one annotation are conjoined.
-
----
-
-## 4. Assumptions and Initial States
-
-### `Assume`
-
-Each `Assume` declaration contributes a constant-level assumption (`ASSUME P`).
-Multiple `Assume` declarations (together with `Where` refinements on `Constant`
-fields) are conjoined and must hold of the constants bound in a `Model`.
-
-### `Init`
-
-Each `Init` declaration contributes a state predicate on the initial state
-$s_0$. Multiple `Init` declarations are conjoined:
-$\text{Init} \triangleq \bigwedge_k \text{Init}_k$. If no `Init` is declared on
-an executable class, a verifier may derive initial values from `__init__` or
-dataclass defaults, or require `Model.init`.
-
----
-
-## 5. Actions and State Transitions
-
-Each declaration carrying `Action(...)` declares an atomic transition action
-$A_i$.
-
-### Action Forms
-
-1. **Explicit action relation (`Action(predicate)`):** `predicate` is a
-   two-state TLA⁺ formula over pre-state (`s.x`) and post-state (`prime(s.x)`).
-   - May appear on a class attribute (`step: Annotated[bool, Action(lambda s: ...)]`),
-     on an abstract `Protocol` method (`def push(...) -> Annotated[None, Action(...)]: ...`),
-     or on an executable method (where the verifier checks that the Python body
-     conforms to the declared action relation; nondeterministic specs allow the
-     implementation to choose any permitted successor state).
-2. **Body-defined action (`Action()`):** The method body defines the transition
-   — either as an imperative Python method (`-> Annotated[None, Action()]` /
-   `-> Annotated[R, Action()]`) or as a declarative `bool` formula
-   (`-> Annotated[bool, Action()]`).
-
-### Next-State Relation
-
-For an action $A_i(p_1: T_1, \dots, p_k: T_k)$ with parameters, its
-contribution to the next-state relation is existentially quantified over the
-parameters' domains (subject to any `Where` and `Requires` guards):
-
-$$A_i^{\exists} \;\triangleq\; \exists p_1 \in D_1, \dots, p_k \in D_k : \text{Guard}_i(\vec{p}) \land \text{Relation}_i(\vec{p})$$
-
-The specification's next-state relation is the disjunction of all actions:
-
-$$\text{Next} \;\triangleq\; \bigvee_{i=1}^{m} A_i^{\exists}$$
-
-Behaviors are stutter-invariant: every step satisfies
-$[\text{Next}]_{\text{vars}} \triangleq \text{Next} \lor \text{UNCHANGED}\,\text{vars}$.
-
-### Framing (`Modifies` and `Unchanged`)
-
-Let $V$ be the set of all `State` and `Ghost` variable names of the
-specification:
-
-- `Modifies(v1, ..., vk)` asserts $\text{UNCHANGED}\,(V \setminus \{v_1, \dots, v_k\})$.
-  Empty `Modifies()` asserts $\text{UNCHANGED}\,V$.
-- `Unchanged(u1, ..., uj)` asserts $\text{UNCHANGED}\,\{u_1, \dots, u_j\}$.
-- Multiple `Modifies` clauses intersect; any variable in `Unchanged` must
-  remain unchanged even if listed in `Modifies`.
-- For imperative bodies, unassigned `State` attributes are implicitly
-  `UNCHANGED`. For explicit `Action(predicate)` relations without `Modifies`,
-  a verifier may treat state variables not referenced under `prime(...)` as
-  implicitly unchanged unless otherwise configured.
-
----
-
-## 6. Function Contracts and Purity
-
-### `Pure[T]`
-
-Declares a side-effect-free operator returning `T` (TLA⁺ Level 0 if it accesses
-no state variables; Level 1 if it reads state variables). A `Pure` function must
-not mutate state variables and may be referenced inside specifications.
-
-### `Requires`, `Ensures`, and `Preserves`
-
-- **`Requires(predicate)`**: Precondition or action enabling guard. For methods,
-  the first parameter of `predicate` binds to the receiver (`self`/`s`);
-  remaining parameters bind to function arguments by name (unused parameters
-  may be omitted). State expressions refer to the pre-state.
-- **`Ensures(predicate)`**: Postcondition holding on normal return. Parameters
-  bind as in `Requires`, plus `result` for the return value (omissible when
-  returning `None` or unconstrained).
-  - Inside `Ensures`, `old(expr)` evaluates in the **pre-state** ($s$).
-  - Outside `old(...)`, state expressions evaluate in the **post-state** ($s'$).
-- **`Preserves(predicate)`**: Inductive preservation obligation across an
-  operation: if `predicate` holds in the pre-state $s$, it must also hold in
-  the post-state $s'$ ($\text{predicate}(s) \implies \text{predicate}(s')$).
-- Multiple clauses of the same kind are conjoined.
-
-### Pre-State / Post-State Convention Summary
-
-| Context | Bare state expr `s.x` | Explicit partner |
+| Declaration | Where | TLA⁺ |
 | --- | --- | --- |
-| `Action` / `ActionInvariant` | Pre-state $x$ | `prime(s.x)` = post-state $x'$ |
-| `Requires` / `Preserves` | Single-state predicate $P(s)$ | *(evaluated on $s$, and for `Preserves` on $s'$)* |
-| `Ensures` | Post-state $x'$ | `old(s.x)` = pre-state $x$ |
+| `c: Constant[T]` | class field | `CONSTANT c` |
+| `v: State[T]`, `g: Ghost[T]` | class field | `VARIABLE v`, `VARIABLE g` |
+| `@spec(name=Clause(...), ...)` | class decorator | named clauses (§4) |
+| `def op(self, ...) -> Pure[T]` | method or property | operator `op` |
+| `def act(self, ...) -> Annotated[R, Action(...), ...]` | method | action `act` (§5) |
+| `def m(self) -> Refines[A]` | method | refinement mapping (§8) |
 
----
+A **contract** is a module-level function whose return annotation carries
+`Requires` or `Ensures` (§7).
 
-## 7. Invariants, Fairness, and Temporal Properties
+A `Model` (§9) names one specification or contract and makes it finite.
 
-### `Invariant`
+`Ghost` variables are variables the specification keeps and the
+implementation need not: a history, a prophecy. They are in `vars` like any
+other.
 
-A state predicate $I$ verified in every reachable state:
-$\text{Spec} \implies \square I$.
+### Inheritance
 
-### `ActionInvariant`
+A class has the declarations of its bases, in Python's method resolution
+order. A method that overrides an action of a base keeps the base's clauses:
+the override's body must conform to the base's `Action` predicate and
+satisfy its `Requires`, `Ensures` and `Modifies`. A base's clauses become the
+subclass's own, assumptions included. Inheritance is composition, not
+refinement; refinement is `Refines` (§8).
 
-A two-state predicate $A$ (using `s.x` and `prime(s.x)`) verified on every
-non-stuttering step:
-$\text{Spec} \implies \square[A]_{\text{vars}}$.
+## 2. Levels
 
-### `Fairness`, `WeakFairness`, and `StrongFairness`
+Every expression has a TLA⁺ level, and every clause allows up to one:
 
-Fairness constraints belong to the **assumption** side of the specification
-(left-hand side of $\text{Spec} \implies P$), never to the checked properties:
-
-- `WeakFairness(*vars)` on an action $A$ adds $\text{WF}_v(A)$ where $v$ is
-  the tuple of listed variables (or $\text{vars}$ if empty).
-- `StrongFairness(*vars)` on an action $A$ adds $\text{SF}_v(A)$ similarly.
-- A `Fairness(...)` declaration contributes its temporal fairness formula
-  (built from `weak_fairness`, `strong_fairness`, `and`, `all(...)`) to
-  $\text{Fairness}$.
-
-Let $\text{Fairness}$ be the conjunction of all `Fairness` declarations and all
-action `WeakFairness` / `StrongFairness` clauses. The complete temporal
-specification is:
-
-$$\text{Spec} \;\triangleq\; \text{Init} \;\land\; \square[\text{Next}]_{\text{vars}} \;\land\; \text{Fairness}$$
-
-### `Property`
-
-A general temporal formula $P$ verified against the specification:
-$\text{Spec} \implies P$.
-
----
-
-## 8. Expression Mapping (Python to TLA⁺)
-
-### Native Python Expressions
-
-| Python expression | TLA⁺ equivalent |
-| --- | --- |
-| `p and q`, `p or q`, `not p` | `p /\ q`, `p \/ q`, `~p` |
-| `a == b`, `a != b` | `a = b`, `a # b` |
-| `<`, `<=`, `>`, `>=` (including chained `a <= x <= b`) | `<`, `<=`, `>`, `>=` (conjunction for chains) |
-| `+`, `-`, `*`, `//`, `%`, `**` | `+`, `-`, `*`, `\div`, `%`, `^` |
-| `x in S`, `x not in S` | `x \in S`, `x \notin S` |
-| `S \| T`, `S & T`, `S - T`, `S <= T` | `S \cup T`, `S \cap T`, `S \ T`, `S \subseteq T` |
-| `all(P(x) for x in S)` | `\A x \in S : P(x)` |
-| `any(P(x) for x in S)` | `\E x \in S : P(x)` |
-| `{f(x) for x in S}` | `{f(x) : x \in S}` |
-| `{x for x in S if P(x)}` | `{x \in S : P(x)}` |
-| `{k: f(k) for k in S}` | `[k \in S |-> f(k)]` |
-| `{**d, k: v}` | `[d EXCEPT ![k] = v]` |
-| `a if cond else b` | `IF cond THEN a ELSE b` |
-| `range(a, b)` | `a..(b - 1)` |
-| `len(seq)`, `seq[i]` (0-indexed) | `Len(seq)`, `seq[i + 1]` (1-indexed in TLA⁺) |
-| `tuple`, `frozenset`, `dict` | Sequence/tuple, Set, Function/Record |
-
-### Temporal Primitives
-
-| Temporal primitive | TLA⁺ equivalent | Level |
+| Level | Allows | Clauses |
 | --- | --- | --- |
-| `implies(p, q)` | `p => q` | 0–3 |
-| `iff(p, q)` | `p <=> q` | 0–3 |
-| `choose(S, pred)` | `CHOOSE x \in S : pred(x)` | 0–1 |
-| `choose(S)` | `CHOOSE x \in S : TRUE` | 0–1 |
-| `prime(e)` | `e'` | 2 |
-| `old(e)` | unprimed `e` (within `Ensures`) | 2 |
-| `unchanged(e1, ..., ek)` | `UNCHANGED <<e1, ..., ek>>` | 2 |
-| `enabled(A)` | `ENABLED A` | 1 (of action `A`) |
-| `always(P)` | `[]P` | 3 |
-| `eventually(P)` | `<>P` | 3 |
-| `leads_to(P, Q)` | `P ~> Q` (`[](P => <>Q)`) | 3 |
-| `weak_fairness(A, on=v)` | `WF_v(A)` (`v` defaults to `vars`) | 3 |
-| `strong_fairness(A, on=v)` | `SF_v(A)` (`v` defaults to `vars`) | 3 |
+| 0, constant | constants, constant operators | `Assume`, `Where` on a `Constant` |
+| 1, state | level 0 and variables | `Init`, `Invariant`, `Requires`, `Where` elsewhere, `Pure` operators, `Model.state_constraint` |
+| 2, action | level 1 and `prime`, `unchanged`, `enabled`, `result` | `Action`, `ActionInvariant`, `Ensures`, `Model.action_constraint` |
+| 3, temporal | level 2 and `always`, `eventually`, `leads_to`, `weak_fairness`, `strong_fairness` | `Property`, `Fairness` |
 
----
+`enabled(A)` is a state-level expression, so an `Invariant` may use it.
+`weak_fairness` and `strong_fairness` belong in `Fairness` only.
 
-## 9. Behavioural Protocols and Refinement
+## 3. Values and types
 
-A concrete specification $C$ refines an abstract specification (or `Protocol`)
-$A$ when every behavior permitted by $C$ maps to a behavior permitted by $A$:
+A declared type gives the set of values a name takes:
+
+| Python type | Values |
+| --- | --- |
+| `int`, `bool`, `str`, `None` | integers, booleans, strings, the one value `None` |
+| `tuple[T, ...]`, `list[T]` | finite sequences |
+| `frozenset[T]`, `set[T]` | finite sets |
+| `dict[K, V]` | finite functions from keys to values |
+| `Optional[T]`, `T \| None` | `T` and `None` |
+| `Literal["a", "b"]`, an `Enum` | those values |
+| a `ModelValue` subclass | the model values of that sort the model gives |
+| a type variable | the values the model gives |
+| a dataclass | records of its fields |
+
+`Annotated[T, Where(p)]` is `{x \in T : p(x)}`. Several `Where` clauses are
+conjoined. Where it sits decides what it obliges:
+
+| Position | Meaning |
+| --- | --- |
+| `c: Constant[Positive]` | an assumption: `ASSUME p(c)` |
+| `v: State[Positive]`, `Ghost[...]` | an invariant: `[]p(v)` |
+| an action or function parameter | part of the guard: only such arguments are taken |
+| a return type | an obligation on `result` |
+
+Values have their Python meaning, not TLA⁺'s where the two differ: `//`
+floors, `%` takes the sign of the divisor, sequences are indexed from 0 and
+from the end with negative indexes, `and` and `or` give an operand, an empty
+collection is false. A Python error in the checked behaviour (an index out of
+range, a missing key, division by zero, a failed `assert`) is a failure of
+the specification, not an undefined value.
+
+## 4. Class clauses
+
+`@spec` names each clause by its keyword. The predicate's one parameter, `s`,
+is the specification's state.
+
+| Clause | Means |
+| --- | --- |
+| `Assume(p)` | `ASSUME p`, of the constants |
+| `Init(p)` | `p` holds in the initial state |
+| `Invariant(p)` | `[]p` |
+| `ActionInvariant(p)` | `[][p]_vars`: every step satisfies `p`, over `s.x` and `prime(s.x)` |
+| `Property(p)` | the temporal formula `p` holds of every behaviour |
+| `Fairness(p)` | `p`, of `weak_fairness` and `strong_fairness`, is assumed |
+
+**Init** is the conjunction of the `Init` clauses and, for each variable with
+a class-level default (`x: State[int] = 0`, a dataclass field's default),
+`x = default`. `__init__` is ordinary Python and does not take part. A
+variable that has no default and that no `Init` clause mentions is an
+error.
+
+**Spec** is
+
+$$\text{Init} \land \square[\text{Next}]_{\text{vars}} \land \text{Fairness}$$
+
+where `vars` is every `State` and `Ghost` variable, `Next` is §5's, and
+`Fairness` is the conjunction of the `Fairness` clauses. Each `Assume`,
+`Invariant`, `ActionInvariant` and `Property` is then a claim about `Spec`.
+
+## 5. Actions
+
+A method is an action when its return annotation carries `Action`:
+
+```python
+def withdraw(self, amount: Positive) -> Annotated[
+    Positive,                                      # what the method returns
+    Requires(lambda s, amount: amount <= s.balance),
+    Action(lambda s, amount: prime(s.balance) == s.balance - amount),
+    Ensures(lambda s, amount, result: result == amount),
+    Modifies("balance"),
+]:
+    self.balance -= amount
+    return amount
+```
+
+Predicates bind their first parameter to the state and the others to the
+method's parameters **by name**, with `result` for the return value in
+`Ensures`; a predicate may leave out parameters it does not use. In every
+predicate, `s.x` is the value before the step and `prime(s.x)` the value
+after it.
+
+| Clause | At most | Means |
+| --- | --- | --- |
+| `Requires(p)` | any number, conjoined | the guard: the action is enabled only where `p` holds |
+| `Action(p)` / `Action()` | one | the action's transition, below |
+| `Ensures(p)` | any number, conjoined | every step of the action satisfies `p` |
+| `Modifies(v, ...)` | one | the action changes no variable but these |
+
+### Transition
+
+The **body** is the method's code, unless it is `...` (with or without a
+docstring), which means the method has none. A body of `pass` is a body: it
+changes nothing.
+
+- With a body, the body is the transition: running it from the state `s`
+  with arguments `args` gives the next state. A path that ends in `raise`
+  gives no next state: the call fails.
+- With no body, `Action(p)`'s predicate is the transition. `Action()` with no
+  body is an error.
+
+For each action $A$ with parameters $p_1, \dots, p_k$ of types $T_1,\dots,T_k$:
+
+$$A^{\exists} \triangleq \exists p_1 \in D_1, \dots, p_k \in D_k : \text{Guard}_A \land \text{Transition}_A \land \text{Frame}_A$$
+
+where $D_i$ is the domain of $T_i$ (§9), and $\text{Next} \triangleq \bigvee_A A^{\exists}$.
+
+### Frame
+
+An action changes only the variables in its frame, and leaves every other
+variable unchanged:
+
+1. with `Modifies(...)`, the variables it lists;
+2. otherwise, with a body, the variables the body assigns or mutates;
+3. otherwise, the variables its predicate puts under `prime(...)`.
+
+A `Ghost` variable the body does not assign takes the value the predicate
+gives it, so an implementation need not keep a ghost.
+
+### Conformance
+
+An action with both a predicate and a body claims the body implements the
+predicate. In every reachable state, for every argument in the domains where
+the guard holds, the step the body takes satisfies `Action`'s predicate,
+every `Ensures`, the `Where` on the return type, the frame, and every
+`assert` the body reaches. This is how a specification and the code it
+describes are kept from drifting apart.
+
+## 6. Operators
+
+A method, property or function returning `Pure[T]` is an operator:
+predicates may use it (`s.available`), and its body must not change state.
+
+## 7. Contracts
+
+A module-level function with `Requires` or `Ensures` on its return type is
+checked on its own: for every argument tuple in the domains where every
+`Requires` and parameter `Where` holds, the body returns, and the result
+satisfies every `Ensures` and the return type's `Where`. Its predicates bind
+the function's parameters by name, and `result`.
+
+## 8. Refinement
+
+A method annotated `-> Refines[A]` that returns `Refines(v=e, ...)` maps the
+state of its class `C` onto the specification `A`: each of `A`'s constants
+and variables is given by an expression over `C`'s. It claims
 
 $$C!\text{Spec} \implies \overline{A}!\text{Spec}$$
 
-Refinement is declared in either of two ways:
+under the mapping, which is all of:
 
-1. **Identity mapping via inheritance:** `class Concrete(AbstractProtocol): ...`
-   maps each abstract variable to the concrete variable of the same name.
-2. **Explicit refinement mapping via `Refines[Abstract]`:**
-   ```python
-   def refines_abstract(self) -> Refines[AbstractProtocol]:
-       return Refines(abs_var=expr(self.concrete_var))
-   ```
-   This corresponds directly to TLA⁺:
-   ```tla
-   Abs == INSTANCE AbstractProtocol WITH abs_var <- expr(concrete_var)
-   Refinement == Abs!Spec
-   ```
-   and generates the temporal verification obligation `PROPERTY Refinement`.
-   An empty `Refines()` specifies the identity mapping without runtime
-   inheritance.
+1. `A`'s `Init`,
+2. `[][A!Next]_(A!vars)`, so `C` may take a step `A` stutters on,
+3. every `Fairness` of `A`,
+4. every `Invariant`, `ActionInvariant` and `Property` of `A`.
 
----
+## 9. Models
 
-## 10. Model Configurations
+`Model` is the Python form of a TLC `.cfg`:
 
-`Model` is the Python counterpart of a TLC `.cfg` file:
+| Field | Means |
+| --- | --- |
+| `spec` | the specification class or contract function |
+| `constants` | a value for each `Constant`, by name; a constant's class-level default is used where none is given |
+| `domains` | a finite collection for each type the check quantifies over |
+| `actions` | the actions in `Next`, by name; all when `None` |
+| `invariants` | the `Invariant`s and `ActionInvariant`s checked, by name; all when `None` |
+| `properties` | the `Property`s checked, by name; all when `None` |
+| `state_constraint` | `CONSTRAINT`: the search does not go past a state where it is false |
+| `action_constraint` | `ACTION_CONSTRAINT`, of a step |
+| `check_deadlock` | whether a reachable state with no next state is a failure |
 
-| `Model` field | TLA⁺ `.cfg` directive | Meaning |
+### Domains
+
+`domains` is keyed by type: a class (`int`, `Proc`), a type alias
+(`Positive`), or a type variable (`T`). The domain of a declared type is the
+first that applies:
+
+1. the entry for the type as written, alias included (`Positive`);
+2. for `Optional[T]`, the domain of `T` and `None`;
+3. for `bool`, `Literal[...]` and an `Enum`, all their values;
+4. the entry for the type under its `Where` clauses (`int` for `Positive`).
+
+A `Where` then narrows the domain. A type with no domain, where the check
+needs one, is an error: a checker does not make one up.
+
+### Symmetry
+
+A constant whose value is a `Symmetry` set declares that permuting its model
+values maps behaviours to behaviours (TLC's `SYMMETRY Permutations(S)`). The
+reduction is unsound for temporal properties, so a model that checks a
+`Property` or a refinement does not use it.
+
+## 10. Expression primitives
+
+| Primitive | TLA⁺ | Level |
 | --- | --- | --- |
-| `spec` | Target module | Specification class, protocol, generic alias, `Annotated` alias, module, or function |
-| `constants` | `CONSTANT c = val` | Concrete values or `Symmetry` sets for `Constant` declarations |
-| `domains` | Finite domain bindings | Finite sets (`Domain`, `Symmetry`, `range`, etc.) for `TypeVar`s, types, or parameter names (e.g. `"deposit.amount"`) |
-| `init` | `INIT` | Optional override of initial predicate (name or callable) |
-| `actions` | `NEXT` | Optional subset/override of actions (names or callables; `None` = all; `()` = none) |
-| `invariants` | `INVARIANT` | Optional subset/override of invariants (names or callables; `None` = all; `()` = none) |
-| `properties` | `PROPERTY` | Optional subset/override of temporal properties (names or callables; `None` = all; `()` = none) |
-| `state_constraint` | `CONSTRAINT` | State-space bounding predicate (bounds exploration; not an invariant) |
-| `action_constraint` | `ACTION_CONSTRAINT` | Transition bounding predicate |
-| `symmetry` | `SYMMETRY` | Explicit symmetry sets (`Permutations(S)`); `Symmetry` values in `constants`/`domains` also declare symmetries |
-| `view` | `VIEW` | State projection for equivalence checking |
-| `alias` | `ALIAS` | Counterexample trace state transformation |
-| `postcondition` | `POSTCONDITION` | Check-wide postcondition evaluated after checking completes |
-| `check_deadlock` | `CHECK_DEADLOCK` | Whether terminal states without enabled actions are errors (default `True`) |
+| `implies(p, q)` | `p => q` | any |
+| `choose(S, pred)`, `choose(S)` | `CHOOSE x \in S : pred(x)`, `: TRUE` | 1 |
+| `prime(e)` | `e'` | 2 |
+| `unchanged(e, ...)` | `UNCHANGED <<e, ...>>` | 2 |
+| `enabled(s.a(args))` | `ENABLED a(args)` | 1 |
+| `always(p)` | `[]p` | 3 |
+| `eventually(p)` | `<>p` | 3 |
+| `leads_to(p, q)` | `p ~> q` | 3 |
+| `weak_fairness(s.a(args), on=e)` | `WF_e(a(args))`, `e` being `vars` when omitted | 3 |
+| `strong_fairness(s.a(args), on=e)` | `SF_e(a(args))` | 3 |
 
-### `ModelValue`, `Symmetry`, and `Domain`
-
-- `ModelValue(name)` represents an uninterpreted atomic constant. Equality is
-  strictly by `(type, name)`; model values are never equal to strings and are
-  unordered. Subclassing `ModelValue` creates disjoint uninterpreted sorts
-  compatible with Apalache's uninterpreted types.
-- `Symmetry(iterable)` is an immutable `frozenset` subclass declaring that all
-  permutations of its elements are symmetries of the specification.
-- `Domain` constructs immutable finite domains: `Domain.range(start, stop)`
-  (inclusive `start..stop`), `Domain.values(*items)`, and `Domain.boolean()`.
+Inside predicates, `all(...)` and `any(...)` over finite collections are
+`\A` and `\E`, comprehensions are set, sequence and function constructors,
+and the rest of Python means what Python means, within the subset of
+[checker.md §4](checker.md).

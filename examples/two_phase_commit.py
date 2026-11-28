@@ -1,4 +1,13 @@
-"""Two-Phase Commit protocol specification in Temporal (modeled after Lamport's TwoPhase)."""
+"""Two-phase commit, after Lamport's TwoPhase.tla.
+
+``two_phase_model`` checks every clause. ``safety_model`` checks only the
+invariants, so the checker may use the symmetry of the resource managers;
+with a temporal property it may not.
+
+Expected:
+    two_phase_model: PASS
+    safety_model: PASS
+"""
 
 from __future__ import annotations
 
@@ -20,7 +29,7 @@ from temporal_typing import (
     implies,
     leads_to,
     prime,
-    unchanged,
+    spec,
     weak_fairness,
 )
 
@@ -29,144 +38,89 @@ TMState = Literal["init", "committed", "aborted"]
 
 
 class RM(ModelValue):
-    """Uninterpreted resource manager identifier."""
+    """A resource manager."""
 
 
+@spec(
+    non_empty_rms=Assume(lambda s: len(s.rms) > 0),
+    init=Init(
+        lambda s: s.rm_state == {r: "working" for r in s.rms}
+        and s.tm_state == "init"
+        and s.tm_prepared == frozenset()
+    ),
+    consistent=Invariant(
+        lambda s: not any(
+            s.rm_state[r1] == "committed" and s.rm_state[r2] == "aborted" for r1 in s.rms for r2 in s.rms
+        )
+    ),
+    commit_requires_all_prepared=Invariant(
+        lambda s: implies(
+            s.tm_state == "committed",
+            all(s.rm_state[r] in ("prepared", "committed") for r in s.rms),
+        )
+    ),
+    fair=Fairness(
+        lambda s: weak_fairness(s.tm_commit())
+        and all(weak_fairness(s.rm_rcv_commit(r)) and weak_fairness(s.rm_rcv_abort(r)) for r in s.rms)
+    ),
+    decision_propagates=Property(
+        lambda s: leads_to(
+            s.tm_state == "committed",
+            all(s.rm_state[r] == "committed" for r in s.rms),
+        )
+    ),
+)
 class TwoPhaseCommit(Protocol):
     rms: Constant[frozenset[RM]]
     rm_state: State[dict[RM, RMState]]
     tm_state: State[TMState]
     tm_prepared: State[frozenset[RM]]
 
-    non_empty_rms: Annotated[bool, Assume(lambda s: len(s.rms) > 0)]
-    init: Annotated[
-        bool,
-        Init(
-            lambda s: (
-                s.rm_state == {r: "working" for r in s.rms}
-                and s.tm_state == "init"
-                and s.tm_prepared == frozenset()
-            )
-        ),
-    ]
-    consistent: Annotated[
-        bool,
-        Invariant(
-            lambda s: all(
-                not (s.rm_state[r1] == "committed" and s.rm_state[r2] == "aborted")
-                for r1 in s.rms
-                for r2 in s.rms
-            )
-        ),
-    ]
-    commit_requires_all_prepared: Annotated[
-        bool,
-        Invariant(
-            lambda s: implies(
-                s.tm_state == "committed",
-                all(s.rm_state[r] in ("prepared", "committed") for r in s.rms),
-            )
-        ),
-    ]
-    fair: Annotated[
-        bool,
-        Fairness(
-            lambda s: (
-                weak_fairness(s.tm_commit())
-                and all(
-                    weak_fairness(s.rm_rcv_commit(r))
-                    and weak_fairness(s.rm_rcv_abort(r))
-                    for r in s.rms
-                )
-            )
-        ),
-    ]
-    decision_propagates: Annotated[
-        bool,
-        Property(
-            lambda s: leads_to(
-                s.tm_state == "committed",
-                all(s.rm_state[r] == "committed" for r in s.rms),
-            )
-        ),
-    ]
-
     def rm_prepare(self, r: RM) -> Annotated[
-        bool,
-        Requires(lambda s, r: r in s.rms and s.rm_state[r] == "working"),
-        Action(
-            lambda s, r: (
-                prime(s.rm_state) == {**s.rm_state, r: "prepared"}
-                and unchanged(s.tm_state, s.tm_prepared)
-            )
-        ),
+        None,
+        Requires(lambda s, r: s.rm_state[r] == "working"),
+        Action(lambda s, r: prime(s.rm_state) == {**s.rm_state, r: "prepared"}),
     ]: ...
 
     def tm_rcv_prepared(self, r: RM) -> Annotated[
-        bool,
-        Requires(
-            lambda s, r: (
-                r in s.rms and s.tm_state == "init" and s.rm_state[r] == "prepared"
-            )
-        ),
-        Action(
-            lambda s, r: (
-                prime(s.tm_prepared) == (s.tm_prepared | {r})
-                and unchanged(s.rm_state, s.tm_state)
-            )
-        ),
+        None,
+        Requires(lambda s, r: s.tm_state == "init" and s.rm_state[r] == "prepared"),
+        Action(lambda s, r: prime(s.tm_prepared) == s.tm_prepared | {r}),
     ]: ...
 
     def tm_commit(self) -> Annotated[
-        bool,
+        None,
         Requires(lambda s: s.tm_state == "init" and s.tm_prepared == s.rms),
-        Action(
-            lambda s: (
-                prime(s.tm_state) == "committed"
-                and unchanged(s.rm_state, s.tm_prepared)
-            )
-        ),
+        Action(lambda s: prime(s.tm_state) == "committed"),
     ]: ...
 
     def tm_abort(self) -> Annotated[
-        bool,
+        None,
         Requires(lambda s: s.tm_state == "init"),
-        Action(
-            lambda s: (
-                prime(s.tm_state) == "aborted"
-                and unchanged(s.rm_state, s.tm_prepared)
-            )
-        ),
+        Action(lambda s: prime(s.tm_state) == "aborted"),
     ]: ...
 
     def rm_rcv_commit(self, r: RM) -> Annotated[
-        bool,
-        Requires(lambda s, r: r in s.rms and s.tm_state == "committed"),
-        Action(
-            lambda s, r: (
-                prime(s.rm_state) == {**s.rm_state, r: "committed"}
-                and unchanged(s.tm_state, s.tm_prepared)
-            )
-        ),
+        None,
+        Requires(lambda s, r: s.tm_state == "committed"),
+        Action(lambda s, r: prime(s.rm_state) == {**s.rm_state, r: "committed"}),
     ]: ...
 
     def rm_rcv_abort(self, r: RM) -> Annotated[
-        bool,
-        Requires(lambda s, r: r in s.rms and s.tm_state == "aborted"),
-        Action(
-            lambda s, r: (
-                prime(s.rm_state) == {**s.rm_state, r: "aborted"}
-                and unchanged(s.tm_state, s.tm_prepared)
-            )
-        ),
+        None,
+        Requires(lambda s, r: s.tm_state == "aborted"),
+        Action(lambda s, r: prime(s.rm_state) == {**s.rm_state, r: "aborted"}),
     ]: ...
 
 
-RMS = Symmetry({RM("r1"), RM("r2"), RM("r3")})
+RMS = frozenset({RM("r1"), RM("r2"), RM("r3")})
 
-two_phase_model = Model(
+two_phase_model = Model(TwoPhaseCommit, constants={"rms": RMS}, domains={RM: RMS}, check_deadlock=False)
+
+safety_model = Model(
     TwoPhaseCommit,
-    constants={"rms": RMS},
+    constants={"rms": Symmetry(RMS)},
     domains={RM: RMS},
+    properties=(),
     check_deadlock=False,
 )

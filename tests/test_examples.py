@@ -1,22 +1,26 @@
-"""End-to-end tests verifying all Temporal examples import, run, and expose PEP 593 annotations."""
+"""The examples run as ordinary Python, and say which verdict a checker owes them."""
 
 from __future__ import annotations
 
+import collections
 import importlib.util
+import math
+import random
+import re
 import sys
 import unittest
 from pathlib import Path
 from types import ModuleType
-from typing import Annotated, get_args, get_origin, get_type_hints
 
-from temporal_typing import Action, Fairness, Init, Invariant, Property, Role
+from temporal_typing import Model, Refines
 
-EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
+EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
+VERDICT = re.compile(r"^    (\w+): (PASS|FAIL [\w-]+ \w+|ERROR [\w-]+)$")
 
 
-def _load_example(name: str) -> ModuleType:
-    path = EXAMPLES_DIR / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(f"temporal_example_{name}", path)
+def load(name: str) -> ModuleType:
+    path = EXAMPLES / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"examples.{name}", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
@@ -24,92 +28,95 @@ def _load_example(name: str) -> ModuleType:
     return module
 
 
-class TestExamples(unittest.TestCase):
-    def test_die_hard(self) -> None:
-        mod = _load_example("die_hard")
-        hints = get_type_hints(mod.DieHardSpec, include_extras=True)
-        self.assertIs(get_args(hints["small"])[1], Role.STATE)
-        self.assertIsInstance(get_args(hints["init"])[1], Init)
-        self.assertIsInstance(get_args(hints["fill_small"])[1], Action)
-        self.assertIsInstance(get_args(hints["not_solved"])[1], Invariant)
+def expected(module: ModuleType) -> dict[str, str]:
+    doc = module.__doc__ or ""
+    block = doc.split("Expected:\n", 1)[1]
+    found = {}
+    for line in block.splitlines():
+        if not line.strip():
+            continue
+        match = VERDICT.match(line)
+        assert match, f"not a verdict line: {line!r}"
+        found[match.group(1)] = match.group(2)
+    return found
 
-        jugs = mod.DieHard()
-        jugs.fill_big()
-        jugs.pour_big_to_small()
-        jugs.empty_small()
-        jugs.pour_big_to_small()
-        jugs.fill_big()
-        jugs.pour_big_to_small()
-        self.assertEqual((jugs.small, jugs.big), (3, 4))
 
-    def test_bank_account(self) -> None:
-        mod = _load_example("bank_account")
-        acct = mod.BankAccount(owner="alice", credit_limit=50)
-        acct.deposit(100)
-        self.assertEqual(acct.balance, 100)
-        self.assertEqual(acct.available, 150)
-        self.assertEqual(acct.withdraw(120), 120)
-        self.assertEqual(acct.balance, -20)
-
-    def test_bounded_queue_and_ring_buffer(self) -> None:
-        mod = _load_example("bounded_queue")
-        hints = get_type_hints(mod.BoundedQueue, include_extras=True)
-        self.assertIsInstance(get_args(hints["bounded"])[1], Invariant)
-        self.assertIsInstance(get_args(hints["eventually_makes_space"])[1], Property)
-
-        rb = mod.RingBuffer(capacity=3)
-        rb.push("a")
-        rb.push("b")
-        self.assertEqual(rb.pop(), "a")
-        rb.push("c")
-        rb.push("d")
-        self.assertEqual(rb.size, 3)
-        self.assertEqual(rb.refines_queue().mapping["items"], ("b", "c", "d"))
-        self.assertEqual([rb.pop(), rb.pop(), rb.pop()], ["b", "c", "d"])
-
-    def test_mutex(self) -> None:
-        mod = _load_example("mutex")
-        hints = get_type_hints(mod.Mutex, include_extras=True)
-        self.assertIs(get_args(hints["procs"])[1], Role.CONSTANT)
-        self.assertIsInstance(get_args(hints["fair"])[1], Fairness)
-        self.assertIsInstance(get_args(hints["starvation_free"])[1], Property)
-        self.assertIs(mod.mutex_model.spec, mod.Mutex)
-
-    def test_two_phase_commit(self) -> None:
-        mod = _load_example("two_phase_commit")
-        hints = get_type_hints(mod.TwoPhaseCommit, include_extras=True)
-        self.assertIsInstance(get_args(hints["consistent"])[1], Invariant)
-        self.assertIsInstance(get_args(hints["decision_propagates"])[1], Property)
-        self.assertFalse(mod.two_phase_model.check_deadlock)
-
-    def test_semaphore(self) -> None:
-        mod = _load_example("semaphore")
-        hints = get_type_hints(mod.Semaphore, include_extras=True)
-        self.assertIs(get_args(hints["capacity"])[1], Role.CONSTANT)
-        self.assertIsInstance(get_args(hints["bounded"])[1], Invariant)
-        self.assertIsInstance(get_args(hints["progress"])[1], Property)
-
-        sem = mod.Semaphore(capacity=2)
-        self.assertTrue(sem.acquire())
-        self.assertEqual(sem.available, 1)
-        sem.release()
-        self.assertEqual(sem.available, 2)
-
-    def test_pure_contracts(self) -> None:
-        mod = _load_example("contracts")
-        for fn_name in ("integer_sqrt", "binary_search", "clamp"):
-            ret = get_type_hints(getattr(mod, fn_name), include_extras=True)["return"]
-            self.assertIs(get_origin(ret), Annotated)
-            self.assertIn(Role.PURE, get_args(ret))
-
+class TestEveryExample(unittest.TestCase):
+    def test_each_example_states_a_verdict_for_each_model(self) -> None:
+        names = sorted(p.stem for p in EXAMPLES.glob("*.py"))
         self.assertEqual(
-            [mod.integer_sqrt(n) for n in range(10)], [0, 1, 1, 1, 2, 2, 2, 2, 2, 3]
+            names,
+            ["bank_account", "bounded_queue", "contracts", "die_hard", "mutex", "semaphore", "two_phase_commit"],
         )
-        self.assertEqual(mod.binary_search((1, 3, 5, 7, 9), 7), 3)
-        self.assertIsNone(mod.binary_search((1, 3, 5, 7, 9), 4))
-        self.assertEqual(mod.clamp(-5, 0, 10), 0)
-        self.assertEqual(mod.clamp(5, 0, 10), 5)
-        self.assertEqual(mod.clamp(50, 0, 10), 10)
+        for name in names:
+            module = load(name)
+            models = {k for k, v in vars(module).items() if isinstance(v, Model)}
+            self.assertEqual(set(expected(module)), models, name)
+
+
+class TestDieHard(unittest.TestCase):
+    def test_the_counterexample_is_a_solution(self) -> None:
+        jugs = load("die_hard").DieHard()
+        for step in ("fill_big", "pour_big_to_small", "empty_small", "pour_big_to_small", "fill_big", "pour_big_to_small"):
+            getattr(jugs, step)()
+            self.assertTrue(0 <= jugs.small <= 3 and 0 <= jugs.big <= 5)
+        self.assertEqual(jugs.big, 4)
+
+    def test_pouring_into_a_full_jug_changes_nothing(self) -> None:
+        jugs = load("die_hard").DieHard(small=3, big=5)
+        jugs.pour_small_to_big()
+        self.assertEqual((jugs.small, jugs.big), (3, 5))
+
+
+class TestBankAccount(unittest.TestCase):
+    def test_withdraw_within_the_credit_limit(self) -> None:
+        account = load("bank_account").BankAccount("alice", credit_limit=2)
+        account.deposit(3)
+        self.assertEqual(account.withdraw(5), 5)
+        self.assertEqual((account.balance, account.available), (-2, 0))
+
+
+class TestSemaphore(unittest.TestCase):
+    def test_acquire_and_release(self) -> None:
+        s = load("semaphore").Semaphore(2)
+        self.assertTrue(s.acquire())
+        s.release()
+        self.assertEqual(s.available, 2)
+
+
+class TestRingBuffer(unittest.TestCase):
+    def test_behaves_as_the_queue_it_refines(self) -> None:
+        RingBuffer = load("bounded_queue").RingBuffer
+        rng = random.Random(0)
+        for capacity in range(1, 6):
+            ring = RingBuffer(capacity)
+            queue: collections.deque[int] = collections.deque()
+            for n in range(2000):
+                if len(queue) < capacity and (not queue or rng.random() < 0.5):
+                    ring.push(n)
+                    queue.append(n)
+                else:
+                    self.assertEqual(ring.pop(), queue.popleft())
+                self.assertEqual(ring.refines_queue(), Refines(capacity=capacity, items=tuple(queue)))
+
+
+class TestContracts(unittest.TestCase):
+    def test_bodies_meet_their_contracts_beyond_the_model(self) -> None:
+        c = load("contracts")
+        for n in range(5000):
+            self.assertEqual(c.integer_sqrt(n), math.isqrt(n))
+        rng = random.Random(1)
+        for _ in range(3000):
+            xs = tuple(sorted(rng.randrange(-5, 6) for _ in range(rng.randrange(0, 8))))
+            target = rng.randrange(-6, 7)
+            i = c.binary_search(xs, target)
+            self.assertEqual(i is None, target not in xs)
+            if i is not None:
+                self.assertEqual(xs[i], target)
+        for v in range(-5, 6):
+            for lo in range(-5, 6):
+                for hi in range(lo, 6):
+                    self.assertEqual(c.clamp(v, lo, hi), max(lo, min(v, hi)))
 
 
 if __name__ == "__main__":

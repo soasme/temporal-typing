@@ -1,4 +1,8 @@
-"""Counting semaphore with explicit action relations, liveness, and weak fairness."""
+"""A counting semaphore: each action's body conforms to its declared transition.
+
+Expected:
+    semaphore_model: PASS
+"""
 
 from __future__ import annotations
 
@@ -9,29 +13,30 @@ from temporal_typing import (
     Assume,
     Constant,
     Ensures,
+    Fairness,
     Init,
     Invariant,
     Model,
     Property,
     Requires,
     State,
-    WeakFairness,
     leads_to,
     prime,
+    spec,
+    weak_fairness,
 )
 
 
+@spec(
+    positive_capacity=Assume(lambda s: s.capacity > 0),
+    init=Init(lambda s: s.available == s.capacity),
+    bounded=Invariant(lambda s: 0 <= s.available <= s.capacity),
+    fair=Fairness(lambda s: weak_fairness(s.release())),
+    progress=Property(lambda s: leads_to(s.available == 0, s.available > 0)),
+)
 class Semaphore:
     capacity: Constant[int]
     available: State[int]
-
-    positive_capacity: Annotated[bool, Assume(lambda s: s.capacity > 0)]
-    init: Annotated[bool, Init(lambda s: s.available == s.capacity)]
-    bounded: Annotated[bool, Invariant(lambda s: 0 <= s.available <= s.capacity)]
-    progress: Annotated[
-        bool,
-        Property(lambda s: leads_to(s.available == 0, s.available > 0)),
-    ]
 
     def __init__(self, capacity: int) -> None:
         self.capacity = capacity
@@ -50,12 +55,8 @@ class Semaphore:
         None,
         Requires(lambda s: s.available < s.capacity),
         Action(lambda s: prime(s.available) == s.available + 1),
-        WeakFairness(),
     ]:
         self.available += 1
 
 
-semaphore_model = Model(
-    Semaphore,
-    constants={"capacity": 3},
-)
+semaphore_model = Model(Semaphore, constants={"capacity": 3})

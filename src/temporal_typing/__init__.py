@@ -1,40 +1,45 @@
-"""temporal-typing: behavioural specification declarations for Python, grounded in TLA+.
+"""temporal-typing: behavioural specifications for Python, in the semantics of TLA+.
 
-temporal-typing is a pure, passive declaration library with zero third-party
-dependencies. Specifications are declared at the signature level using PEP 593
-``Annotated`` type annotations and Python expressions; verification is
-performed by separate checkers; docs/checker.md specifies one.
+``typing`` says what values a program takes and gives; ``temporal_typing``
+says how its state may change. Declarations are passive: importing,
+decorating, instantiating and calling never run a predicate. A checker reads
+them from source (see ``docs/checker.md`` and ``temporal_typing.frontend``).
 
-Declarations follow TLA+'s four semantic levels:
-
-- Level 0 (Constant): ``Constant[T]``, ``Assume``
-- Level 1 (State):    ``State[T]``, ``Ghost[T]``, ``Pure[T]``, ``Init``, ``Invariant``
-- Level 2 (Action):   ``Action``, ``ActionInvariant``, ``Requires``, ``Ensures``,
-                      ``Preserves``, ``Modifies``, ``Unchanged``
-- Level 3 (Temporal): ``Property``, ``Fairness``, ``WeakFairness``, ``StrongFairness``
+- Roles on types: ``Constant[T]``, ``State[T]``, ``Ghost[T]``, ``Pure[T]``,
+  refined with ``Where``.
+- Class clauses, named by keyword in ``@spec(...)``: ``Assume``, ``Init``,
+  ``Invariant``, ``ActionInvariant``, ``Property``, ``Fairness``.
+- Method clauses, in the return annotation: ``Action``, ``Requires``,
+  ``Ensures``, ``Modifies``; and ``Refines`` for a refinement mapping.
+- Expression primitives: ``prime``, ``unchanged``, ``enabled``, ``implies``,
+  ``choose``, ``always``, ``eventually``, ``leads_to``, ``weak_fairness``,
+  ``strong_fairness``.
+- Models: ``Model``, ``ModelValue``, ``Symmetry``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import KW_ONLY, dataclass, field
 from enum import Enum
 from importlib.metadata import version
-from typing import Annotated, Any, Generic, Optional, TypeVar, Union
+from types import MappingProxyType
+from typing import Annotated, Any, Generic, Optional, TypeVar
 
 __version__ = version("temporal-typing")
 
 _T = TypeVar("_T")
 _T_co = TypeVar("_T_co", covariant=True)
+_C = TypeVar("_C", bound=type)
 
 
 # ---------------------------------------------------------------------------
-# Value-level type qualifiers (PEP 593 Annotated aliases)
+# Roles
 # ---------------------------------------------------------------------------
 
 
 class Role(Enum):
-    """TLA+ variable or operator qualifier carried in ``Annotated`` metadata."""
+    """What a declared name is in TLA+: the metadata of ``Constant`` and the rest."""
 
     CONSTANT = "constant"
     STATE = "state"
@@ -46,241 +51,269 @@ class Role(Enum):
 
 
 Constant = Annotated[_T, Role.CONSTANT]
+"""A TLA+ ``CONSTANT``: fixed by the model, the same in every state."""
+
 State = Annotated[_T, Role.STATE]
+"""A TLA+ ``VARIABLE`` the implementation keeps."""
+
 Ghost = Annotated[_T, Role.GHOST]
+"""A TLA+ ``VARIABLE`` only the specification keeps, such as a history."""
+
 Pure = Annotated[_T, Role.PURE]
+"""On a return type: the method or function is a side-effect-free operator."""
 
 
 # ---------------------------------------------------------------------------
-# Specification, contract, framing, fairness, and refinement clauses
+# Clauses
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
-class _OptionalPredicateClause:
-    predicate: Optional[Callable[..., bool]] = None
+class _Clause:
+    predicate: Callable[..., Any]
     description: Optional[str] = None
 
+    def __post_init__(self) -> None:
+        if not callable(self.predicate):
+            raise TypeError(f"{type(self).__name__} takes a callable, not {self.predicate!r}")
+        if self.description is not None and not isinstance(self.description, str):
+            raise TypeError(f"{type(self).__name__}'s description is a str, not {self.description!r}")
+
     def __repr__(self) -> str:
-        name = type(self).__name__
-        if self.predicate is None and self.description is None:
-            return f"{name}()"
-        if self.description is None:
-            return f"{name}({self.predicate!r})"
-        if self.predicate is None:
-            return f"{name}(description={self.description!r})"
-        return f"{name}({self.predicate!r}, {self.description!r})"
+        args = [repr(self.predicate)]
+        if self.description is not None:
+            args.append(repr(self.description))
+        return f"{type(self).__name__}({', '.join(args)})"
+
+
+class _ClassClause(_Clause):
+    """A clause of ``@spec``: it holds of the whole specification."""
 
 
 @dataclass(frozen=True, repr=False)
-class Assume(_OptionalPredicateClause):
-    """Constant-level assumption: ``ASSUME P``."""
+class Assume(_ClassClause):
+    """``ASSUME P``: a predicate of the constants."""
 
 
 @dataclass(frozen=True, repr=False)
-class Init(_OptionalPredicateClause):
-    """Initial-state predicate: ``Init``."""
+class Init(_ClassClause):
+    """A predicate of the initial state; several are conjoined."""
 
 
 @dataclass(frozen=True, repr=False)
-class Action(_OptionalPredicateClause):
-    """Atomic state transition action (TLA+ ``Next`` disjunct).
+class Invariant(_ClassClause):
+    """``[]P``: a predicate of every reachable state."""
 
-    - ``Action(predicate)`` declares an explicit two-state relation over
-      pre-state (``s.x``) and post-state (``prime(s.x)``).
-    - ``Action()`` marks a method or function whose body defines the transition.
+
+@dataclass(frozen=True, repr=False)
+class ActionInvariant(_ClassClause):
+    """``[][A]_vars``: a predicate of every step, over ``s.x`` and ``prime(s.x)``."""
+
+
+@dataclass(frozen=True, repr=False)
+class Property(_ClassClause):
+    """A temporal formula every behaviour satisfies."""
+
+
+@dataclass(frozen=True, repr=False)
+class Fairness(_ClassClause):
+    """A fairness assumption, of ``weak_fairness`` and ``strong_fairness``."""
+
+
+@dataclass(frozen=True, repr=False)
+class Where(_Clause):
+    """On a type: ``{x \\in T : predicate(x)}``."""
+
+
+@dataclass(frozen=True, repr=False)
+class Requires(_Clause):
+    """On a method: the guard of an action, or a function's precondition."""
+
+
+@dataclass(frozen=True, repr=False)
+class Ensures(_Clause):
+    """On a method: a postcondition over ``s.x``, ``prime(s.x)`` and ``result``."""
+
+
+@dataclass(frozen=True)
+class Action:
+    """On a method: the method is an action of the specification.
+
+    ``Action(predicate)`` gives its transition over ``s.x`` and ``prime(s.x)``;
+    when the method also has a body, the body must conform to it.
+    ``Action()`` lets the body alone define the transition.
     """
 
-
-@dataclass(frozen=True, repr=False)
-class Invariant(_OptionalPredicateClause):
-    """State invariant verified across all reachable states: ``[]I``."""
-
-
-@dataclass(frozen=True, repr=False)
-class ActionInvariant(_OptionalPredicateClause):
-    """Two-state action invariant verified on every step: ``[][A]_vars``."""
-
-
-@dataclass(frozen=True, repr=False)
-class Property(_OptionalPredicateClause):
-    """Temporal property over infinite behaviors: ``PROPERTY P``."""
-
-
-@dataclass(frozen=True, repr=False)
-class Fairness(_OptionalPredicateClause):
-    """Fairness assumption conjoined to ``Spec`` (``WF`` / ``SF``)."""
-
-
-@dataclass(frozen=True)
-class _PredicateClause:
-    predicate: Callable[..., bool]
+    predicate: Optional[Callable[..., Any]] = None
     description: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        if self.predicate is not None and not callable(self.predicate):
+            raise TypeError(f"Action takes a callable, not {self.predicate!r}")
+        if self.description is not None and not isinstance(self.description, str):
+            raise TypeError(f"Action's description is a str, not {self.description!r}")
 
     def __repr__(self) -> str:
-        name = type(self).__name__
-        if self.description is None:
-            return f"{name}({self.predicate!r})"
-        return f"{name}({self.predicate!r}, {self.description!r})"
+        args = [] if self.predicate is None else [repr(self.predicate)]
+        if self.description is not None:
+            args.append(f"description={self.description!r}")
+        return f"Action({', '.join(args)})"
 
 
-@dataclass(frozen=True, repr=False)
-class Where(_PredicateClause):
-    """Refinement predicate on a type: ``{x \\in T : predicate(x)}``."""
+@dataclass(frozen=True, init=False)
+class Modifies:
+    """On an action: the state it may change; every other variable is unchanged."""
 
-    predicate: Callable[[Any], bool]
-    description: Optional[str] = None
-
-
-@dataclass(frozen=True, repr=False)
-class Requires(_PredicateClause):
-    """Precondition or action enabling guard."""
-
-
-@dataclass(frozen=True, repr=False)
-class Ensures(_PredicateClause):
-    """Postcondition (``old(e)`` is pre-state, bare ``e`` is post-state, ``result`` is return value)."""
-
-
-@dataclass(frozen=True, repr=False)
-class Preserves(_PredicateClause):
-    """Inductive preservation obligation across an operation: ``P(s) => P(s')``."""
-
-
-@dataclass(frozen=True)
-class _VariableClause:
     variables: tuple[str, ...]
 
     def __init__(self, *variables: str) -> None:
+        for v in variables:
+            if not isinstance(v, str) or not v.isidentifier():
+                raise TypeError(f"Modifies takes variable names, not {v!r}")
+        if len(set(variables)) != len(variables):
+            raise TypeError(f"Modifies names a variable twice: {variables!r}")
         object.__setattr__(self, "variables", variables)
 
     def __repr__(self) -> str:
-        args = ", ".join(repr(v) for v in self.variables)
-        return f"{type(self).__name__}({args})"
+        return f"Modifies({', '.join(map(repr, self.variables))})"
 
 
-@dataclass(frozen=True, init=False, repr=False)
-class Modifies(_VariableClause):
-    """Frame clause: only the named state variables may change."""
-
-
-@dataclass(frozen=True, init=False, repr=False)
-class Unchanged(_VariableClause):
-    """Frame clause: the named state variables remain ``UNCHANGED``."""
-
-
-@dataclass(frozen=True, init=False, repr=False)
-class WeakFairness(_VariableClause):
-    """Weak fairness metadata on an action: ``WF_v(action)``."""
-
-
-@dataclass(frozen=True, init=False, repr=False)
-class StrongFairness(_VariableClause):
-    """Strong fairness metadata on an action: ``SF_v(action)``."""
-
-
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Refines(Generic[_T_co]):
-    """Refinement mapping to an abstract specification (TLA+ ``INSTANCE ... WITH``)."""
+    """A refinement mapping: ``INSTANCE Abstract WITH v <- e``.
+
+    Return it from a method annotated ``-> Refines[Abstract]``.
+    """
 
     mapping: Mapping[str, Any]
 
     def __init__(self, **mapping: Any) -> None:
-        object.__setattr__(self, "mapping", mapping)
+        object.__setattr__(self, "mapping", MappingProxyType(dict(mapping)))
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Refines) and dict(self.mapping) == dict(other.mapping)
+
+    def __hash__(self) -> int:
+        return hash(tuple(sorted(self.mapping)))
 
     def __repr__(self) -> str:
-        items = ", ".join(f"{k}={v!r}" for k, v in self.mapping.items())
-        return f"Refines({items})"
+        return f"Refines({', '.join(f'{k}={v!r}' for k, v in self.mapping.items())})"
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        return (_refines, (dict(self.mapping),))
+
+
+def _refines(mapping: dict[str, Any]) -> Refines[Any]:
+    return Refines(**mapping)
+
+
+def spec(**clauses: _ClassClause) -> Callable[[_C], _C]:
+    """Attach named class clauses to a class, leaving its type as it is.
+
+    >>> @spec(init=Init(lambda s: s.x == 0), small=Invariant(lambda s: s.x < 5))
+    ... class Counter:
+    ...     x: State[int]
+
+    The names identify clauses in a checker's report and in ``Model``.
+    """
+    for name, clause in clauses.items():
+        if not isinstance(clause, _ClassClause):
+            raise TypeError(
+                f"spec({name}=...) takes Assume, Init, Invariant, ActionInvariant, "
+                f"Property or Fairness, not {clause!r}"
+            )
+    frozen = MappingProxyType(dict(clauses))
+
+    def attach(cls: _C) -> _C:
+        if not isinstance(cls, type):
+            raise TypeError(f"@spec decorates a class, not {cls!r}")
+        if "__temporal__" in cls.__dict__:
+            raise TypeError(f"@spec is applied to {cls.__qualname__} twice")
+        setattr(cls, "__temporal__", frozen)
+        return cls
+
+    return attach
 
 
 # ---------------------------------------------------------------------------
-# Declarative TLA+ expression primitives
+# Expression primitives
 # ---------------------------------------------------------------------------
 
 
 def _declarative(name: str) -> NotImplementedError:
-    return NotImplementedError(f"{name}() is a declarative Temporal primitive")
+    return NotImplementedError(f"{name}() is a temporal-typing primitive; a checker reads it, Python does not run it")
 
 
 def implies(antecedent: bool, consequent: bool) -> bool:
-    """Logical implication: ``antecedent => consequent``."""
+    """``antecedent => consequent``."""
     raise _declarative("implies")
 
 
-def iff(left: bool, right: bool) -> bool:
-    """Logical equivalence: ``left <=> right``."""
-    raise _declarative("iff")
-
-
-def choose(
-    domain: Iterable[_T],
-    predicate: Optional[Callable[[_T], bool]] = None,
-) -> _T:
-    """Hilbert's choice operator: ``CHOOSE x \\in domain : predicate(x)``."""
+def choose(domain: Iterable[_T], predicate: Optional[Callable[[_T], bool]] = None) -> _T:
+    """``CHOOSE x \\in domain : predicate(x)``: some fixed element, not a random one."""
     raise _declarative("choose")
 
 
-def old(value: _T) -> _T:
-    """Pre-state value of ``value`` inside an ``Ensures`` postcondition."""
-    raise _declarative("old")
-
-
 def prime(value: _T) -> _T:
-    """Next-state value ``value'`` inside an ``Action`` or ``ActionInvariant``."""
+    """``value'``: the value in the next state."""
     raise _declarative("prime")
 
 
 def unchanged(*values: Any) -> bool:
-    """Stuttering predicate: ``UNCHANGED <<v1, v2, ...>>``."""
+    """``UNCHANGED <<v1, v2, ...>>``."""
     raise _declarative("unchanged")
 
 
 def enabled(action: Any) -> bool:
-    """Enabling predicate: ``ENABLED action``."""
+    """``ENABLED action``, of an action call such as ``s.acquire(p)``."""
     raise _declarative("enabled")
 
 
 def always(formula: bool) -> bool:
-    """Temporal safety operator: ``[]formula``."""
+    """``[]formula``."""
     raise _declarative("always")
 
 
 def eventually(formula: bool) -> bool:
-    """Temporal liveness operator: ``<>formula``."""
+    """``<>formula``."""
     raise _declarative("eventually")
 
 
 def leads_to(cause: bool, effect: bool) -> bool:
-    """Temporal leads-to operator: ``cause ~> effect``."""
+    """``cause ~> effect``."""
     raise _declarative("leads_to")
 
 
 def weak_fairness(action: Any, *, on: Any = None) -> bool:
-    """Weak fairness operator: ``WF_on(action)``."""
+    """``WF_on(action)``, ``on`` being all variables when omitted."""
     raise _declarative("weak_fairness")
 
 
 def strong_fairness(action: Any, *, on: Any = None) -> bool:
-    """Strong fairness operator: ``SF_on(action)``."""
+    """``SF_on(action)``, ``on`` being all variables when omitted."""
     raise _declarative("strong_fairness")
 
 
 # ---------------------------------------------------------------------------
-# Model configuration, finite domains, and symbolic values
+# Models
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class ModelValue:
-    """Uninterpreted TLA+ model value; subclass to define disjoint sorts."""
+    """A TLA+ model value: equal only to itself. Subclass it for a sort."""
 
     name: str
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not self.name.isidentifier():
+            raise TypeError(f"a model value's name is an identifier, not {self.name!r}")
+
     def __eq__(self, other: object) -> bool:
-        return type(self) is type(other) and self.name == getattr(other, "name", None)
+        return type(self) is type(other) and self.name == other.name
 
     def __hash__(self) -> int:
-        return hash((type(self), self.name))
+        return hash((type(self).__qualname__, self.name))
 
     def __str__(self) -> str:
         return self.name
@@ -290,110 +323,88 @@ class ModelValue:
 
 
 class Symmetry(frozenset[_T_co]):
-    """Immutable finite set marked as symmetric (TLA+ ``SYMMETRY``)."""
+    """A set of model values whose permutations are symmetries (TLA+ ``SYMMETRY``)."""
+
+    def __new__(cls, values: Iterable[_T_co] = ()) -> Symmetry[_T_co]:
+        self = super().__new__(cls, values)
+        for v in self:
+            if not isinstance(v, ModelValue):
+                raise TypeError(f"Symmetry holds model values, not {v!r}")
+        return self
 
     def __repr__(self) -> str:
         if not self:
-            return f"{type(self).__name__}()"
-        return f"{type(self).__name__}({set(self)!r})"
+            return "Symmetry()"
+        return f"Symmetry({{{', '.join(sorted(map(repr, self)))}}})"
 
-    def __reduce__(self) -> tuple[type[Symmetry[_T_co]], tuple[tuple[_T_co, ...]]]:
+    def __reduce__(self) -> tuple[Any, ...]:
         return (type(self), (tuple(self),))
 
 
-@dataclass(frozen=True)
-class Domain(Generic[_T_co]):
-    """Finite value domain for model checking (e.g. ``Domain.range(0, 10)``)."""
-
-    elements: Collection[_T_co]
-
-    @classmethod
-    def range(cls, start: int, stop: int) -> Domain[int]:
-        """Inclusive integer interval ``start..stop`` (matching TLA+ ``start..stop``)."""
-        return Domain(range(start, stop + 1))
-
-    @classmethod
-    def values(cls, *items: _T) -> Domain[_T]:
-        """Explicit finite set of values."""
-        return Domain(items)
-
-    @classmethod
-    def boolean(cls) -> Domain[bool]:
-        """TLA+ ``BOOLEAN`` domain ``{FALSE, TRUE}``."""
-        return Domain((False, True))
-
-    def __iter__(self) -> Iterator[_T_co]:
-        return iter(self.elements)
-
-    def __len__(self) -> int:
-        return len(self.elements)
-
-    def __contains__(self, item: object) -> bool:
-        return item in self.elements
-
-    def __repr__(self) -> str:
-        if isinstance(self.elements, range) and self.elements.step == 1:
-            return f"Domain.range({self.elements.start}, {self.elements.stop - 1})"
-        if (
-            isinstance(self.elements, tuple)
-            and len(self.elements) == 2
-            and self.elements[0] is False
-            and self.elements[1] is True
-        ):
-            return "Domain.boolean()"
-        args = ", ".join(repr(x) for x in self.elements)
-        return f"Domain.values({args})"
-
-
-def _empty_dict() -> dict[Any, Any]:
-    return {}
+def _empty() -> Mapping[Any, Any]:
+    return MappingProxyType({})
 
 
 @dataclass(frozen=True)
 class Model:
-    """Declarative model configuration (Python equivalent of a TLA+ ``.cfg``).
+    """A finite model of a specification: the Python form of a TLC ``.cfg``.
 
-    ``spec`` may be a specification class, ``Protocol``, generic alias,
-    external ``Annotated[...]`` alias, module, or standalone function.
+    - ``spec``: a class decorated with ``@spec`` or a function with a contract.
+    - ``constants``: a value for each ``Constant``, by name.
+    - ``domains``: a finite collection for each type that is quantified over
+      (action parameters, function arguments, type variables), by the type:
+      a class, a ``TypeVar``, a type alias such as ``Positive``, or ``int``.
+    - ``actions``, ``invariants``, ``properties``: names to check, all when
+      ``None``.
+    - ``state_constraint``, ``action_constraint``: bound the search.
+    - ``check_deadlock``: whether a state with no successor is an error.
     """
 
     spec: Any
-    constants: Mapping[str, Any] = field(default_factory=_empty_dict)
-    domains: Mapping[Any, Iterable[Any]] = field(default_factory=_empty_dict)
-    init: Optional[Union[str, Callable[..., Any]]] = None
-    actions: Optional[Sequence[Union[str, Callable[..., Any]]]] = None
-    invariants: Optional[Sequence[Union[str, Callable[..., Any]]]] = None
-    properties: Optional[Sequence[Union[str, Callable[..., Any]]]] = None
+    _: KW_ONLY
+    constants: Mapping[str, Any] = field(default_factory=_empty)
+    domains: Mapping[Any, Iterable[Any]] = field(default_factory=_empty)
+    actions: Optional[Sequence[str]] = None
+    invariants: Optional[Sequence[str]] = None
+    properties: Optional[Sequence[str]] = None
     state_constraint: Optional[Callable[..., bool]] = None
     action_constraint: Optional[Callable[..., bool]] = None
-    symmetry: Sequence[Symmetry[Any]] = ()
-    view: Optional[Callable[..., Any]] = None
-    alias: Optional[Callable[..., Any]] = None
-    postcondition: Optional[Callable[..., bool]] = None
     check_deadlock: bool = True
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.constants, Mapping) or not all(isinstance(k, str) for k in self.constants):
+            raise TypeError(f"Model's constants map names to values, not {self.constants!r}")
+        if not isinstance(self.domains, Mapping):
+            raise TypeError(f"Model's domains map types to collections, not {self.domains!r}")
+        for key, values in self.domains.items():
+            if isinstance(key, str):
+                raise TypeError(f"Model's domains are keyed by types, not by the name {key!r}")
+            if isinstance(values, (str, bytes)) or not isinstance(values, Iterable):
+                raise TypeError(f"the domain of {key!r} is a finite collection, not {values!r}")
+        object.__setattr__(self, "constants", MappingProxyType(dict(self.constants)))
+        object.__setattr__(self, "domains", MappingProxyType(dict(self.domains)))
+        for attr in ("actions", "invariants", "properties"):
+            names = getattr(self, attr)
+            if names is None:
+                continue
+            if isinstance(names, str) or not all(isinstance(n, str) for n in names):
+                raise TypeError(f"Model's {attr} is a sequence of names, not {names!r}")
+            object.__setattr__(self, attr, tuple(names))
+        for attr in ("state_constraint", "action_constraint"):
+            value = getattr(self, attr)
+            if value is not None and not callable(value):
+                raise TypeError(f"Model's {attr} is a callable, not {value!r}")
+        if not isinstance(self.check_deadlock, bool):
+            raise TypeError(f"Model's check_deadlock is a bool, not {self.check_deadlock!r}")
 
     def __repr__(self) -> str:
         parts = [repr(self.spec)]
-        if self.constants:
-            parts.append(f"constants={self.constants!r}")
-        if self.domains:
-            parts.append(f"domains={self.domains!r}")
-        for attr in (
-            "init",
-            "actions",
-            "invariants",
-            "properties",
-            "state_constraint",
-            "action_constraint",
-            "view",
-            "alias",
-            "postcondition",
-        ):
-            val = getattr(self, attr)
-            if val is not None:
-                parts.append(f"{attr}={val!r}")
-        if self.symmetry:
-            parts.append(f"symmetry={self.symmetry!r}")
+        for attr in ("constants", "domains"):
+            if getattr(self, attr):
+                parts.append(f"{attr}={dict(getattr(self, attr))!r}")
+        for attr in ("actions", "invariants", "properties", "state_constraint", "action_constraint"):
+            if getattr(self, attr) is not None:
+                parts.append(f"{attr}={getattr(self, attr)!r}")
         if not self.check_deadlock:
             parts.append("check_deadlock=False")
         return f"Model({', '.join(parts)})"
@@ -404,7 +415,6 @@ __all__ = [
     "ActionInvariant",
     "Assume",
     "Constant",
-    "Domain",
     "Ensures",
     "Fairness",
     "Ghost",
@@ -413,28 +423,23 @@ __all__ = [
     "Model",
     "ModelValue",
     "Modifies",
-    "Preserves",
     "Property",
     "Pure",
     "Refines",
     "Requires",
     "Role",
     "State",
-    "StrongFairness",
     "Symmetry",
-    "Unchanged",
-    "WeakFairness",
     "Where",
     "__version__",
     "always",
     "choose",
     "enabled",
     "eventually",
-    "iff",
     "implies",
     "leads_to",
-    "old",
     "prime",
+    "spec",
     "strong_fairness",
     "unchanged",
     "weak_fairness",

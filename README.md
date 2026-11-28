@@ -1,221 +1,99 @@
 # temporal-typing
 
-Declare behavioural specifications in Python using the semantics of TLA⁺.
-
-Python's standard `typing` module describes the types of values that a program
-accepts and produces. `temporal-typing` extends that idea to state transitions,
-invariants, function contracts, temporal properties, behavioural protocols, and
-model configurations—declared directly at the signature level using PEP 593
-`Annotated` type annotations and ordinary Python expressions.
+`typing` says what values a program takes and gives. `temporal-typing` says
+how its state may change: invariants, actions, contracts, fairness, temporal
+properties and refinement, in the semantics of TLA⁺, written as ordinary
+Python annotations.
 
 ```sh
 pip install temporal-typing
 ```
 
-`temporal-typing` is purely a passive declaration library with **zero
-third-party dependencies**. It does not implement a compiler, static analyser,
-runtime inspector, model checker, or runtime verification engine; as `typing`
-leaves checking to mypy and Pyright, `temporal-typing` leaves it to separate
-checkers. [docs/checker.md](docs/checker.md) specifies what a checker must
-do, and a checker built on [Manyan](https://github.com/soasme/manyan) is
-planned as its own package. [ROADMAP.md](ROADMAP.md) lists what comes next.
-
-## Quick start
-
-### Signature-level specifications on an executable class
-
 ```python
 from dataclasses import dataclass
-from typing import Annotated, ClassVar
-from temporal_typing import (
-    Action, ActionInvariant, Constant, Domain, Ensures, Ghost, Init, Invariant,
-    Model, Modifies, Preserves, Requires, State, Where, prime,
-)
+from typing import Annotated
+
+from temporal_typing import Action, Invariant, Model, Requires, State, Where, prime, spec
 
 Positive = Annotated[int, Where(lambda x: x > 0)]
 
 
+@spec(non_negative=Invariant(lambda s: s.balance >= 0))
 @dataclass
-class BankAccount:
-    owner: Constant[str]
+class Account:
     balance: State[int] = 0
-    ledger: Ghost[tuple[int, ...]] = ()
-
-    init: ClassVar[Annotated[bool, Init(lambda s: s.balance == 0 and s.ledger == ())]]
-    non_negative: ClassVar[Annotated[bool, Invariant(lambda s: s.balance >= 0)]]
-    ledger_append_only: ClassVar[
-        Annotated[bool, ActionInvariant(lambda s: len(prime(s.ledger)) >= len(s.ledger))]
-    ]
 
     def deposit(self, amount: Positive) -> Annotated[
         None,
-        Action(
-            lambda s, amount: (
-                prime(s.balance) == s.balance + amount
-                and prime(s.ledger) == s.ledger + (amount,)
-            )
-        ),
-        Preserves(lambda s: s.balance >= 0),
-        Modifies("balance", "ledger"),
+        Action(lambda s, amount: prime(s.balance) == s.balance + amount),
     ]:
         self.balance += amount
 
     def withdraw(self, amount: Positive) -> Annotated[
-        Positive,
+        None,
         Requires(lambda s, amount: amount <= s.balance),
-        Action(
-            lambda s, amount: (
-                prime(s.balance) == s.balance - amount
-                and prime(s.ledger) == s.ledger + (-amount,)
-            )
-        ),
-        Ensures(lambda s, amount, result: result == amount),
-        Modifies("balance", "ledger"),
+        Action(lambda s, amount: prime(s.balance) == s.balance - amount),
     ]:
         self.balance -= amount
-        return amount
 
 
-model = Model(
-    BankAccount,
-    constants={"owner": "alice"},
-    domains={
-        "deposit.amount": Domain.range(1, 5),
-        "withdraw.amount": Domain.range(1, 5),
-    },
-    state_constraint=lambda s: s.balance <= 10 and len(s.ledger) <= 3,
-)
+model = Model(Account, domains={Positive: range(1, 4)}, state_constraint=lambda s: s.balance < 10)
 ```
 
-Annotated classes remain ordinary Python:
+`Account` is still ordinary Python: it runs with no checking and no cost,
+and `mypy --strict` and Pyright check it as any other class. A checker reads
+the same source and checks that:
 
-- They execute natively with zero runtime overhead or predicate evaluation.
-- Specifications live at the signature level without polluting runtime attributes or methods.
-- They work with `@dataclass`, `Protocol`, `Generic`, inheritance, and `from __future__ import annotations`.
-- They pass `mypy --strict` and `Pyright` because every declaration uses standard PEP 593 `Annotated` metadata over ordinary Python types.
+- `non_negative` holds in every state `deposit` and `withdraw` can reach;
+- each method body does what its `Action` says, so the code and its
+  specification cannot drift apart unnoticed.
 
-### Pure signature-level protocol with fairness and liveness
+`temporal-typing` declares and does not check, as `typing` leaves checking to
+mypy. [docs/checker.md](docs/checker.md) specifies what a checker must do,
+and `temporal_typing.frontend` does the part every checker shares: it reads
+the declarations from source, without running it, and rejects what no
+checker could check. Try it on your own files:
 
-```python
-from typing import Annotated, Optional, Protocol
-from temporal_typing import (
-    Action, Assume, Constant, Fairness, Init, Invariant, Model, ModelValue,
-    Property, Requires, State, Symmetry, leads_to, prime, strong_fairness,
-    unchanged, weak_fairness,
-)
-
-
-class Proc(ModelValue):
-    pass
-
-
-class Mutex(Protocol):
-    procs: Constant[frozenset[Proc]]
-    holder: State[Optional[Proc]]
-    waiting: State[frozenset[Proc]]
-
-    non_empty: Annotated[bool, Assume(lambda s: len(s.procs) > 0)]
-    init: Annotated[bool, Init(lambda s: s.holder is None and s.waiting == frozenset())]
-    fair: Annotated[
-        bool,
-        Fairness(
-            lambda s: all(
-                strong_fairness(s.acquire(p)) and weak_fairness(s.release(p))
-                for p in s.procs
-            )
-        ),
-    ]
-    starvation_free: Annotated[
-        bool,
-        Property(lambda s: all(leads_to(p in s.waiting, s.holder == p) for p in s.procs)),
-    ]
-
-    def request(self, p: Proc) -> Annotated[
-        bool,
-        Requires(lambda s, p: p in s.procs and p not in s.waiting and s.holder != p),
-        Action(lambda s, p: prime(s.waiting) == (s.waiting | {p}) and unchanged(s.holder)),
-    ]: ...
-
-    def acquire(self, p: Proc) -> Annotated[
-        bool,
-        Requires(lambda s, p: p in s.waiting and s.holder is None),
-        Action(lambda s, p: prime(s.holder) == p and prime(s.waiting) == (s.waiting - {p})),
-    ]: ...
-
-    def release(self, p: Proc) -> Annotated[
-        bool,
-        Requires(lambda s, p: s.holder == p),
-        Action(lambda s, p: prime(s.holder) is None and unchanged(s.waiting)),
-    ]: ...
-
-
-PROCS = Symmetry({Proc("p1"), Proc("p2"), Proc("p3")})
-mutex_model = Model(Mutex, constants={"procs": PROCS}, domains={Proc: PROCS})
+```sh
+python -m temporal_typing examples/
 ```
 
-## API overview
+A checker built on [Manyan](https://github.com/soasme/manyan) is planned as a
+package of its own.
 
-### Value-level type qualifiers (PEP 593 `Annotated` aliases)
+## The declarations
 
-| Annotation | Underlying type | TLA⁺ level | Meaning |
-| --- | --- | --- | --- |
-| `Constant[T]` | `T` | Constant (0) | `CONSTANT` — fixed across a behavior |
-| `State[T]` | `T` | State (1) | `VARIABLE` — mutable state variable |
-| `Ghost[T]` | `T` | State (1) | Auxiliary specification-only variable |
-| `Pure[T]` | `T` | Constant/State (0–1) | Pure side-effect-free operator |
+| | |
+| --- | --- |
+| Roles | `Constant[T]`, `State[T]`, `Ghost[T]`, `Pure[T]`; `Annotated[T, Where(p)]` |
+| Class clauses, by name in `@spec(...)` | `Assume`, `Init`, `Invariant`, `ActionInvariant`, `Property`, `Fairness` |
+| Method clauses, in the return type | `Action`, `Requires`, `Ensures`, `Modifies`; `-> Refines[A]` for a refinement |
+| Primitives | `prime`, `unchanged`, `enabled`, `implies`, `choose`, `always`, `eventually`, `leads_to`, `weak_fairness`, `strong_fairness` |
+| Models | `Model`, `ModelValue`, `Symmetry` |
 
-### Specification, contract, framing, fairness, and refinement clauses
+## Documentation
 
-All clauses are frozen metadata dataclasses used inside `Annotated[...]`:
+- [Guide](docs/guide.md): the tour.
+- [Semantics](docs/semantics.md): what each declaration means in TLA⁺.
+- [Checker specification](docs/checker.md): what a checker must accept, reject, check and report.
+- [Examples](examples/): DieHard, a bank account, a ring buffer refining a
+  queue, mutual exclusion, a semaphore, two-phase commit, function contracts.
+  Each says the verdict a checker owes it.
+- [Roadmap](ROADMAP.md) and [changes](CHANGELOG.md).
 
-- **System declarations** (optional `predicate` — inline or bound to the annotated method body):
-  - `Assume(predicate=None, description=None)` — constant assumption (`ASSUME`)
-  - `Init(predicate=None, description=None)` — initial-state predicate (`Init`)
-  - `Action(predicate=None, description=None)` — atomic state transition (`Next` disjunct)
-  - `Invariant(predicate=None, description=None)` — state invariant (`[]I`)
-  - `ActionInvariant(predicate=None, description=None)` — two-state action invariant (`[][A]_v`)
-  - `Property(predicate=None, description=None)` — temporal property (`PROPERTY`)
-  - `Fairness(predicate=None, description=None)` — fairness assumption (`WF` / `SF`)
-- **Contract clauses**:
-  - `Where(predicate, description=None)` — refinement type `{x \in T : P(x)}`
-  - `Requires(predicate, description=None)` — precondition / action guard
-  - `Ensures(predicate, description=None)` — postcondition
-  - `Preserves(predicate, description=None)` — inductive preservation (`P(s) => P(s')`)
-- **Framing and action fairness**:
-  - `Modifies(*variables)` — only listed state variables may change
-  - `Unchanged(*variables)` — listed state variables remain `UNCHANGED`
-  - `WeakFairness(*variables)` — weak fairness on the annotated action (`WF_v(A)`)
-  - `StrongFairness(*variables)` — strong fairness on the annotated action (`SF_v(A)`)
-- **Refinement**:
-  - `Refines[Spec](**mapping)` — refinement mapping (`INSTANCE Spec WITH ...`)
+## Development
 
-### Expression primitives (passive TLA⁺ stubs)
+```sh
+make check   # tests, the conformance suite, mypy, pyright, ruff
+make fuzz    # the front-end against generated and mutated specifications
+make bench   # docs/benchmark.md
+```
 
-- Logical: `implies(p, q)`, `iff(p, q)`, `choose(domain, predicate=None)`
-- Action-level: `old(x)`, `prime(x)`, `unchanged(*xs)`, `enabled(action)`
-- Temporal-level: `always(p)`, `eventually(p)`, `leads_to(p, q)`, `weak_fairness(action, *, on=None)`, `strong_fairness(action, *, on=None)`
-
-All expression primitives are purely declarative and raise `NotImplementedError` if called directly at runtime.
-
-### Model configuration
-
-- `ModelValue(name)` — uninterpreted TLA⁺ model value (subclass for disjoint sorts)
-- `Symmetry(iterable)` — `frozenset` subclass marking a `SYMMETRY` set
-- `Domain` — finite domains (`Domain.range(start, stop)` inclusive, `Domain.values(...)`, `Domain.boolean()`)
-- `Model(spec, *, constants=..., domains=..., ...)` — frozen `.cfg` declaration
-
-## Documentation and examples
-
-- [Specification Semantics](docs/semantics.md) — formal TLA⁺ semantics of every declaration, contract clause, refinement, expression mapping, and model configuration.
-- [Checker Specification](docs/checker.md) — what a checker must accept, reject, check and report.
-- [User Guide](docs/guide.md) — practical patterns for signature-level specs, contracts, protocols, refinement, and models.
-- [Examples](examples/) — `die_hard.py`, `bank_account.py`, `bounded_queue.py`, `mutex.py`, `two_phase_commit.py`, `semaphore.py`, `contracts.py`.
-
-## Releasing
+Releasing:
 
 ```sh
 scripts/bumpversion.py minor      # preview
-scripts/bumpversion.py minor -y   # commit, tag, push -> GitHub Actions publishes to PyPI
+scripts/bumpversion.py minor -y   # commit, tag, push; GitHub Actions publishes to PyPI
 ```
 
 ## License
