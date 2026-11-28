@@ -15,7 +15,7 @@ from typing import Protocol
 
 from ._load import Builtin, Def, Lib, Loader, Module, Unresolved
 from ._report import Report
-from ._values import class_kind, enum_members
+from ._types import class_kind, enum_members
 from ._vocab import FAIRNESS_PRIMITIVES, TEMPORAL_PRIMITIVES, Level
 from .ir import Code
 

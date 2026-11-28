@@ -7,9 +7,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from . import ir
-from ._load import Def, Module
+from ._load import Def
 from ._subset import Scope, drop_docstring
-from ._values import Annotation
+from ._types import Annotation
 from ._vocab import Level
 
 if TYPE_CHECKING:
@@ -50,32 +50,6 @@ class Members:
 
     def arity(self, name: str) -> tuple[int, int]:
         return self.arities.get(name, (0, 0))
-
-
-def params_of(scanner: Scanner, module: Module, fn: ast.FunctionDef, skip_receiver: bool) -> list[ir.Param]:
-    a = fn.args
-    params = [*a.posonlyargs, *a.args]
-    if skip_receiver:
-        params = params[1:]
-    if a.vararg or a.kwarg:
-        scanner.error(module, fn, "unsupported", f"{fn.name} takes no *args or **kwargs")
-    params += a.kwonlyargs
-    out = []
-    for p in params:
-        if p.annotation is None:
-            scanner.error(module, p, "missing-type", f"{fn.name}'s parameter {p.arg} has no type")
-            continue
-        t = scanner.types.type(module, p.annotation)
-        if t is not None:
-            if t.kind == "class":
-                scanner.error(
-                    module,
-                    p.annotation,
-                    "unsupported",
-                    f"a {t} has no meaning a checker can give it; use values, tuples, sets and dicts",
-                )
-            out.append(ir.Param(p.arg, t, module.at(p)))
-    return out
 
 
 def arg_names(fn: ast.FunctionDef) -> list[str]:

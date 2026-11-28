@@ -8,10 +8,11 @@ from . import ir
 from ._load import Builtin, Def, Lib, Loader, Module, Std, Unresolved
 from ._model import ModelBuild
 from ._report import Report
-from ._shared import RawClass, RawMethod, arg_names, bind, check_predicate, check_wheres, params_of
+from ._shared import RawClass, RawMethod, arg_names, bind, check_predicate, check_wheres
 from ._spec import SpecBuild
 from ._subset import Checker, Scope
-from ._values import Annotation, Types, Values
+from ._types import Annotation, Types
+from ._values import Values
 from ._vocab import CLAUSES, Level, clause_list
 
 
@@ -20,7 +21,7 @@ class Scanner:
         self.loader = loader
         self.report = report
         self.values = Values(loader)
-        self.types = Types(loader, report, self.values)
+        self.types = Types(loader, report)
         self.checker = Checker(loader, report)
         self.raw: dict[int, RawClass | None] = {}
         self.specs: dict[int, ir.Spec | None] = {}
@@ -120,7 +121,7 @@ class Scanner:
                 raw.unread.append((base, b.qualname))
         for stmt in node.body:
             if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-                if not self.mentions_library(module, stmt.annotation):
+                if not self.types.mentions_library(module, stmt.annotation):
                     continue
                 if self._old_style(module, stmt):
                     continue
@@ -145,8 +146,8 @@ class Scanner:
             elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 if isinstance(stmt, ast.AsyncFunctionDef):
                     continue
-                refines = self._refines_target(module, stmt) is not None
-                ours = stmt.returns is not None and not refines and self.mentions_library(module, stmt.returns)
+                refines = self.types.refines_target(module, stmt) is not None
+                ours = stmt.returns is not None and not refines and self.types.mentions_library(module, stmt.returns)
                 a = self.types.annotation(module, stmt.returns) if ours and stmt.returns is not None else Annotation(None)
                 is_property = any(isinstance(dec, ast.Name) and dec.id == "property" for dec in stmt.decorator_list)
                 decorated = any(
@@ -158,43 +159,6 @@ class Scanner:
                 if a.meta or "pure" in a.roles or refines:
                     raw.declares = True
         return raw
-
-    def mentions_library(self, module: Module, node: ast.expr) -> bool:
-        """Whether an annotation names anything of temporal_typing, directly or through module-level aliases."""
-        seen: set[int] = set()
-        stack: list[tuple[Module, ast.expr]] = [(module, node)]
-        while stack:
-            where, expr = stack.pop()
-            if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
-                try:
-                    expr = ast.parse(expr.value, mode="eval").body
-                except SyntaxError:
-                    continue
-            for n in ast.walk(expr):
-                if isinstance(n, (ast.Name, ast.Attribute)):
-                    b = self.loader.resolve(where, n)
-                    if isinstance(b, Lib):
-                        return True
-                    if isinstance(b, Def) and isinstance(b.node, ast.expr) and id(b.node) not in seen:
-                        seen.add(id(b.node))  # each alias once: aliases may name each other, and many times
-                        stack.append((b.module, b.node))
-        return False
-
-    def _refines_target(self, module: Module, fn: ast.FunctionDef) -> ast.expr | None:
-        r = fn.returns
-        if isinstance(r, ast.Constant) and isinstance(r.value, str):
-            try:
-                r = ast.parse(r.value, mode="eval").body
-                ast.copy_location(r, fn.returns)  # type: ignore[arg-type]
-                for child in ast.walk(r):
-                    ast.copy_location(child, fn.returns)  # type: ignore[arg-type]
-            except SyntaxError:
-                return None
-        if isinstance(r, ast.Subscript):
-            b = self.loader.resolve(module, r.value)
-            if isinstance(b, Lib) and b.name == "Refines":
-                return r.slice
-        return None
 
     def mro(self, d: Def) -> list[Def]:
         """The class's local MRO by C3 linearisation; classes the front-end cannot read are left out."""
@@ -268,7 +232,7 @@ class Scanner:
         for name, call in clauses:
             if name not in ("Requires", "Ensures"):
                 self.error(module, call, "misplaced-clause", f"a function takes Requires and Ensures, not {name}")
-        params = params_of(self, module, fn, skip_receiver=False)
+        params = self.types.params(module, fn, skip_receiver=False)
         names = set(arg_names(fn))
         requires: list[ir.Predicate] = []
         ensures: list[ir.Predicate] = []

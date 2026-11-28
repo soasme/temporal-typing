@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from . import ir
 from ._load import Def, Lib, Module, Std, Unresolved
 from ._report import Unsupported
-from ._shared import Members, RawClass, RawMethod, arg_names, bind, check_predicate, check_wheres, params_of, predicate_expr
+from ._shared import Members, RawClass, RawMethod, arg_names, bind, check_predicate, check_wheres, predicate_expr
 from ._subset import Scope, drop_docstring, fields_written, is_ellipsis_body
 from ._vocab import CLAUSES, Level
 
@@ -143,7 +143,7 @@ class SpecBuild:
         for name, chain in merged.items():
             metas = [(n, call, mod) for m, mod in chain for n, call in m.annotation.meta]
             pure = any("pure" in m.annotation.roles for m, _ in chain)
-            refines = any(s._refines_target(mod, m.node) is not None for m, mod in chain)
+            refines = any(s.types.refines_target(mod, m.node) is not None for m, mod in chain)
             is_action = any(n == "Action" for n, _, _ in metas)
             m, mod = chain[-1]
             if m.decorated and (metas or pure):
@@ -182,7 +182,7 @@ class SpecBuild:
                 if built is not None:
                     actions[name] = built
             elif role in ("operator", "property"):
-                params = params_of(s, mod, m.node, skip_receiver=True)
+                params = s.types.params(mod, m.node, skip_receiver=True)
                 receiver = m.node.args.args[0].arg if m.node.args.args else "self"
                 if not is_ellipsis_body(m.node.body):
                     scope = Scope(
@@ -206,7 +206,7 @@ class SpecBuild:
             if name in facts_of:
                 continue
             m, mod = merged[name][-1]
-            params = params_of(s, mod, m.node, skip_receiver=True)
+            params = s.types.params(mod, m.node, skip_receiver=True)
             receiver = m.node.args.args[0].arg if m.node.args.args else "self"
             scope = Scope(
                 mod, f"the method {name}", Level.CONSTANT, self.members, receiver, {p.name: Level.CONSTANT for p in params}
@@ -248,7 +248,7 @@ class SpecBuild:
         s = self.s
         m, mod = chain[-1]
         fn = m.node
-        params = params_of(s, mod, fn, skip_receiver=True)
+        params = s.types.params(mod, fn, skip_receiver=True)
         names = set(arg_names(fn)[1:])
         for base, _ in chain[:-1]:
             base_names = [p.arg for p in [*base.node.args.posonlyargs, *base.node.args.args][1:]]
@@ -452,7 +452,7 @@ class SpecBuild:
         s = self.s
         out: dict[str, ir.Refinement] = {}
         for name, (m, mod) in self.methods.items():
-            slice_ = s._refines_target(mod, m.node)
+            slice_ = s.types.refines_target(mod, m.node)
             if slice_ is None:
                 continue
             head = slice_.value if isinstance(slice_, ast.Subscript) else slice_

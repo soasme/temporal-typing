@@ -14,7 +14,7 @@ are the maintainer's to make, are at the end.
 | D4 | Three `error` wrappers over `Report.add` | `Scanner.error`, `ModelBuild.error`, `Checker.error` | |
 | D5 | A body checked two ways as a Pure function | `Scanner._contract` builds its own scope and pokes `Checker.checked_functions`; `Checker._function` does the same for a called function, with other parameter names | |
 | D6 | The members a state predicate sees, built twice | `SpecBuild.members`, and `ModelBuild.constraint`'s own, whose operator arity ignores defaults | |
-| D7 | A string annotation parsed in three places | `Scanner.mentions_library`, `Scanner._refines_target`, `Types._annotation` | |
+| D7 | A string annotation parsed in three places | `Scanner.mentions_library`, `Scanner._refines_target`, `Types._annotation` | Done: `_types.unquote` |
 | D8 | A method's receiver and parameters, read inline | `args.args[0].arg if ... else` five times in `_spec`; `[*posonlyargs, *args]` five times | |
 | D9 | "imported from a module no search root holds" | 12 copies of the message | |
 | D10 | `Members` as a Protocol and as a dataclass | `_subset.Members`, `_shared.Members`: the Protocol exists only to avoid an import cycle | |
@@ -25,9 +25,9 @@ are the maintainer's to make, are at the end.
 | # | What | Evidence | Status |
 |---|---|---|---|
 | A1 | A module named for what it shares, not what it does | `_shared.py`: functions that take the scanner as their first argument | |
-| A2 | One module, two jobs | `_values.py` holds `Values` and `Types` (690 lines); `Types` keeps a `Values` it never uses | |
+| A2 | One module, two jobs | `_values.py` holds `Values` and `Types` (690 lines); `Types` keeps a `Values` it never uses | Done: `_types.py` and `_values.py` |
 | A3 | Reporting inside loading | `Report` lives in `_load.py`; `Unsupported` in `_values.py`, raised by four modules | Done: `_report.py` |
-| A4 | Private access across modules | `SpecBuild` calls `Scanner._refines_target` | |
+| A4 | Private access across modules | `SpecBuild` calls `Scanner._refines_target` | Done: `Types.refines_target`, with `mentions_library` and `params`: reading annotations is the types module's |
 | A5 | A contract built inside the scanner | Specs and models have builders; contracts are 60 lines of `Scanner` | |
 | A6 | Callers fill a `Scope` that the callee overwrites | `Checker.body` resets `limit`, `in_body`, `writes`, `locals`; `check_predicate` resets `module` | |
 | A7 | Stringly-typed kinds and levels | member kinds `"state"`, `"operator"`, ...; levels as bare ints | Levels done: `_vocab.Level`. Member kinds: see below |

@@ -42,3 +42,14 @@ changes ([ADR 0001](adr/0001-behaviour-oracle.md)).
   `self.x[k].append(v)` in a public helper now warn, and the warning names
   the first field changed in source order. Oracle: 15 of 3,031
   fingerprints change, all of them these warnings. A fixture covers each.
+
+## 4. Types and values are two modules
+
+- `_types.py`: `Types` and `Annotation`, what kind of class a definition is
+  (`class_kind`, `enum_members`), and everything that reads an annotation,
+  moved from the scanner and `_shared`: `mentions_library`,
+  `refines_target`, `params`, and `unquote` for string annotations, which
+  three places did each their own way.
+- `_values.py` keeps `Values` only; `Types` no longer holds a `Values` it
+  never used.
+- Oracle: 0 of 3,031 fingerprints change.
