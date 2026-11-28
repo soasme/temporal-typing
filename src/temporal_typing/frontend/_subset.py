@@ -12,13 +12,14 @@ import ast
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
+from typing import Literal
 
 from ._load import Builtin, Def, Lib, Loader, Module, Unresolved
 from ._report import Report
 from ._syntax import arity, drop_docstring, param_names, unstar
 from ._types import class_kind, enum_members
 from ._vocab import FAIRNESS_PRIMITIVES, TEMPORAL_PRIMITIVES, Level
-from .ir import Code, Predicate, TypeRef
+from .ir import Code, FieldRole, Predicate, TypeRef
 
 BUILTIN_ARITY: Mapping[str, tuple[int, int | None]] = MappingProxyType(
     {
@@ -82,14 +83,18 @@ MUTATORS = frozenset(
 FRESH_CALLS = frozenset({"list", "tuple", "set", "frozenset", "dict", "sorted"})
 
 
+MemberKind = Literal[FieldRole, "operator", "property", "action", "method", "refinement"]
+"""What a member of a specification is, as a predicate or body may use it."""
+
+
 @dataclass
 class Members:
     """What the state ``s`` or ``self`` has: each member's kind, and the arity of each one called."""
 
-    kinds: dict[str, str] = field(default_factory=dict)
+    kinds: dict[str, MemberKind] = field(default_factory=dict)
     arities: dict[str, tuple[int, int]] = field(default_factory=dict)
 
-    def kind(self, name: str) -> str | None:
+    def kind(self, name: str) -> MemberKind | None:
         return self.kinds.get(name)
 
     def arity(self, name: str) -> tuple[int, int]:

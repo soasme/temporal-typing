@@ -7,8 +7,8 @@ from dataclasses import dataclass, field
 
 from ._load import Builtin, Def, Lib, Loader, Module, Std, Unresolved
 from ._report import Report, Unsupported
-from ._vocab import ANY_CLAUSE, CLAUSES, METHOD_CLAUSES, ROLES
-from .ir import ModelValueRef, Param, Predicate, TypeKind, TypeRef
+from ._vocab import ANY_CLAUSE, CLAUSES, METHOD_CLAUSES, ROLES, RoleName
+from .ir import FieldRole, ModelValueRef, Param, Predicate, TypeKind, TypeRef
 
 
 def unquote(node: ast.Constant) -> ast.expr | None:
@@ -59,9 +59,17 @@ class Annotation:
     """A parsed annotation: its type, its roles and its other temporal-typing metadata."""
 
     type: TypeRef | None
-    roles: list[str] = field(default_factory=list)
+    roles: list[RoleName] = field(default_factory=list)
     meta: list[tuple[str, ast.Call]] = field(default_factory=list)
     classvar: bool = False
+
+    @property
+    def field_role(self) -> FieldRole | None:
+        """The role this annotation gives a field: Constant, State or Ghost, if any."""
+        for r in self.roles:
+            if r != "pure":
+                return r
+        return None
 
 
 SIMPLE = frozenset({"int", "bool", "str"})

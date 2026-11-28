@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from . import ir
 from ._load import Def, Lib, Module, Std, Unresolved
 from ._report import Unsupported
-from ._subset import BodyFacts, Members, fields_written
+from ._subset import BodyFacts, MemberKind, Members, fields_written
 from ._syntax import arity, drop_docstring, is_ellipsis_body, param_names, positional, receiver
 from ._types import Annotation
 from ._vocab import CLAUSES, Level
@@ -97,7 +97,8 @@ class SpecBuild:
             if p is not None:
                 self.clauses[name] = ir.Clause(kind, name, p)  # type: ignore[arg-type]
         for name, (stmt, a) in raw.fields.items():
-            role = next(r for r in a.roles if r != "pure")
+            role = a.field_role
+            assert role is not None  # a field is read for its role
             previous = self.members.kind(name)
             if previous is not None and previous != role:
                 s.error(module, stmt, "role-conflict", f"{name} is {previous} in a base and {role} here")
@@ -113,7 +114,7 @@ class SpecBuild:
                     f"a {a.type} has no meaning a checker can give it; use values, tuples, sets and dicts",
                 )
             has_default, default = self.default(module, stmt)
-            f = ir.Field(name, role, a.type, module.at(stmt), has_default, default)  # type: ignore[arg-type]
+            f = ir.Field(name, role, a.type, module.at(stmt), has_default, default)
             (self.constants if role == "constant" else self.variables)[name] = f
             self.members.kinds[name] = role
         for name, m in raw.methods.items():
@@ -154,7 +155,7 @@ class SpecBuild:
 
     def check_methods(self) -> tuple[dict[str, ir.Action], dict[str, ir.Operator]]:
         s = self.s
-        kinds: dict[str, str] = {}
+        kinds: dict[str, MemberKind] = {}
         # An override keeps the clauses of what it overrides: merge each method's metadata along the MRO.
         merged: dict[str, list[tuple[RawMethod, Module]]] = {}
         for cls in reversed(s.mro(self.d)):
@@ -377,7 +378,7 @@ class SpecBuild:
                                 out |= set(self.variables)  # an operator may read any variable
         return out
 
-    def check_calls(self, kinds: dict[str, str], facts_of: dict[str, tuple[set[str], set[str]]]) -> None:
+    def check_calls(self, kinds: dict[str, MemberKind], facts_of: dict[str, tuple[set[str], set[str]]]) -> None:
         """Actions and helpers calling each other in a cycle cannot be inlined."""
         graph = {
             n: {c for c in calls if kinds.get(c) in ("action", "method")}
@@ -422,7 +423,7 @@ class SpecBuild:
             writes(n, frozenset())
         return out
 
-    def unannotated(self, kinds: dict[str, str], merged: dict[str, list[tuple[RawMethod, Module]]]) -> None:
+    def unannotated(self, kinds: dict[str, MemberKind], merged: dict[str, list[tuple[RawMethod, Module]]]) -> None:
         for name, chain in merged.items():
             if kinds.get(name) != "method" or name.startswith("_"):
                 continue

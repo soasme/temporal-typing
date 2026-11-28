@@ -12,10 +12,11 @@ import dataclasses
 from collections.abc import Mapping
 from enum import IntEnum
 from types import MappingProxyType
+from typing import Literal
 
 import temporal_typing
 
-from .ir import ClauseKind
+from .ir import ClauseKind, FieldRole
 
 
 class Level(IntEnum):
@@ -31,7 +32,9 @@ class Level(IntEnum):
         return ("the constants", "one state", "a step", "a behaviour")[self]
 
 
-ROLES = MappingProxyType({"Constant": "constant", "State": "state", "Ghost": "ghost", "Pure": "pure"})
+RoleName = Literal[FieldRole, "pure"]
+
+ROLES: Mapping[str, RoleName] = MappingProxyType({"Constant": "constant", "State": "state", "Ghost": "ghost", "Pure": "pure"})
 """The roles a type takes, and the name of each."""
 
 CLAUSES: Mapping[ClauseKind, Level] = MappingProxyType(

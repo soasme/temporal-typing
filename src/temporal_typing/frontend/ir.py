@@ -196,6 +196,8 @@ class TypeRef:
 # Declarations
 # ---------------------------------------------------------------------------
 
+FieldRole = Literal["constant", "state", "ghost"]
+
 ClauseKind = Literal["Assume", "Init", "Invariant", "ActionInvariant", "Property", "Fairness"]
 
 
@@ -213,7 +215,7 @@ class Field:
     """A ``Constant``, ``State`` or ``Ghost`` field."""
 
     name: str
-    role: Literal["constant", "state", "ghost"]
+    role: FieldRole
     type: TypeRef
     location: Location
     has_default: bool = False

@@ -18,7 +18,7 @@ are the maintainer's to make, are at the end.
 | D8 | A method's receiver and parameters, read inline | `args.args[0].arg if ... else` five times in `_spec`; `[*posonlyargs, *args]` five times | Done: `_syntax.py` |
 | D9 | "imported from a module no search root holds" | 12 copies of the message | Done: `Unresolved.message` |
 | D10 | `Members` as a Protocol and as a dataclass | `_subset.Members`, `_shared.Members`: the Protocol exists only to avoid an import cycle | Done: one dataclass in `_subset` |
-| D11 | Test helpers that write a file and load it | `test_limits.run`, `test_frontend.read` | |
+| D11 | Test helpers that write a file and load it | `test_limits.run`, `test_frontend.read` | Won't do: two four-line helpers with different jobs (one is timed); a shared module costs more than it saves |
 
 ## Deviations from the architecture
 
@@ -30,7 +30,7 @@ are the maintainer's to make, are at the end.
 | A4 | Private access across modules | `SpecBuild` calls `Scanner._refines_target` | Done: `Types.refines_target`, with `mentions_library` and `params`: reading annotations is the types module's |
 | A5 | A contract built inside the scanner | Specs and models have builders; contracts are 60 lines of `Scanner` | Done: `_contract.build_contract` |
 | A6 | Callers fill a `Scope` that the callee overwrites | `Checker.body` resets `limit`, `in_body`, `writes`, `locals`; `check_predicate` resets `module` | Done: `Checker` builds every `Scope`; no other module names it |
-| A7 | Stringly-typed kinds and levels | member kinds `"state"`, `"operator"`, ...; levels as bare ints | Levels done: `_vocab.Level`. Member kinds: see below |
+| A7 | Stringly-typed kinds and levels | member kinds `"state"`, `"operator"`, ...; levels as bare ints | Done: `_vocab.Level`, `_subset.MemberKind`, `ir.FieldRole`, `_vocab.RoleName` |
 | A8 | No enforced dependency direction | cycles `_scan` ↔ `_spec`/`_model`/`_shared` by `TYPE_CHECKING` imports, unrecorded | Done: the layer order is tested, the one back edge recorded ([ADR 0003](adr/0003-builders-and-scanner.md)) |
 
 ## Bugs the inventory found
