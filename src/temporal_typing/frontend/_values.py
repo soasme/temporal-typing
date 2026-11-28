@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from ._load import Builtin, Def, Lib, Loader, Module, Std, Unresolved
 from ._report import Report, Unsupported
+from ._vocab import ANY_CLAUSE, CLAUSES, METHOD_CLAUSES, ROLES
 from .ir import FunctionValue, ModelValueRef, Predicate, SymmetrySet, TypeRef, Value
 
 MAX_VALUES = 1_000_000
@@ -388,9 +389,6 @@ class Annotation:
     classvar: bool = False
 
 
-ROLE_NAMES = {"Constant": "constant", "State": "state", "Ghost": "ghost", "Pure": "pure"}
-CLAUSE_NAMES = frozenset({"Assume", "Init", "Invariant", "ActionInvariant", "Property", "Fairness"})
-METHOD_META = frozenset({"Action", "Requires", "Ensures", "Modifies"})
 SIMPLE = {"int": "int", "bool": "bool", "str": "str"}
 SEQS = {"tuple", "list", "Sequence", "Tuple", "List", "MutableSequence"}
 SETS = {"frozenset", "set", "FrozenSet", "Set", "AbstractSet", "MutableSet"}
@@ -489,7 +487,7 @@ class Types:
             return self._union(module, node, [node.left, node.right])
         if isinstance(node, ast.Call):
             called = self.loader.resolve(module, node.func)
-            if isinstance(called, Lib) and called.name in METHOD_META | CLAUSE_NAMES | {"Where"}:
+            if isinstance(called, Lib) and called.name in ANY_CLAUSE:
                 raise Unsupported(
                     node, f"{called.name}(...) goes in Annotated: Annotated[T, {called.name}(...)]", "misplaced-clause"
                 )
@@ -499,11 +497,11 @@ class Types:
         args = _subscript_args(node) if isinstance(node, ast.Subscript) else None
 
         if isinstance(binding, Lib):
-            if binding.name in ROLE_NAMES:
+            if binding.name in ROLES:
                 if args is None or len(args) != 1:
                     raise Unsupported(node, f"{binding.name} takes one type: {binding.name}[T]")
                 inner = self._annotation(module, args[0])
-                inner.roles.insert(0, ROLE_NAMES[binding.name])
+                inner.roles.insert(0, ROLES[binding.name])
                 return inner
             if binding.name == "Refines":
                 raise Unsupported(node, "Refines[A] is the return type of a refinement method only", "misplaced-clause")
@@ -619,13 +617,13 @@ class Types:
                     if p is not None:
                         wheres.append(p)
                     return
-                if b.name in METHOD_META or b.name in CLAUSE_NAMES:
+                if b.name in METHOD_CLAUSES or b.name in CLAUSES:
                     into.meta.append((b.name, item))
                     return
                 raise Unsupported(item, f"{b.name}(...) is not metadata a type takes", "misplaced-clause")
             return  # another library's metadata: PEP 593 says to leave it alone
         b = self.loader.resolve(module, item)
-        if isinstance(b, Lib) and b.name in CLAUSE_NAMES | METHOD_META | {"Where"}:
+        if isinstance(b, Lib) and b.name in ANY_CLAUSE:
             raise Unsupported(item, f"{b.name} is a class; write {b.name}(...)", "bad-clause")
 
     def _union(self, module: Module, node: ast.expr, parts: list[ast.expr]) -> Annotation:

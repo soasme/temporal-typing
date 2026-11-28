@@ -10,14 +10,11 @@ from . import ir
 from ._load import Builtin, Def, Module, Unresolved
 from ._report import Unsupported
 from ._shared import Members, check_predicate
-from ._subset import ACTION, STATE, Scope
+from ._subset import Scope
+from ._vocab import MODEL_FIELDS, Level
 
 if TYPE_CHECKING:
     from ._scan import Scanner
-
-MODEL_FIELDS = frozenset(
-    {"constants", "domains", "actions", "invariants", "properties", "state_constraint", "action_constraint", "check_deadlock"}
-)
 
 
 class ModelBuild:
@@ -68,15 +65,9 @@ class ModelBuild:
         if spec is None:
             return None
         if isinstance(spec, ir.Contract):
-            for field_name in (
-                "constants",
-                "actions",
-                "invariants",
-                "properties",
-                "state_constraint",
-                "action_constraint",
-                "check_deadlock",
-            ):
+            for field_name in MODEL_FIELDS:
+                if field_name == "domains":
+                    continue
                 if field_name in kw:
                     self.error(kw[field_name], "bad-model", f"a contract's model takes domains only, not {field_name}")
             domains = self.domains(kw.get("domains"), {p.name: p for p in spec.params}, spec)
@@ -101,8 +92,8 @@ class ModelBuild:
             )
         params = {f"{a}.{p.name}": p for a in actions if a in spec.actions for p in spec.actions[a].params}
         domains = self.domains(kw.get("domains"), params, spec)
-        state_constraint = self.constraint(kw.get("state_constraint"), "state_constraint", STATE, spec)
-        action_constraint = self.constraint(kw.get("action_constraint"), "action_constraint", ACTION, spec)
+        state_constraint = self.constraint(kw.get("state_constraint"), "state_constraint", Level.STATE, spec)
+        action_constraint = self.constraint(kw.get("action_constraint"), "action_constraint", Level.ACTION, spec)
         check_deadlock = True
         if "check_deadlock" in kw:
             v = kw["check_deadlock"]
@@ -245,7 +236,7 @@ class ModelBuild:
             out.append(e.value)
         return tuple(out)
 
-    def constraint(self, node: ast.expr | None, label: str, limit: int, spec: ir.Spec) -> ir.Predicate | None:
+    def constraint(self, node: ast.expr | None, label: str, limit: Level, spec: ir.Spec) -> ir.Predicate | None:
         if node is None:
             return None
         p = self.s.types.function(self.module, node, label)

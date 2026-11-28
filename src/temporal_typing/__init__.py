@@ -226,9 +226,8 @@ def spec(**clauses: _ClassClause) -> Callable[[_C], _C]:
     """
     for name, clause in clauses.items():
         if not isinstance(clause, _ClassClause):
-            raise TypeError(
-                f"spec({name}=...) takes Assume, Init, Invariant, ActionInvariant, Property or Fairness, not {clause!r}"
-            )
+            *kinds, last = (c.__name__ for c in _ClassClause.__subclasses__())
+            raise TypeError(f"spec({name}=...) takes {', '.join(kinds)} or {last}, not {clause!r}")
     frozen = MappingProxyType(dict(clauses))
 
     def attach(cls: _C) -> _C:

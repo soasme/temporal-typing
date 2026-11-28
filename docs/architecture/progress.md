@@ -17,3 +17,16 @@ changes ([ADR 0001](adr/0001-behaviour-oracle.md)).
 - `test_conformance` and `test_architecture` read `ir.Code`; checker.md §9
   must list exactly those codes, in order, and mark exactly `WARNINGS`.
 - Oracle: 0 of 3,031 fingerprints change.
+
+## 2. The library's vocabulary has one table
+
+- `_vocab.py` says what each exported name is: a role, a class, method or
+  type clause, a primitive, a part of a model, a declaring name, or runtime
+  only. Every name in `temporal_typing.__all__` is in exactly one group,
+  the class clauses are the runtime's `_ClassClause` subclasses and
+  `ir.ClauseKind`, and each role is its `Role` (all tested).
+- The level of each clause is in that table; `Level` replaces bare ints,
+  and says what each level is about.
+- `MODEL_FIELDS` is read from `temporal_typing.Model`'s fields, not restated.
+- The runtime's own `spec()` error names the clauses from its classes.
+- Oracle: 0 of 3,031 fingerprints change.

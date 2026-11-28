@@ -10,8 +10,9 @@ from ._model import ModelBuild
 from ._report import Report
 from ._shared import RawClass, RawMethod, arg_names, bind, check_predicate, check_wheres, params_of
 from ._spec import SpecBuild
-from ._subset import CONSTANT, Checker, Scope
-from ._values import CLAUSE_NAMES, Annotation, Types, Values
+from ._subset import Checker, Scope
+from ._values import Annotation, Types, Values
+from ._vocab import CLAUSES, Level, clause_list
 
 
 class Scanner:
@@ -54,7 +55,7 @@ class Scanner:
         for node in ast.walk(stmt.annotation):
             if isinstance(node, ast.Call):
                 b = self.loader.resolve(module, node.func)
-                if isinstance(b, Lib) and b.name in CLAUSE_NAMES:
+                if isinstance(b, Lib) and b.name in CLAUSES:
                     name = stmt.target.id if isinstance(stmt.target, ast.Name) else "name"
                     self.error(
                         module, stmt, "misplaced-clause", f"a class clause goes in the class's @spec({name}={b.name}(...))"
@@ -98,13 +99,13 @@ class Scanner:
                         continue
                     clause = kw.value
                     cb = self.loader.resolve(module, clause.func) if isinstance(clause, ast.Call) else None
-                    if not (isinstance(clause, ast.Call) and isinstance(cb, Lib) and cb.name in CLAUSE_NAMES):
+                    if not (isinstance(clause, ast.Call) and isinstance(cb, Lib) and cb.name in CLAUSES):
                         label = cb.name if isinstance(cb, Lib) else ast.unparse(clause)
                         self.error(
                             module,
                             clause,
                             "misplaced-clause" if isinstance(cb, Lib) else "bad-clause",
-                            f"@spec takes Assume, Init, Invariant, ActionInvariant, Property or Fairness, not {label}",
+                            f"@spec takes {clause_list()}, not {label}",
                         )
                         continue
                     raw.clauses[kw.arg] = (cb.name, clause)
@@ -261,7 +262,7 @@ class Scanner:
         clauses = [(name, call) for name, call in a.meta]
         if not any(name in ("Requires", "Ensures") for name, _ in clauses):
             for name, call in clauses:
-                where = "in the class's @spec" if name in CLAUSE_NAMES else "on an action method"
+                where = "in the class's @spec" if name in CLAUSES else "on an action method"
                 self.error(module, call, "misplaced-clause", f"{name} goes {where}, not on a function")
             return None
         for name, call in clauses:
@@ -282,8 +283,8 @@ class Scanner:
                 scope = Scope(
                     self.loader.by_name.get(pred.module, module),
                     f"the {name} of {fn.name}",
-                    CONSTANT,
-                    names={n: CONSTANT for n in pred.params},
+                    Level.CONSTANT,
+                    names={n: Level.CONSTANT for n in pred.params},
                 )
                 check_predicate(self, scope, pred)
             (requires if name == "Requires" else ensures).append(pred)
@@ -291,7 +292,9 @@ class Scanner:
             check_wheres(self, p.type, f"{fn.name}'s parameter {p.name}")
         returns = a.type or ir.TypeRef("none")
         check_wheres(self, returns, f"{fn.name}'s result")
-        scope = Scope(module, f"the function {fn.name}", CONSTANT, names={p.name: CONSTANT for p in params}, in_body=True)
+        scope = Scope(
+            module, f"the function {fn.name}", Level.CONSTANT, names={p.name: Level.CONSTANT for p in params}, in_body=True
+        )
         self.checker.checked_functions.add(id(fn))
         self.checker.body(scope, fn.body, writes_allowed=False)
         contract = ir.Contract(

@@ -8,8 +8,9 @@ from typing import TYPE_CHECKING
 
 from . import ir
 from ._load import Def, Module
-from ._subset import CONSTANT, Scope, drop_docstring
+from ._subset import Scope, drop_docstring
 from ._values import Annotation
+from ._vocab import Level
 
 if TYPE_CHECKING:
     from ._scan import Scanner
@@ -130,7 +131,7 @@ def check_wheres(scanner: Scanner, t: ir.TypeRef, label: str) -> None:
             scanner.report.add(w.location, "bad-binding", f"a Where on {label} takes one parameter, the value")
             continue
         module = scanner.loader.by_name[w.module]
-        scope = Scope(module, f"the Where on {label}", CONSTANT, names={w.params[0]: CONSTANT})
+        scope = Scope(module, f"the Where on {label}", Level.CONSTANT, names={w.params[0]: Level.CONSTANT})
         check_predicate(scanner, scope, w)
     for arg in t.args:
         check_wheres(scanner, arg, label)

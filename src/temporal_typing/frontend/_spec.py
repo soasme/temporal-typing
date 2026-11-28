@@ -10,20 +10,11 @@ from . import ir
 from ._load import Def, Lib, Module, Std, Unresolved
 from ._report import Unsupported
 from ._shared import Members, RawClass, RawMethod, arg_names, bind, check_predicate, check_wheres, params_of, predicate_expr
-from ._subset import ACTION, CONSTANT, STATE, TEMPORAL, Scope, drop_docstring, is_ellipsis_body
-from ._values import CLAUSE_NAMES
+from ._subset import Scope, drop_docstring, is_ellipsis_body
+from ._vocab import CLAUSES, Level
 
 if TYPE_CHECKING:
     from ._scan import Scanner
-
-CLAUSE_LIMITS = {
-    "Assume": CONSTANT,
-    "Init": STATE,
-    "Invariant": STATE,
-    "ActionInvariant": ACTION,
-    "Property": TEMPORAL,
-    "Fairness": TEMPORAL,
-}
 
 
 class SpecBuild:
@@ -195,7 +186,12 @@ class SpecBuild:
                 receiver = m.node.args.args[0].arg if m.node.args.args else "self"
                 if not is_ellipsis_body(m.node.body):
                     scope = Scope(
-                        mod, f"the Pure operator {name}", CONSTANT, self.members, receiver, {p.name: CONSTANT for p in params}
+                        mod,
+                        f"the Pure operator {name}",
+                        Level.CONSTANT,
+                        self.members,
+                        receiver,
+                        {p.name: Level.CONSTANT for p in params},
                     )
                     facts = s.checker.body(scope, m.node.body, writes_allowed=False)
                     facts_of[name] = (facts.writes, facts.calls)
@@ -212,7 +208,9 @@ class SpecBuild:
             m, mod = merged[name][-1]
             params = params_of(s, mod, m.node, skip_receiver=True)
             receiver = m.node.args.args[0].arg if m.node.args.args else "self"
-            scope = Scope(mod, f"the method {name}", CONSTANT, self.members, receiver, {p.name: CONSTANT for p in params})
+            scope = Scope(
+                mod, f"the method {name}", Level.CONSTANT, self.members, receiver, {p.name: Level.CONSTANT for p in params}
+            )
             facts = s.checker.body(scope, m.node.body, writes_allowed=True)
             facts_of[name] = (facts.writes, facts.calls)
             operators[name] = ir.Operator(
@@ -273,7 +271,7 @@ class SpecBuild:
             if raw.annotation.type is not None and raw is m:
                 returns = raw.annotation.type
             for kind, call in raw.annotation.meta:
-                if kind in CLAUSE_NAMES:
+                if kind in CLAUSES:
                     s.error(rmod, call, "misplaced-clause", f"{kind} is a class clause; it goes in @spec")
                     continue
                 if kind == "Modifies":
@@ -295,10 +293,10 @@ class SpecBuild:
                         scope = Scope(
                             rmod,
                             f"the Action of {name}",
-                            ACTION,
+                            Level.ACTION,
                             self.members,
                             receiver_name,
-                            {n: CONSTANT for n in predicate.params[1:]},
+                            {n: Level.CONSTANT for n in predicate.params[1:]},
                         )
                         check_predicate(s, scope, predicate)
                         primed |= self.primed(predicate, receiver_name)
@@ -308,8 +306,8 @@ class SpecBuild:
                     continue
                 allowed = names | ({"result"} if kind == "Ensures" else set())
                 if bind(s, pred, receiver=True, allowed=allowed, label=f"the {kind} of {name}"):
-                    limit = STATE if kind == "Requires" else ACTION
-                    bound = {n: ACTION if n == "result" else CONSTANT for n in pred.params[1:]}
+                    limit = Level.STATE if kind == "Requires" else Level.ACTION
+                    bound = {n: Level.ACTION if n == "result" else Level.CONSTANT for n in pred.params[1:]}
                     scope = Scope(rmod, f"the {kind} of {name}", limit, self.members, pred.params[0], bound)
                     check_predicate(s, scope, pred)
                 (requires if kind == "Requires" else ensures).append(pred)
@@ -320,7 +318,9 @@ class SpecBuild:
         body_owner = next(((raw, rmod) for raw, rmod in reversed(chain) if not is_ellipsis_body(raw.node.body)), None)
         if body_owner is not None:
             braw, bmod = body_owner
-            scope = Scope(bmod, f"the body of {name}", CONSTANT, self.members, receiver, {p.name: CONSTANT for p in params})
+            scope = Scope(
+                bmod, f"the body of {name}", Level.CONSTANT, self.members, receiver, {p.name: Level.CONSTANT for p in params}
+            )
             facts = s.checker.body(scope, braw.node.body, writes_allowed=True)
             facts_of[name] = (facts.writes, facts.calls)
             body = tuple(braw.node.body)
@@ -513,7 +513,7 @@ class SpecBuild:
                 if kw.arg not in target.constants and kw.arg not in target.variables:
                     s.error(mod, kw.value, "unknown-name", f"{target.name} has no constant or variable {kw.arg!r}")
                     continue
-                scope = Scope(mod, f"the refinement mapping of {kw.arg}", STATE, self.members, receiver)
+                scope = Scope(mod, f"the refinement mapping of {kw.arg}", Level.STATE, self.members, receiver)
                 s.checker.expression(scope, kw.value)
                 mapping[kw.arg] = kw.value
             for v in target.variables:
@@ -540,7 +540,7 @@ class SpecBuild:
             scope = Scope(
                 module,
                 f"the {clause.kind} {name}",
-                CLAUSE_LIMITS[clause.kind],
+                CLAUSES[clause.kind],
                 self.members,
                 p.params[0],
                 fairness=clause.kind == "Fairness",

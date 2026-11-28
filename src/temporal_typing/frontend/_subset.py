@@ -15,13 +15,9 @@ from typing import Protocol
 from ._load import Builtin, Def, Lib, Loader, Module, Unresolved
 from ._report import Report
 from ._values import class_kind, enum_members
+from ._vocab import FAIRNESS_PRIMITIVES, TEMPORAL_PRIMITIVES, Level
 from .ir import Code
 
-CONSTANT, STATE, ACTION, TEMPORAL = 0, 1, 2, 3
-LEVELS = {CONSTANT: "the constants", STATE: "one state", ACTION: "a step", TEMPORAL: "a behaviour"}
-
-TEMPORAL_PRIMITIVES = {"always": 1, "eventually": 1, "leads_to": 2}
-FAIRNESS_PRIMITIVES = frozenset({"weak_fairness", "strong_fairness"})
 BUILTIN_ARITY: dict[str, tuple[int, int | None]] = {
     "len": (1, 1),
     "abs": (1, 1),
@@ -94,10 +90,10 @@ class Members(Protocol):
 class Scope:
     module: Module
     label: str
-    limit: int
+    limit: Level
     members: Members | None = None
     receiver: str | None = None
-    names: dict[str, int] = field(default_factory=dict)
+    names: dict[str, Level] = field(default_factory=dict)
     fairness: bool = False
     in_body: bool = False
     writes: bool = False
@@ -124,30 +120,30 @@ class Checker:
 
     # -- expressions ------------------------------------------------------
 
-    def expression(self, scope: Scope, node: ast.expr) -> int:
+    def expression(self, scope: Scope, node: ast.expr) -> Level:
         """Check ``node`` and give its level."""
         return self._expr(scope, node, facts=None)
 
-    def _raise_to(self, scope: Scope, node: ast.AST, level: int) -> int:
+    def _raise_to(self, scope: Scope, node: ast.AST, level: Level) -> Level:
         if level > scope.limit:
             self.error(
                 scope,
                 node,
                 "level-error",
-                f"{scope.label} is about {LEVELS[scope.limit]}, but {ast.unparse(node)} is about {LEVELS[level]}",
+                f"{scope.label} is about {scope.limit.about}, but {ast.unparse(node)} is about {level.about}",
             )
         return level
 
-    def _exprs(self, scope: Scope, nodes: list[ast.expr], facts: BodyFacts | None) -> int:
-        return max((self._expr(scope, n, facts) for n in nodes), default=CONSTANT)
+    def _exprs(self, scope: Scope, nodes: list[ast.expr], facts: BodyFacts | None) -> Level:
+        return max((self._expr(scope, n, facts) for n in nodes), default=Level.CONSTANT)
 
-    def _expr(self, scope: Scope, node: ast.expr, facts: BodyFacts | None) -> int:
+    def _expr(self, scope: Scope, node: ast.expr, facts: BodyFacts | None) -> Level:
         if isinstance(node, ast.Constant):
             if node.value is None or isinstance(node.value, (bool, int, str)):
-                return CONSTANT
+                return Level.CONSTANT
             kind = "..." if node.value is Ellipsis else type(node.value).__name__
             self.error(scope, node, "unsupported", f"a {kind} has no meaning a checker can give it")
-            return CONSTANT
+            return Level.CONSTANT
         if isinstance(node, ast.Name):
             return self._name(scope, node)
         if isinstance(node, ast.Attribute):
@@ -190,48 +186,48 @@ class Checker:
             return self._call(scope, node, facts)
         if isinstance(node, ast.Lambda):
             self.error(scope, node, "unsupported", "a lambda is not a value here")
-            return CONSTANT
+            return Level.CONSTANT
         if isinstance(node, ast.NamedExpr):
             self.error(scope, node, "unsupported", ":= is not supported")
             return self._expr(scope, node.value, facts)
         if isinstance(node, ast.JoinedStr):
             self.error(scope, node, "unsupported", "f-strings are not supported")
-            return CONSTANT
+            return Level.CONSTANT
         if isinstance(node, ast.Starred):
             self.error(scope, node, "unsupported", "* is supported inside a tuple, list or set, or a comprehension, only")
-            return CONSTANT
+            return Level.CONSTANT
         self.error(scope, node, "unsupported", f"{type(node).__name__.lower()} expressions are not supported")
-        return CONSTANT
+        return Level.CONSTANT
 
-    def _name(self, scope: Scope, node: ast.Name) -> int:
+    def _name(self, scope: Scope, node: ast.Name) -> Level:
         if node.id in scope.names:
             level = scope.names[node.id]
-            if level >= ACTION:
+            if level >= Level.ACTION:
                 return self._raise_to(scope, node, level)
             return level
         if node.id in ("True", "False", "None"):
-            return CONSTANT
+            return Level.CONSTANT
         if node.id == scope.receiver:
             self.error(scope, node, "unsupported", f"{node.id} is the state; use its fields, as in {node.id}.x")
-            return STATE
+            return Level.STATE
         b = self.loader.resolve(scope.module, node)
         if isinstance(b, Def):
             if isinstance(b.node, ast.ClassDef):
                 self.error(scope, node, "unsupported", f"the class {b.name} is not a value; a model value is {b.name}('name')")
             elif isinstance(b.node, ast.FunctionDef):
                 self.error(scope, node, "unsupported", f"the function {b.name} is not a value; call it")
-            return CONSTANT
+            return Level.CONSTANT
         if isinstance(b, Unresolved):
             self.error(scope, node, "unresolved-import", f"{b.qualname} is imported from a module no search root holds")
-            return CONSTANT
+            return Level.CONSTANT
         if b is None:
             self.error(scope, node, "unknown-name", f"{node.id!r} is not defined")
-            return CONSTANT
+            return Level.CONSTANT
         if isinstance(b, Lib) or isinstance(b, Builtin):
             self.error(scope, node, "unsupported", f"{node.id} is not a value; call it")
-            return CONSTANT
+            return Level.CONSTANT
         self.error(scope, node, "unsupported", f"{node.id} has no meaning a checker can give it")
-        return CONSTANT
+        return Level.CONSTANT
 
     def _member(self, scope: Scope, node: ast.Attribute) -> str | None:
         """The kind of ``s.x``, reporting an unknown member."""
@@ -243,43 +239,43 @@ class Checker:
             )
         return kind
 
-    def _attribute(self, scope: Scope, node: ast.Attribute, facts: BodyFacts | None) -> int:
+    def _attribute(self, scope: Scope, node: ast.Attribute, facts: BodyFacts | None) -> Level:
         if isinstance(node.value, ast.Name) and node.value.id == scope.receiver and scope.members is not None:
             kind = self._member(scope, node)
             if kind == "constant":
-                return CONSTANT
+                return Level.CONSTANT
             if kind in ("state", "ghost"):
-                return self._raise_to(scope, node, STATE)
+                return self._raise_to(scope, node, Level.STATE)
             if kind == "property":
-                return self._raise_to(scope, node, STATE)
+                return self._raise_to(scope, node, Level.STATE)
             if kind == "operator":
                 self.error(scope, node, "unsupported", f"{node.attr} is an operator; call it, as in {ast.unparse(node)}()")
             elif kind == "action":
                 self.error(scope, node, "unsupported", f"{node.attr} is an action, not a value")
             elif kind == "method":
                 self.error(scope, node, "unsupported", f"{node.attr} is a method; call it")
-            return STATE
+            return Level.STATE
         owner = self.loader.resolve(scope.module, node.value)
         if isinstance(owner, Def) and isinstance(owner.node, ast.ClassDef) and class_kind(self.loader, owner) == "enum":
             if node.attr not in enum_members(owner):
                 self.error(scope, node, "unknown-name", f"{owner.name} has no member {node.attr!r}")
-            return CONSTANT
+            return Level.CONSTANT
         b = self.loader.resolve(scope.module, node)
         if isinstance(b, Def) and not isinstance(b.node, (ast.ClassDef, ast.FunctionDef)):
-            return CONSTANT
+            return Level.CONSTANT
         if b is not None and not isinstance(b, Def):
             if isinstance(b, Unresolved):
                 self.error(scope, node, "unresolved-import", f"{b.qualname} is imported from a module no search root holds")
             else:
                 self.error(scope, node, "unsupported", f"{ast.unparse(node)} is not a value; call it")
-            return CONSTANT
+            return Level.CONSTANT
         self.error(scope, node, "unsupported", f"{ast.unparse(node)}: attributes of values are not supported")
         return self._expr(scope, node.value, facts)
 
-    def _comprehension(self, scope: Scope, node: ast.expr, facts: BodyFacts | None) -> int:
+    def _comprehension(self, scope: Scope, node: ast.expr, facts: BodyFacts | None) -> Level:
         assert isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp))
         saved = dict(scope.names)
-        level = CONSTANT
+        level = Level.CONSTANT
         try:
             for gen in node.generators:
                 if gen.is_async:
@@ -311,11 +307,11 @@ class Checker:
             want = str(low) if low == high else f"{low} to {high}" if high is not None else f"at least {low}"
             self.error(scope, node, "bad-arity", f"{name}() takes {want} argument{'s' if want != '1' else ''}, not {n}")
 
-    def _call(self, scope: Scope, node: ast.Call, facts: BodyFacts | None, action_ok: bool = False) -> int:
+    def _call(self, scope: Scope, node: ast.Call, facts: BodyFacts | None, action_ok: bool = False) -> Level:
         func = node.func
         if any(isinstance(a, ast.Starred) for a in node.args) or any(k.arg is None for k in node.keywords):
             self.error(scope, node, "unsupported", "* and ** in a call are not supported")
-            return CONSTANT
+            return Level.CONSTANT
         # s.member(...)
         if (
             isinstance(func, ast.Attribute)
@@ -328,14 +324,14 @@ class Checker:
             if node.keywords:
                 self.error(scope, node, "unsupported", f"call {func.attr} with positional arguments")
             if kind is None:
-                return STATE
+                return Level.STATE
             if kind in ("operator", "action", "method"):
                 low, high = scope.members.arity(func.attr)
                 self._arity(scope, node, func.attr, low, high)
             if kind == "action":
                 if facts is not None:
                     facts.calls.add(func.attr)
-                    return STATE
+                    return Level.STATE
                 if not action_ok:
                     self.error(
                         scope,
@@ -343,19 +339,19 @@ class Checker:
                         "misplaced-clause",
                         f"{ast.unparse(node)} is an action; a predicate uses it as enabled({ast.unparse(node)}) or in a fairness formula",
                     )
-                return max(level, STATE)
+                return max(level, Level.STATE)
             if kind == "method":
                 if facts is None:
                     self.error(scope, node, "unsupported", f"{func.attr} is not Pure; a predicate calls Pure operators only")
                 else:
                     facts.calls.add(func.attr)
-                return STATE
+                return Level.STATE
             if kind == "operator":
                 if facts is not None:
                     facts.calls.add(func.attr)
-                return self._raise_to(scope, node, max(level, STATE))
+                return self._raise_to(scope, node, max(level, Level.STATE))
             self.error(scope, node, "unsupported", f"{func.attr} is not callable")
-            return STATE
+            return Level.STATE
         b = self.loader.resolve(scope.module, func)
         if isinstance(b, Lib):
             return self._primitive(scope, node, b.name, facts)
@@ -377,9 +373,9 @@ class Checker:
                     )
                 ):
                     self.error(scope, node, "unsupported", f"{b.name}() takes one name, an identifier string")
-                return CONSTANT
+                return Level.CONSTANT
             self.error(scope, node, "unsupported", f"constructing a {b.name} is not supported")
-            return CONSTANT
+            return Level.CONSTANT
         if isinstance(b, Def) and isinstance(b.node, ast.FunctionDef):
             if node.keywords:
                 self.error(scope, node, "unsupported", f"call {b.name} with positional arguments")
@@ -400,15 +396,15 @@ class Checker:
             return self._args(scope, node, facts)
         if isinstance(b, Unresolved):
             self.error(scope, node, "unresolved-import", f"{b.qualname} is imported from a module no search root holds")
-            return CONSTANT
+            return Level.CONSTANT
         if b is None:
             self.error(scope, node, "unknown-name", f"{ast.unparse(func)!r} is not defined")
-            return CONSTANT
+            return Level.CONSTANT
         self.error(scope, node, "unsupported", f"{ast.unparse(func)}() is not supported")
-        return CONSTANT
+        return Level.CONSTANT
 
-    def _args(self, scope: Scope, node: ast.Call, facts: BodyFacts | None) -> int:
-        level = CONSTANT
+    def _args(self, scope: Scope, node: ast.Call, facts: BodyFacts | None) -> Level:
+        level = Level.CONSTANT
         for a in node.args:
             if isinstance(a, ast.GeneratorExp):
                 level = max(level, self._comprehension(scope, a, facts))
@@ -416,10 +412,10 @@ class Checker:
                 level = max(level, self._expr(scope, a, facts))
         return level
 
-    def _primitive(self, scope: Scope, node: ast.Call, name: str, facts: BodyFacts | None) -> int:
+    def _primitive(self, scope: Scope, node: ast.Call, name: str, facts: BodyFacts | None) -> Level:
         if scope.in_body:
             self.error(scope, node, "misplaced-clause", f"{name}() belongs in a predicate, not in a body")
-            return CONSTANT
+            return Level.CONSTANT
         kw = {k.arg: k.value for k in node.keywords}
         if name in FAIRNESS_PRIMITIVES:
             if not scope.fairness:
@@ -432,38 +428,38 @@ class Checker:
                 self._action_call(scope, node.args[0], name)
             if "on" in kw:
                 on = self._expr(scope, kw["on"], facts)
-                if on > STATE:
+                if on > Level.STATE:
                     self.error(scope, kw["on"], "level-error", f"{name}'s on= is the variables of one state")
-            return self._raise_to(scope, node, TEMPORAL)
+            return self._raise_to(scope, node, Level.TEMPORAL)
         if kw:
             self.error(scope, node, "unsupported", f"{name}() takes no keyword arguments")
         if name in TEMPORAL_PRIMITIVES:
             self._arity(scope, node, name, TEMPORAL_PRIMITIVES[name], TEMPORAL_PRIMITIVES[name])
             self._args(scope, node, facts)
-            return self._raise_to(scope, node, TEMPORAL)
+            return self._raise_to(scope, node, Level.TEMPORAL)
         if name == "prime":
             self._arity(scope, node, name, 1, 1)
             inner = self._args(scope, node, facts)
-            if inner >= ACTION:
+            if inner >= Level.ACTION:
                 self.error(scope, node, "level-error", f"{ast.unparse(node)} primes an expression already about a step")
-            return self._raise_to(scope, node, ACTION)
+            return self._raise_to(scope, node, Level.ACTION)
         if name == "unchanged":
             self._arity(scope, node, name, 1, None)
             inner = self._args(scope, node, facts)
-            if inner >= ACTION:
+            if inner >= Level.ACTION:
                 self.error(scope, node, "level-error", "unchanged() takes expressions of one state")
-            return self._raise_to(scope, node, ACTION)
+            return self._raise_to(scope, node, Level.ACTION)
         if name == "enabled":
             self._arity(scope, node, name, 1, 1)
             if node.args:
                 self._action_call(scope, node.args[0], name)
-            return self._raise_to(scope, node, STATE)
+            return self._raise_to(scope, node, Level.STATE)
         if name == "implies":
             self._arity(scope, node, name, 2, 2)
             return self._args(scope, node, facts)
         if name == "choose":
             self._arity(scope, node, name, 1, 2)
-            level = self._expr(scope, node.args[0], facts) if node.args else CONSTANT
+            level = self._expr(scope, node.args[0], facts) if node.args else Level.CONSTANT
             if len(node.args) == 2:
                 pred = node.args[1]
                 if (
@@ -483,7 +479,7 @@ class Checker:
                         scope.names = saved
             return level
         self.error(scope, node, "unsupported", f"{name}() is not an expression")
-        return CONSTANT
+        return Level.CONSTANT
 
     def _action_call(self, scope: Scope, node: ast.expr, primitive: str) -> None:
         if (
@@ -527,8 +523,8 @@ class Checker:
         a = d.node.args
         if a.vararg or a.kwarg or a.kwonlyargs:
             self.report.add(d.module.at(d.node), "unsupported", f"{d.name} takes plain parameters only")
-        names = {p.arg: CONSTANT for p in [*a.posonlyargs, *a.args]}
-        scope = Scope(d.module, f"the function {d.name}", CONSTANT, names=names, in_body=True)
+        names = {p.arg: Level.CONSTANT for p in [*a.posonlyargs, *a.args]}
+        scope = Scope(d.module, f"the function {d.name}", Level.CONSTANT, names=names, in_body=True)
         self.body(scope, d.node.body, writes_allowed=False)
 
     def body(self, scope: Scope, stmts: list[ast.stmt], *, writes_allowed: bool) -> BodyFacts:
@@ -536,7 +532,7 @@ class Checker:
         facts = BodyFacts()
         scope.in_body = True
         scope.writes = writes_allowed
-        scope.limit = TEMPORAL  # levels are a predicate's notion; a body is checked for its constructs
+        scope.limit = Level.TEMPORAL  # levels are a predicate's notion; a body is checked for its constructs
         scope.locals = {name: "param" for name in scope.names}
         self._block(scope, drop_docstring(stmts), facts, wrote=False)
         return facts
@@ -582,7 +578,7 @@ class Checker:
             if isinstance(stmt, ast.For):
                 self._expr(scope, stmt.iter, facts)
                 for name in self._targets(scope, stmt.target):
-                    scope.names[name] = CONSTANT
+                    scope.names[name] = Level.CONSTANT
                     scope.locals[name] = "alias"
             else:
                 self._expr(scope, stmt.test, facts)
@@ -658,7 +654,7 @@ class Checker:
             if augmented and target.id not in scope.locals and target.id not in scope.names:
                 self.error(scope, target, "unknown-name", f"{target.id!r} is not defined")
             scope.locals[target.id] = "fresh" if fresh or augmented else "alias"
-            scope.names[target.id] = CONSTANT
+            scope.names[target.id] = Level.CONSTANT
             return
         if isinstance(target, (ast.Tuple, ast.List)):
             for t in target.elts:
@@ -693,7 +689,7 @@ class Checker:
         else:
             facts.writes.add(name)
 
-    def _mutation(self, scope: Scope, value: ast.expr, node: ast.AST, facts: BodyFacts) -> int:
+    def _mutation(self, scope: Scope, value: ast.expr, node: ast.AST, facts: BodyFacts) -> Level:
         """``value`` is changed in place: it must be the state's field or a fresh local."""
         root = value
         while isinstance(root, ast.Subscript):
@@ -706,11 +702,11 @@ class Checker:
             and scope.members is not None
         ):
             self._write(scope, root, root.attr, facts)
-            return STATE
+            return Level.STATE
         if isinstance(root, ast.Name) and root.id != scope.receiver:
             state = scope.locals.get(root.id)
             if state == "fresh":
-                return CONSTANT
+                return Level.CONSTANT
             if state in ("alias", "param"):
                 self.error(
                     scope,
@@ -718,13 +714,13 @@ class Checker:
                     "unsupported",
                     f"{root.id} may be shared with the state or a caller; change a copy, as in {root.id} = list({root.id})",
                 )
-                return CONSTANT
+                return Level.CONSTANT
             if root.id in scope.names:
-                return CONSTANT
+                return Level.CONSTANT
             self.error(scope, root, "unknown-name", f"{root.id!r} is not defined")
-            return CONSTANT
+            return Level.CONSTANT
         self.error(scope, node, "unsupported", f"changing {ast.unparse(value)} in place is not supported")
-        return CONSTANT
+        return Level.CONSTANT
 
 
 def drop_docstring(stmts: list[ast.stmt]) -> list[ast.stmt]:

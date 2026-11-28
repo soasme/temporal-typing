@@ -8,7 +8,7 @@ are the maintainer's to make, are at the end.
 
 | # | What | Evidence | Status |
 |---|---|---|---|
-| D1 | The library's vocabulary restated as strings | `CLAUSE_NAMES`, `ROLE_NAMES`, `METHOD_META` (`_values`), `ClauseKind` (`ir`), `CLAUSE_LIMITS` (`_spec`), `TEMPORAL_PRIMITIVES`, `FAIRNESS_PRIMITIVES` (`_subset`), the clause list in three messages | |
+| D1 | The library's vocabulary restated as strings | `CLAUSE_NAMES`, `ROLE_NAMES`, `METHOD_META` (`_values`), `ClauseKind` (`ir`), `CLAUSE_LIMITS` (`_spec`), `TEMPORAL_PRIMITIVES`, `FAIRNESS_PRIMITIVES` (`_subset`), the clause list in three messages | Done: `_vocab.py`, checked against `temporal_typing.__all__`, its clause classes and `Role`; `MODEL_FIELDS` is read from `temporal_typing.Model` |
 | D2 | Two lists of mutating methods, which disagree | `_subset.MUTATORS` has `sort`, `reverse`, `*_update`; `_spec.unannotated`'s inline list does not, so `self.items.sort()` in a public helper is not warned about | |
 | D3 | Diagnostic codes as free strings | 25 codes in 48 `report.add` calls and three `error` wrappers; `CODES` again in `test_conformance`; again in checker.md §9 | Done: `ir.Code` is the list, mypy checks every call, a code's severity follows from `ir.WARNINGS`; the tests read both |
 | D4 | Three `error` wrappers over `Report.add` | `Scanner.error`, `ModelBuild.error`, `Checker.error` | |
@@ -30,7 +30,7 @@ are the maintainer's to make, are at the end.
 | A4 | Private access across modules | `SpecBuild` calls `Scanner._refines_target` | |
 | A5 | A contract built inside the scanner | Specs and models have builders; contracts are 60 lines of `Scanner` | |
 | A6 | Callers fill a `Scope` that the callee overwrites | `Checker.body` resets `limit`, `in_body`, `writes`, `locals`; `check_predicate` resets `module` | |
-| A7 | Stringly-typed kinds and levels | member kinds `"state"`, `"operator"`, ...; levels as bare ints | |
+| A7 | Stringly-typed kinds and levels | member kinds `"state"`, `"operator"`, ...; levels as bare ints | Levels done: `_vocab.Level`. Member kinds: see below |
 | A8 | No enforced dependency direction | cycles `_scan` ↔ `_spec`/`_model`/`_shared` by `TYPE_CHECKING` imports, unrecorded | |
 
 ## Bugs the inventory found
