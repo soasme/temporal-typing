@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.0
+
+* docs/benchmark.md measured at 0.4.0
+* A method's state is its first positional parameter, never a keyword-only one
+* ROADMAP: what 0.4.0 does, and the two decisions it leaves to the maintainer
+* checker.md: a TypeRef is whole, so a checker reads its arguments by its kind
+* docs/architecture: the syntax layer, units by file, and why a type is read whole (ADR 0005)
+* A member's kind and a field's role are Literal types, so mypy rejects one misspelt
+* load() sorts specifications, contracts and models one way, by their location
+* Why an imported name cannot be read is said by its binding, Unresolved.message, not in eleven places
+* A type with a part that cannot be read is not read, and a TypeRef checks its own arity
+* Two files of one module name are read as two modules: each predicate in its own namespace, each model its own unit
+* The front-end's layers, its CLI's public-only use and its lack of module state are tested
+* Fixtures for the keyword-only parameters a contract binds and a method's arity does not count
+* The checker checks every predicate and body through one interface, and _shared.py is gone
+* Types and values are two modules, and reading an annotation is the types module's alone
+* A public method that sorts, deletes from or changes nested state in place is warned about as unannotated-mutator
+* The library's vocabulary has one table, _vocab, checked against temporal_typing's exports; levels are a Level enum
+* Diagnostic codes have one source, ir.Code, and a code's severity follows from it; reporting is a module of its own
+* Python 3.15's unpacking in a comprehension, {**d for d in ds} and [*x for x in xs], is read as Python reads it; CI tests 3.15
+
 ## 0.3.0
 
 * Python 3.15's unpacking in a comprehension, {**d for d in ds} and [*x for x in xs], is read as Python reads it; CI tests 3.15
