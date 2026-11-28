@@ -20,10 +20,31 @@ from temporal_typing.frontend import load
 HERE = Path(__file__).parent / "conformance"
 CODES = frozenset(
     {
-        "syntax-error", "unresolved-import", "unknown-name", "bad-binding", "bad-clause", "role-conflict", "level-error",
-        "misplaced-clause", "duplicate-clause", "no-init", "no-actions", "no-transition", "missing-type", "missing-domain",
-        "unbound-constant", "vacuous", "bad-domain", "bad-model", "unsupported", "bad-write", "missing-mapping", "bad-arity",
-        "unannotated-mutator", "symmetry-dropped", "unused-domain",
+        "syntax-error",
+        "unresolved-import",
+        "unknown-name",
+        "bad-binding",
+        "bad-clause",
+        "role-conflict",
+        "level-error",
+        "misplaced-clause",
+        "duplicate-clause",
+        "no-init",
+        "no-actions",
+        "no-transition",
+        "missing-type",
+        "missing-domain",
+        "unbound-constant",
+        "vacuous",
+        "bad-domain",
+        "bad-model",
+        "unsupported",
+        "bad-write",
+        "missing-mapping",
+        "bad-arity",
+        "unannotated-mutator",
+        "symmetry-dropped",
+        "unused-domain",
     }
 )
 MARK = re.compile(r"\b([EW]):((?:\s+[a-z][a-z-]*)+)")

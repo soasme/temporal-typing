@@ -114,3 +114,38 @@ class Args:
 
 
 child = Model(Child)  # E: missing-domain
+
+
+from somewhere_else import Base as Foreign  # noqa: E402
+
+Count = State[int]
+
+
+class Plain(Foreign):
+    blob: Foreign = None
+
+    def run(self) -> Foreign:
+        return self.blob
+
+
+@spec()
+@dataclass
+class OnForeign(Foreign):  # E: unresolved-import
+    n: Count = 0
+
+    def inc(self) -> Annotated[None, Action()]:
+        self.n += 1
+
+
+@spec(init=Init(lambda s: s.n == 0))
+@dataclass
+class Aliased:
+    m: Count  # E: no-init
+    n: Count = 0
+
+    def bump(self) -> Annotated[None, Action()]:
+        self.n += 1
+        self.m = self.n
+
+
+aliased = Model(Aliased)

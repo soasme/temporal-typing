@@ -50,23 +50,21 @@ class BankAccount:
     def available(self) -> Pure[NonNegative]:
         return self.balance + self.credit_limit
 
-    def deposit(self, amount: Positive) -> Annotated[
+    def deposit(
+        self, amount: Positive
+    ) -> Annotated[
         None,
-        Action(
-            lambda s, amount: prime(s.balance) == s.balance + amount
-            and prime(s.ledger) == s.ledger + (amount,)
-        ),
+        Action(lambda s, amount: prime(s.balance) == s.balance + amount and prime(s.ledger) == s.ledger + (amount,)),
         Modifies("balance", "ledger"),
     ]:
         self.balance += amount
 
-    def withdraw(self, amount: Positive) -> Annotated[
+    def withdraw(
+        self, amount: Positive
+    ) -> Annotated[
         Positive,
         Requires(lambda s, amount: amount <= s.available, "sufficient funds"),
-        Action(
-            lambda s, amount: prime(s.balance) == s.balance - amount
-            and prime(s.ledger) == s.ledger + (-amount,)
-        ),
+        Action(lambda s, amount: prime(s.balance) == s.balance - amount and prime(s.ledger) == s.ledger + (-amount,)),
         Ensures(lambda s, amount, result: result == amount),
         Modifies("balance", "ledger"),
     ]:

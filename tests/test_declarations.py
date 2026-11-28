@@ -8,10 +8,10 @@ import dataclasses
 import pickle
 import sys
 import unittest
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from collections.abc import Callable
-from typing import Annotated, Generic, Optional, Protocol, TypeVar, get_args, get_type_hints, runtime_checkable
+from typing import Annotated, Generic, Protocol, TypeVar, get_args, get_type_hints, runtime_checkable
 
 import temporal_typing
 from temporal_typing import (
@@ -266,7 +266,7 @@ class TestModelValues(unittest.TestCase):
 
     def test_unordered(self) -> None:
         with self.assertRaises(TypeError):
-            Proc("a") < Proc("b")  # type: ignore[operator]
+            _ = Proc("a") < Proc("b")  # type: ignore[operator]
 
     def test_name_is_an_identifier(self) -> None:
         for bad in ("", "a b", "1a", 3, None):
@@ -403,7 +403,7 @@ class TestPackage(unittest.TestCase):
     def test_optional_and_union_types_keep_their_metadata(self) -> None:
         @dataclass
         class C:
-            holder: State[Optional[Proc]] = None
+            holder: State[Proc | None] = None
 
         hint = get_type_hints(C, include_extras=True)["holder"]
         self.assertEqual(get_args(hint)[1], Role.STATE)

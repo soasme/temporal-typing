@@ -5,7 +5,6 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Optional, Union
 
 from . import ir
 from ._load import Builtin, Def, Lib, Loader, Module, Report, Std, Unresolved
@@ -46,6 +45,8 @@ class RawClass:
     fields: dict[str, tuple[ast.AnnAssign, Annotation]] = field(default_factory=dict)
     methods: dict[str, RawMethod] = field(default_factory=dict)
     bases: list[Def] = field(default_factory=list)
+    unread: list[tuple[ast.expr, str]] = field(default_factory=list)
+    """Bases imported from modules no search root holds."""
     is_protocol: bool = False
     declares: bool = False
 
@@ -57,7 +58,7 @@ class Members:
     kinds: dict[str, str] = field(default_factory=dict)
     arities: dict[str, tuple[int, int]] = field(default_factory=dict)
 
-    def kind(self, name: str) -> Optional[str]:
+    def kind(self, name: str) -> str | None:
         return self.kinds.get(name)
 
     def arity(self, name: str) -> tuple[int, int]:
@@ -71,10 +72,10 @@ class Scanner:
         self.values = Values(loader)
         self.types = Types(loader, report, self.values)
         self.checker = Checker(loader, report)
-        self.raw: dict[int, Optional[RawClass]] = {}
-        self.specs: dict[int, Optional[ir.Spec]] = {}
+        self.raw: dict[int, RawClass | None] = {}
+        self.specs: dict[int, ir.Spec | None] = {}
         self.building: set[int] = set()
-        self.contracts: dict[int, Optional[ir.Contract]] = {}
+        self.contracts: dict[int, ir.Contract | None] = {}
         self.models: list[ir.Model] = []
         self.model_nodes: set[int] = set()
 
@@ -84,7 +85,7 @@ class Scanner:
     # -- a module ---------------------------------------------------------
 
     def scan(self, module: Module) -> None:
-        for name, binding in list(module.bindings.items()):
+        for binding in list(module.bindings.values()):
             if not isinstance(binding, Def) or binding.module is not module:
                 continue
             if isinstance(binding.node, ast.ClassDef):
@@ -93,7 +94,7 @@ class Scanner:
                     self.spec(binding)
             elif isinstance(binding.node, ast.FunctionDef):
                 self.contract(binding)
-        for name, binding in list(module.bindings.items()):
+        for binding in list(module.bindings.values()):
             if isinstance(binding, Def) and binding.module is module and isinstance(binding.node, ast.Call):
                 if self.model_call(module, binding.node) is not None:
                     self.model(binding)
@@ -105,13 +106,15 @@ class Scanner:
                 b = self.loader.resolve(module, node.func)
                 if isinstance(b, Lib) and b.name in CLAUSE_NAMES:
                     name = stmt.target.id if isinstance(stmt.target, ast.Name) else "name"
-                    self.error(module, stmt, "misplaced-clause", f"a class clause goes in the class's @spec({name}={b.name}(...))")
+                    self.error(
+                        module, stmt, "misplaced-clause", f"a class clause goes in the class's @spec({name}={b.name}(...))"
+                    )
                     return True
         return False
 
     # -- classes ----------------------------------------------------------
 
-    def raw_class(self, d: Def) -> Optional[RawClass]:
+    def raw_class(self, d: Def) -> RawClass | None:
         key = id(d.node)
         if key in self.raw:
             return self.raw[key]
@@ -143,7 +146,9 @@ class Scanner:
                     if not (isinstance(clause, ast.Call) and isinstance(cb, Lib) and cb.name in CLAUSE_NAMES):
                         label = cb.name if isinstance(cb, Lib) else ast.unparse(clause)
                         self.error(
-                            module, clause, "misplaced-clause" if isinstance(cb, Lib) else "bad-clause",
+                            module,
+                            clause,
+                            "misplaced-clause" if isinstance(cb, Lib) else "bad-clause",
                             f"@spec takes Assume, Init, Invariant, ActionInvariant, Property or Fairness, not {label}",
                         )
                         continue
@@ -156,11 +161,11 @@ class Scanner:
             elif isinstance(b, Def) and isinstance(b.node, ast.ClassDef):
                 raw.bases.append(b)
             elif isinstance(b, Unresolved):
-                self.error(module, base, "unresolved-import", f"the base {b.qualname} is imported from a module no search root holds")
-            elif b is None:
-                self.error(module, base, "unknown-name", f"the base {ast.unparse(base)!r} is not defined")
+                raw.unread.append((base, b.qualname))
         for stmt in node.body:
             if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                if not self.mentions_library(module, stmt.annotation):
+                    continue
                 if self._old_style(module, stmt):
                     continue
                 a = self.types.annotation(module, stmt.annotation)
@@ -174,13 +179,19 @@ class Scanner:
                     if a.classvar:
                         self.error(module, stmt, "role-conflict", f"a ClassVar cannot be {roles[0].capitalize()}")
                     elif len(set(roles)) > 1:
-                        self.error(module, stmt, "role-conflict", f"{stmt.target.id} is both {roles[0].capitalize()} and {roles[1].capitalize()}")
+                        self.error(
+                            module,
+                            stmt,
+                            "role-conflict",
+                            f"{stmt.target.id} is both {roles[0].capitalize()} and {roles[1].capitalize()}",
+                        )
                     raw.fields[stmt.target.id] = (stmt, a)
             elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 if isinstance(stmt, ast.AsyncFunctionDef):
                     continue
                 refines = self._refines_target(module, stmt) is not None
-                a = self.types.annotation(module, stmt.returns) if stmt.returns is not None and not refines else Annotation(None)
+                ours = stmt.returns is not None and not refines and self.mentions_library(module, stmt.returns)
+                a = self.types.annotation(module, stmt.returns) if ours and stmt.returns is not None else Annotation(None)
                 is_property = any(isinstance(dec, ast.Name) and dec.id == "property" for dec in stmt.decorator_list)
                 decorated = any(
                     isinstance(self.loader.resolve(module, dec), Builtin)
@@ -192,7 +203,25 @@ class Scanner:
                     raw.declares = True
         return raw
 
-    def _refines_target(self, module: Module, fn: ast.FunctionDef) -> Optional[ast.expr]:
+    def mentions_library(self, module: Module, node: ast.expr, depth: int = 0) -> bool:
+        """Whether an annotation names anything of temporal_typing, directly or through module-level aliases."""
+        if depth > 32:
+            return False
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            try:
+                node = ast.parse(node.value, mode="eval").body
+            except SyntaxError:
+                return False
+        for n in ast.walk(node):
+            if isinstance(n, (ast.Name, ast.Attribute)):
+                b = self.loader.resolve(module, n)
+                if isinstance(b, Lib):
+                    return True
+                if isinstance(b, Def) and isinstance(b.node, ast.expr) and self.mentions_library(b.module, b.node, depth + 1):
+                    return True
+        return False
+
+    def _refines_target(self, module: Module, fn: ast.FunctionDef) -> ast.expr | None:
         r = fn.returns
         if isinstance(r, ast.Constant) and isinstance(r.value, str):
             try:
@@ -236,7 +265,7 @@ class Scanner:
         finally:
             self.building.discard(key)
 
-    def spec(self, d: Def) -> Optional[ir.Spec]:
+    def spec(self, d: Def) -> ir.Spec | None:
         key = id(d.node)
         if key in self.specs:
             return self.specs[key]
@@ -247,7 +276,7 @@ class Scanner:
 
     # -- contracts --------------------------------------------------------
 
-    def contract(self, d: Def) -> Optional[ir.Contract]:
+    def contract(self, d: Def) -> ir.Contract | None:
         key = id(d.node)
         if key in self.contracts:
             return self.contracts[key]
@@ -279,7 +308,12 @@ class Scanner:
                 continue
             allowed = names | ({"result"} if name == "Ensures" else set())
             if bind(self, pred, receiver=False, allowed=allowed, label=f"the {name} of {fn.name}"):
-                scope = Scope(self.loader.by_name.get(pred.module, module), f"the {name} of {fn.name}", CONSTANT, names={n: CONSTANT for n in pred.params})
+                scope = Scope(
+                    self.loader.by_name.get(pred.module, module),
+                    f"the {name} of {fn.name}",
+                    CONSTANT,
+                    names={n: CONSTANT for n in pred.params},
+                )
                 check_predicate(self, scope, pred)
             (requires if name == "Requires" else ensures).append(pred)
         for p in params:
@@ -289,13 +323,24 @@ class Scanner:
         scope = Scope(module, f"the function {fn.name}", CONSTANT, names={p.name: CONSTANT for p in params}, in_body=True)
         self.checker.checked_functions[id(fn)] = True
         self.checker.body(scope, fn.body, writes_allowed=False)
-        contract = ir.Contract(fn.name, d.qualname, module.display, module.name, tuple(params), returns, tuple(requires), tuple(ensures), fn, module.at(fn))
+        contract = ir.Contract(
+            fn.name,
+            d.qualname,
+            module.display,
+            module.name,
+            tuple(params),
+            returns,
+            tuple(requires),
+            tuple(ensures),
+            fn,
+            module.at(fn),
+        )
         self.contracts[key] = contract
         return contract
 
     # -- models -----------------------------------------------------------
 
-    def model_call(self, module: Module, node: ast.Call, depth: int = 0) -> Optional[tuple[ast.Call, list[ast.keyword]]]:
+    def model_call(self, module: Module, node: ast.Call, depth: int = 0) -> tuple[ast.Call, list[ast.keyword]] | None:
         """The ``Model(...)`` call ``node`` is, through ``replace(model, ...)``, and its keywords."""
         b = self.loader.resolve(module, node.func)
         if isinstance(b, Lib) and b.name == "Model":
@@ -343,7 +388,12 @@ def params_of(scanner: Scanner, module: Module, fn: ast.FunctionDef, skip_receiv
         t = scanner.types.type(module, p.annotation)
         if t is not None:
             if t.kind == "class":
-                scanner.error(module, p.annotation, "unsupported", f"a {t} has no meaning a checker can give it; use values, tuples, sets and dicts")
+                scanner.error(
+                    module,
+                    p.annotation,
+                    "unsupported",
+                    f"a {t} has no meaning a checker can give it; use values, tuples, sets and dicts",
+                )
             out.append(ir.Param(p.arg, t, module.at(p)))
     return out
 
@@ -375,7 +425,7 @@ def bind(scanner: Scanner, p: ir.Predicate, *, receiver: bool, allowed: set[str]
     return ok
 
 
-def predicate_expr(scanner: Scanner, p: ir.Predicate) -> Optional[ast.expr]:
+def predicate_expr(scanner: Scanner, p: ir.Predicate) -> ast.expr | None:
     """A predicate's expression: the lambda's body, or the function's one ``return``."""
     if isinstance(p.node, ast.Lambda):
         return p.node.body
@@ -424,7 +474,7 @@ class SpecBuild:
         self.methods: dict[str, tuple[RawMethod, Module]] = {}
         self.primed_of: dict[str, set[str]] = {}
 
-    def build(self) -> Optional[ir.Spec]:
+    def build(self) -> ir.Spec | None:
         s, d = self.s, self.d
         assert isinstance(d.node, ast.ClassDef)
         order = list(reversed(s.mro(d)))
@@ -433,6 +483,10 @@ class SpecBuild:
             raw = s.raw_class(cls)
             assert raw is not None
             is_protocol = raw.is_protocol
+            for base, qualname in raw.unread:
+                s.error(
+                    cls.module, base, "unresolved-import", f"the base {qualname} is imported from a module no search root holds"
+                )
             self.merge(raw)
         self.check_names()
         actions, operators = self.check_methods()
@@ -460,7 +514,6 @@ class SpecBuild:
         s, module = self.s, raw.d.module
         for name, (kind, call) in raw.clauses.items():
             if name in self.clauses:
-                owner = self.clauses[name][1]
                 s.error(module, call, "duplicate-clause", f"the clause {name!r} has the name of one {raw.d.name} inherits")
                 continue
             p = s.types.predicate(module, call, kind)
@@ -475,7 +528,12 @@ class SpecBuild:
                 s.error(module, stmt, "role-conflict", f"{name} is {previous} in a base and {role} here")
                 continue
             if a.type.kind == "class":
-                s.error(module, stmt.annotation, "unsupported", f"a {a.type} has no meaning a checker can give it; use values, tuples, sets and dicts")
+                s.error(
+                    module,
+                    stmt.annotation,
+                    "unsupported",
+                    f"a {a.type} has no meaning a checker can give it; use values, tuples, sets and dicts",
+                )
             has_default, default = self.default(module, stmt)
             f = ir.Field(name, role, a.type, module.at(stmt), has_default, default)  # type: ignore[arg-type]
             (self.constants if role == "constant" else self.variables)[name] = f
@@ -497,7 +555,9 @@ class SpecBuild:
                     value = kw["default"]
                 elif "default_factory" in kw:
                     factory = kw["default_factory"]
-                    value = factory.body if isinstance(factory, ast.Lambda) and not factory.args.args else ast.Call(factory, [], [])
+                    value = (
+                        factory.body if isinstance(factory, ast.Lambda) and not factory.args.args else ast.Call(factory, [], [])
+                    )
                     ast.copy_location(value, factory)
                 else:
                     return False, None
@@ -508,7 +568,7 @@ class SpecBuild:
             return True, None
 
     def check_names(self) -> None:
-        for name, (clause, module) in self.clauses.items():
+        for name, (clause, _) in self.clauses.items():
             if name in self.members.kinds or name in self.methods:
                 self.s.report.add(clause.predicate.location, "duplicate-clause", f"the clause {name!r} has the name of a member")
 
@@ -532,7 +592,7 @@ class SpecBuild:
             is_action = any(n == "Action" for n, _, _ in metas)
             m, mod = chain[-1]
             if m.decorated and (metas or pure):
-                s.error(mod, m.node, "unsupported", f"a staticmethod or classmethod cannot be an action or operator")
+                s.error(mod, m.node, "unsupported", "a staticmethod or classmethod cannot be an action or operator")
                 continue
             if refines:
                 kinds[name] = "refinement"
@@ -570,7 +630,9 @@ class SpecBuild:
                 params = params_of(s, mod, m.node, skip_receiver=True)
                 receiver = m.node.args.args[0].arg if m.node.args.args else "self"
                 if not is_ellipsis_body(m.node.body):
-                    scope = Scope(mod, f"the Pure operator {name}", CONSTANT, self.members, receiver, {p.name: CONSTANT for p in params})
+                    scope = Scope(
+                        mod, f"the Pure operator {name}", CONSTANT, self.members, receiver, {p.name: CONSTANT for p in params}
+                    )
                     facts = s.checker.body(scope, m.node.body, writes_allowed=False)
                     facts_of[name] = (facts.writes, facts.calls)
                 returns = m.annotation.type
@@ -589,14 +651,21 @@ class SpecBuild:
             scope = Scope(mod, f"the method {name}", CONSTANT, self.members, receiver, {p.name: CONSTANT for p in params})
             facts = s.checker.body(scope, m.node.body, writes_allowed=True)
             facts_of[name] = (facts.writes, facts.calls)
-            operators[name] = ir.Operator(name, tuple(params), m.annotation.type, m.node, m.is_property, False, mod.at(m.node), mod.name)
+            operators[name] = ir.Operator(
+                name, tuple(params), m.annotation.type, m.node, m.is_property, False, mod.at(m.node), mod.name
+            )
             pending |= {c for c in facts.calls if kinds.get(c) == "method" and c not in facts_of}
         self.check_calls(kinds, facts_of)
         writes = self.transitive_writes(facts_of)
         for name, op in list(operators.items()):
             if op.is_pure and writes.get(name):
                 m, mod = merged[name][-1]
-                s.error(mod, m.node, "bad-write", f"the Pure operator {name} writes {', '.join(sorted(writes[name]))}, through what it calls")
+                s.error(
+                    mod,
+                    m.node,
+                    "bad-write",
+                    f"the Pure operator {name} writes {', '.join(sorted(writes[name]))}, through what it calls",
+                )
         for name, action in list(actions.items()):
             primed = self.primed_of[name]
             frame: tuple[str, ...]
@@ -611,24 +680,28 @@ class SpecBuild:
         self.unannotated(kinds, merged)
         return actions, operators
 
-    def action(self, name: str, chain: list[tuple[RawMethod, Module]], facts_of: dict[str, tuple[set[str], set[str]]]) -> Optional[ir.Action]:
+    def action(
+        self, name: str, chain: list[tuple[RawMethod, Module]], facts_of: dict[str, tuple[set[str], set[str]]]
+    ) -> ir.Action | None:
         s = self.s
         m, mod = chain[-1]
         fn = m.node
         params = params_of(s, mod, fn, skip_receiver=True)
         names = set(arg_names(fn)[1:])
-        for base, bmod in chain[:-1]:
+        for base, _ in chain[:-1]:
             base_names = [p.arg for p in [*base.node.args.posonlyargs, *base.node.args.args][1:]]
             if base_names != [p.arg for p in [*fn.args.posonlyargs, *fn.args.args][1:]]:
-                s.error(mod, fn, "bad-binding", f"{name} overrides {name} of a base with other parameters ({', '.join(base_names)})")
+                s.error(
+                    mod, fn, "bad-binding", f"{name} overrides {name} of a base with other parameters ({', '.join(base_names)})"
+                )
         receiver = fn.args.args[0].arg if fn.args.args else None
         if receiver is None:
             s.error(mod, fn, "unsupported", f"the action {name} takes self")
             return None
         requires: list[ir.Predicate] = []
         ensures: list[ir.Predicate] = []
-        predicate: Optional[ir.Predicate] = None
-        modifies: Optional[tuple[str, ...]] = None
+        predicate: ir.Predicate | None = None
+        modifies: tuple[str, ...] | None = None
         has_action = False
         primed: set[str] = set()
         returns = m.annotation.type or ir.TypeRef("none")
@@ -655,7 +728,14 @@ class SpecBuild:
                     predicate = s.types.predicate(rmod, call, "Action")
                     if predicate is not None and bind(s, predicate, receiver=True, allowed=names, label=f"the Action of {name}"):
                         receiver_name = predicate.params[0]
-                        scope = Scope(rmod, f"the Action of {name}", ACTION, self.members, receiver_name, {n: CONSTANT for n in predicate.params[1:]})
+                        scope = Scope(
+                            rmod,
+                            f"the Action of {name}",
+                            ACTION,
+                            self.members,
+                            receiver_name,
+                            {n: CONSTANT for n in predicate.params[1:]},
+                        )
                         check_predicate(s, scope, predicate)
                         primed |= self.primed(predicate, receiver_name)
                     continue
@@ -672,7 +752,7 @@ class SpecBuild:
         for p in params:
             check_wheres(s, p.type, f"{name}'s parameter {p.name}")
         check_wheres(s, returns, f"{name}'s result")
-        body: Optional[tuple[ast.stmt, ...]] = None
+        body: tuple[ast.stmt, ...] | None = None
         body_owner = next(((raw, rmod) for raw, rmod in reversed(chain) if not is_ellipsis_body(raw.node.body)), None)
         if body_owner is not None:
             braw, bmod = body_owner
@@ -681,7 +761,9 @@ class SpecBuild:
             facts_of[name] = (facts.writes, facts.calls)
             body = tuple(braw.node.body)
         elif predicate is None:
-            s.error(mod, fn, "no-transition", f"{name} has Action() and no body: say its transition in Action(...) or write the body")
+            s.error(
+                mod, fn, "no-transition", f"{name} has Action() and no body: say its transition in Action(...) or write the body"
+            )
         self.primed_of[name] = primed
         return ir.Action(
             name=name,
@@ -737,16 +819,22 @@ class SpecBuild:
 
     def check_calls(self, kinds: dict[str, str], facts_of: dict[str, tuple[set[str], set[str]]]) -> None:
         """Actions and helpers calling each other in a cycle cannot be inlined."""
-        graph = {n: {c for c in calls if kinds.get(c) in ("action", "method")} for n, (_, calls) in facts_of.items() if kinds.get(n) in ("action", "method")}
+        graph = {
+            n: {c for c in calls if kinds.get(c) in ("action", "method")}
+            for n, (_, calls) in facts_of.items()
+            if kinds.get(n) in ("action", "method")
+        }
         state: dict[str, int] = {}
 
         def visit(n: str, path: list[str]) -> None:
             state[n] = 1
             for c in sorted(graph.get(n, ())):
                 if state.get(c) == 1:
-                    cycle = path[path.index(c):] + [c] if c in path else [n, c]
+                    cycle = path[path.index(c) :] + [c] if c in path else [n, c]
                     m, mod = self.methods[cycle[0]]
-                    self.s.error(mod, m.node, "unsupported", f"recursion through {' -> '.join(cycle)} is not supported in actions")
+                    self.s.error(
+                        mod, m.node, "unsupported", f"recursion through {' -> '.join(cycle)} is not supported in actions"
+                    )
                 elif c not in state:
                     visit(c, [*path, c])
             state[n] = 2
@@ -795,10 +883,29 @@ class SpecBuild:
                 elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                     v = node.func.value
                     if isinstance(v, ast.Attribute) and isinstance(v.value, ast.Name) and v.value.id == receiver:
-                        target = v.attr if node.func.attr in ("append", "extend", "insert", "pop", "remove", "clear", "add", "discard", "update", "setdefault", "popitem") else None
+                        target = (
+                            v.attr
+                            if node.func.attr
+                            in (
+                                "append",
+                                "extend",
+                                "insert",
+                                "pop",
+                                "remove",
+                                "clear",
+                                "add",
+                                "discard",
+                                "update",
+                                "setdefault",
+                                "popitem",
+                            )
+                            else None
+                        )
                 if target is not None and self.members.kind(target) in ("state", "ghost"):
                     self.s.error(
-                        mod, m.node, "unannotated-mutator",
+                        mod,
+                        m.node,
+                        "unannotated-mutator",
                         f"{name} changes {target} but is not an action, so no check covers it; mark it with Action() or make it private",
                         "warning",
                     )
@@ -816,7 +923,9 @@ class SpecBuild:
             head = slice_.value if isinstance(slice_, ast.Subscript) else slice_
             b = s.loader.resolve(mod, head)
             if isinstance(b, Unresolved):
-                s.error(mod, slice_, "unresolved-import", f"the refined {b.qualname} is imported from a module no search root holds")
+                s.error(
+                    mod, slice_, "unresolved-import", f"the refined {b.qualname} is imported from a module no search root holds"
+                )
                 continue
             if not (isinstance(b, Def) and isinstance(b.node, ast.ClassDef)):
                 s.error(mod, slice_, "unknown-name", f"Refines[{ast.unparse(slice_)}] names no specification class")
@@ -865,14 +974,21 @@ class SpecBuild:
             if len(p.params) != 1:
                 s.report.add(p.location, "bad-binding", f"the {clause.kind} {name} takes one parameter, the state")
                 continue
-            scope = Scope(module, f"the {clause.kind} {name}", CLAUSE_LIMITS[clause.kind], self.members, p.params[0], fairness=clause.kind == "Fairness")
+            scope = Scope(
+                module,
+                f"the {clause.kind} {name}",
+                CLAUSE_LIMITS[clause.kind],
+                self.members,
+                p.params[0],
+                fairness=clause.kind == "Fairness",
+            )
             check_predicate(s, scope, p)
         for f in [*self.constants.values(), *self.variables.values()]:
             check_wheres(s, f.type, f.name)
 
     def check_init(self) -> None:
         mentioned: set[str] = set()
-        for name, (clause, _) in self.clauses.items():
+        for clause, _ in self.clauses.values():
             if clause.kind != "Init" or not clause.predicate.params:
                 continue
             expr = predicate_expr(self.s, clause.predicate)
@@ -884,7 +1000,9 @@ class SpecBuild:
                         mentioned |= set(self.variables)
         for v, f in self.variables.items():
             if not f.has_default and v not in mentioned:
-                self.s.report.add(f.location, "no-init", f"{v} has no initial value: give it a default or say it in an Init clause")
+                self.s.report.add(
+                    f.location, "no-init", f"{v} has no initial value: give it a default or say it in an Init clause"
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -904,7 +1022,7 @@ class ModelBuild:
     def error(self, node: ast.AST, code: str, message: str, severity: ir.Severity = "error") -> None:
         self.s.report.add(self.module.at(node), code, message, severity)
 
-    def build(self) -> Optional[ir.Model]:
+    def build(self) -> ir.Model | None:
         s, call = self.s, self.call
         if len(call.args) != 1:
             self.error(call, "bad-model", "Model takes one specification, then keywords")
@@ -919,7 +1037,7 @@ class ModelBuild:
                 kw[k.arg] = k.value
         target = call.args[0]
         b = s.loader.resolve(self.module, target)
-        spec: Union[ir.Spec, ir.Contract, None] = None
+        spec: ir.Spec | ir.Contract | None = None
         if isinstance(b, Def) and isinstance(b.node, ast.ClassDef):
             spec = s.spec(b)
         elif isinstance(b, Def) and isinstance(b.node, ast.FunctionDef):
@@ -931,12 +1049,24 @@ class ModelBuild:
             self.error(target, "unresolved-import", f"{b.qualname} is imported from a module no search root holds")
             return None
         else:
-            self.error(target, "bad-model", f"a Model's specification is a class or a function with a contract, not {ast.unparse(target)}")
+            self.error(
+                target,
+                "bad-model",
+                f"a Model's specification is a class or a function with a contract, not {ast.unparse(target)}",
+            )
             return None
         if spec is None:
             return None
         if isinstance(spec, ir.Contract):
-            for field_name in ("constants", "actions", "invariants", "properties", "state_constraint", "action_constraint", "check_deadlock"):
+            for field_name in (
+                "constants",
+                "actions",
+                "invariants",
+                "properties",
+                "state_constraint",
+                "action_constraint",
+                "check_deadlock",
+            ):
                 if field_name in kw:
                     self.error(kw[field_name], "bad-model", f"a contract's model takes domains only, not {field_name}")
             domains = self.domains(kw.get("domains"), {p.name: p for p in spec.params}, spec)
@@ -946,14 +1076,19 @@ class ModelBuild:
         all_invariants = [c.name for c in spec.clauses.values() if c.kind in ("Invariant", "ActionInvariant")]
         invariants = self.names(kw.get("invariants"), "invariants", spec, set(all_invariants))
         properties = self.names(kw.get("properties"), "properties", spec, {c.name for c in spec.clauses_of("Property")})
-        if kw.get("actions") is not None and self.names(kw.get("actions"), "actions", spec, set(spec.actions), report=False) == ():
+        if (
+            kw.get("actions") is not None
+            and self.names(kw.get("actions"), "actions", spec, set(spec.actions), report=False) == ()
+        ):
             actions = ()
         if invariants is None:
             invariants = tuple(all_invariants)
         if properties is None:
             properties = tuple(c.name for c in spec.clauses_of("Property"))
         if not actions:
-            self.error(kw.get("actions", call), "no-actions", f"the model of {spec.name} has no action, so no state has a successor")
+            self.error(
+                kw.get("actions", call), "no-actions", f"the model of {spec.name} has no action, so no state has a successor"
+            )
         params = {f"{a}.{p.name}": p for a in actions if a in spec.actions for p in spec.actions[a].params}
         domains = self.domains(kw.get("domains"), params, spec)
         state_constraint = self.constraint(kw.get("state_constraint"), "state_constraint", STATE, spec)
@@ -971,22 +1106,35 @@ class ModelBuild:
             dropped, symmetric = symmetric, ()
             why = "a temporal property" if properties else "a refinement"
             self.error(
-                kw.get("constants", call), "symmetry-dropped",
+                kw.get("constants", call),
+                "symmetry-dropped",
                 f"the Symmetry of {', '.join(dropped)} is not used: the model checks {why}, which symmetry reduction would make unsound",
                 "warning",
             )
-        return self.model(spec, constants, domains, actions, invariants, properties, state_constraint, action_constraint, check_deadlock, symmetric, dropped)
+        return self.model(
+            spec,
+            constants,
+            domains,
+            actions,
+            invariants,
+            properties,
+            state_constraint,
+            action_constraint,
+            check_deadlock,
+            symmetric,
+            dropped,
+        )
 
     def model(
         self,
-        spec: Union[ir.Spec, ir.Contract],
+        spec: ir.Spec | ir.Contract,
         constants: dict[str, ir.Value],
         domains: dict[str, tuple[ir.Value, ...]],
         actions: tuple[str, ...],
         invariants: tuple[str, ...],
         properties: tuple[str, ...],
-        sc: Optional[ir.Predicate],
-        ac: Optional[ir.Predicate],
+        sc: ir.Predicate | None,
+        ac: ir.Predicate | None,
         deadlock: bool,
         symmetry: tuple[str, ...],
         dropped: tuple[str, ...],
@@ -1022,7 +1170,7 @@ class ModelBuild:
             break
         return module, node
 
-    def constants(self, node: Optional[ast.expr], spec: ir.Spec) -> dict[str, ir.Value]:
+    def constants(self, node: ast.expr | None, spec: ir.Spec) -> dict[str, ir.Value]:
         out: dict[str, ir.Value] = {}
         if node is not None:
             module, lit = self.literal(node)
@@ -1033,7 +1181,7 @@ class ModelBuild:
             if not isinstance(lit, ast.Dict):
                 self.error(node, "bad-model", "constants is a dict literal of names to values")
                 return out
-            for k, v in zip(lit.keys, lit.values):
+            for k, v in zip(lit.keys, lit.values, strict=True):
                 if not (isinstance(k, ast.Constant) and isinstance(k.value, str)):
                     self.s.report.add(module.at(k or v), "bad-model", "a constant is named by a string literal")
                     continue
@@ -1055,7 +1203,9 @@ class ModelBuild:
                     self.error(node or self.call, "unbound-constant", f"the model gives {spec.name}'s constant {name} no value")
         return out
 
-    def names(self, node: Optional[ast.expr], label: str, spec: ir.Spec, valid: set[str], report: bool = True) -> Optional[tuple[str, ...]]:
+    def names(
+        self, node: ast.expr | None, label: str, spec: ir.Spec, valid: set[str], report: bool = True
+    ) -> tuple[str, ...] | None:
         if node is None:
             return None
         module, lit = self.literal(node)
@@ -1073,7 +1223,11 @@ class ModelBuild:
                 if report:
                     other = spec.clauses.get(e.value)
                     hint = f"; it is a{'n' if other and other.kind[0] in 'AEIOU' else ''} {other.kind}" if other else ""
-                    self.s.report.add(module.at(e), "unknown-name", f"{spec.name} has no {label[:-1] if label != 'properties' else 'property'} {e.value!r}{hint}")
+                    self.s.report.add(
+                        module.at(e),
+                        "unknown-name",
+                        f"{spec.name} has no {label[:-1] if label != 'properties' else 'property'} {e.value!r}{hint}",
+                    )
                 continue
             if e.value in out:
                 if report:
@@ -1082,7 +1236,7 @@ class ModelBuild:
             out.append(e.value)
         return tuple(out)
 
-    def constraint(self, node: Optional[ast.expr], label: str, limit: int, spec: ir.Spec) -> Optional[ir.Predicate]:
+    def constraint(self, node: ast.expr | None, label: str, limit: int, spec: ir.Spec) -> ir.Predicate | None:
         if node is None:
             return None
         p = self.s.types.function(self.module, node, label)
@@ -1106,14 +1260,16 @@ class ModelBuild:
 
     # -- domains ----------------------------------------------------------
 
-    def domains(self, node: Optional[ast.expr], params: dict[str, ir.Param], spec: Union[ir.Spec, ir.Contract]) -> dict[str, tuple[ir.Value, ...]]:
+    def domains(
+        self, node: ast.expr | None, params: dict[str, ir.Param], spec: ir.Spec | ir.Contract
+    ) -> dict[str, tuple[ir.Value, ...]]:
         entries: list[tuple[ir.TypeRef, tuple[ir.Value, ...], ast.expr, Module]] = []
         if node is not None:
             module, lit = self.literal(node)
             if not isinstance(lit, ast.Dict):
                 self.error(node, "bad-model", "domains is a dict literal of types to collections")
             else:
-                for k, v in zip(lit.keys, lit.values):
+                for k, v in zip(lit.keys, lit.values, strict=True):
                     if k is None:
                         self.s.report.add(module.at(v), "unsupported", "domains(**...) is not supported")
                         continue
@@ -1133,26 +1289,38 @@ class ModelBuild:
                         continue
                     items = tuple(sorted(value, key=repr)) if isinstance(value, frozenset) else tuple(dict.fromkeys(value))
                     if not items:
-                        self.s.report.add(module.at(v), "vacuous", f"the domain of {t} is empty, so nothing of type {t} is checked")
+                        self.s.report.add(
+                            module.at(v), "vacuous", f"the domain of {t} is empty, so nothing of type {t} is checked"
+                        )
                     for item in items:
                         if not self.fits(item, t):
-                            self.s.report.add(module.at(v), "bad-domain", f"the domain of {t} holds {item!r}, which is not of type {t}")
+                            self.s.report.add(
+                                module.at(v), "bad-domain", f"the domain of {t} holds {item!r}, which is not of type {t}"
+                            )
                             break
                     entries.append((t, items, k, module))
         out: dict[str, tuple[ir.Value, ...]] = {}
         for key, param in params.items():
             found = self.lookup(param.type, entries)
             if found is None:
-                self.error(node or self.d.node, "missing-domain", f"the model {self.d.name} gives no domain for {param.type}, the type of {key}")
+                self.error(
+                    node or self.d.node,
+                    "missing-domain",
+                    f"the model {self.d.name} gives no domain for {param.type}, the type of {key}",
+                )
                 continue
             out[key] = found
         inherited = node is not None and not any(k.value is node for k in getattr(self.d.node, "keywords", ()))
         for i, (t, _, k, module) in enumerate(entries):
             if i not in self.used_keys and not inherited:
-                self.s.report.add(module.at(k), "unused-domain", f"no parameter the model {self.d.name} checks has the type {t}", "warning")
+                self.s.report.add(
+                    module.at(k), "unused-domain", f"no parameter the model {self.d.name} checks has the type {t}", "warning"
+                )
         return out
 
-    def lookup(self, t: ir.TypeRef, entries: list[tuple[ir.TypeRef, tuple[ir.Value, ...], ast.expr, Module]]) -> Optional[tuple[ir.Value, ...]]:
+    def lookup(
+        self, t: ir.TypeRef, entries: list[tuple[ir.TypeRef, tuple[ir.Value, ...], ast.expr, Module]]
+    ) -> tuple[ir.Value, ...] | None:
         for alias in t.aliases:
             for i, (key, items, _, _) in enumerate(entries):
                 if key.aliases and key.aliases[0] == alias:
@@ -1194,7 +1362,7 @@ class ModelBuild:
         if k == "seq":
             return isinstance(v, tuple) and all(self.fits(x, t.args[0]) for x in v) if t.args else isinstance(v, tuple)
         if k == "tuple":
-            return isinstance(v, tuple) and len(v) == len(t.args) and all(self.fits(x, a) for x, a in zip(v, t.args))
+            return isinstance(v, tuple) and len(v) == len(t.args) and all(self.fits(x, a) for x, a in zip(v, t.args, strict=True))
         if k == "set":
             return isinstance(v, frozenset) and (not t.args or all(self.fits(x, t.args[0]) for x in v))
         if k == "dict":

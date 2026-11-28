@@ -10,7 +10,6 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
-from typing import Optional
 
 from .frontend import Contract, Model, Program, files, load
 
@@ -77,7 +76,7 @@ def as_json(program: Program) -> str:
     )
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m temporal_typing",
         description="Read temporal-typing declarations from source, as every checker does, and report what is wrong with them.",

@@ -8,19 +8,25 @@ from __future__ import annotations
 
 import ast
 import builtins
+import collections.abc
+import dataclasses
+import enum
 import sys
+import typing
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, Union
 
 import temporal_typing
 
+from ._names import undefined
 from .ir import Diagnostic, Location, Severity
 
 LIBRARY = "temporal_typing"
 LIBRARY_NAMES = frozenset(temporal_typing.__all__)
 TYPING_MODULES = frozenset({"typing", "typing_extensions", "collections.abc"})
 STDLIB = frozenset(sys.stdlib_module_names)
+STD_NAMES = {m.__name__: frozenset(dir(m)) for m in (typing, dataclasses, enum, collections.abc)}
 
 
 # ---------------------------------------------------------------------------
@@ -57,7 +63,7 @@ class Def:
 
     module: Module
     name: str
-    node: Union[ast.ClassDef, ast.FunctionDef, ast.expr]
+    node: ast.ClassDef | ast.FunctionDef | ast.expr
 
     @property
     def qualname(self) -> str:
@@ -83,7 +89,7 @@ class Unresolved:
     qualname: str
 
 
-Binding = Union[Lib, Std, Builtin, Def, ModuleRef, External, Unresolved]
+Binding = Lib | Std | Builtin | Def | ModuleRef | External | Unresolved
 
 
 # ---------------------------------------------------------------------------
@@ -106,7 +112,7 @@ class Module:
     def closure(self) -> list[Module]:
         """This module and every local module it imports, directly or not."""
         out: list[Module] = []
-        stack = [self]
+        stack: list[Module] = [self]
         while stack:
             m = stack.pop()
             if m not in out:
@@ -157,7 +163,7 @@ class Loader:
         package = name if path.name == "__init__.py" else name.rpartition(".")[0]
         return name, package
 
-    def find(self, name: str) -> Optional[Path]:
+    def find(self, name: str) -> Path | None:
         relative = Path(*name.split("."))
         for root in self.roots:
             for candidate in (root / relative.with_suffix(".py"), root / relative / "__init__.py"):
@@ -171,7 +177,7 @@ class Loader:
         except ValueError:
             return str(path)
 
-    def load_path(self, path: Path) -> Optional[Module]:
+    def load_path(self, path: Path) -> Module | None:
         path = path.resolve()
         if path in self.by_path:
             return self.by_path[path]
@@ -179,7 +185,10 @@ class Loader:
         display = self.display(path)
         try:
             source = path.read_text(encoding="utf-8")
-            tree = ast.parse(source, filename=display)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")  # the compiler's warnings are the user's linter's to give
+                tree = ast.parse(source, filename=display)
+                compile(tree, display, "exec", dont_inherit=True)  # what only the compiler rejects; nothing runs
         except SyntaxError as e:
             location = Location(display, e.lineno or 1, (e.offset or 1))
             self.report.add(location, "syntax-error", e.msg)
@@ -191,9 +200,11 @@ class Loader:
         self.by_path[path] = module
         self.by_name.setdefault(name, module)
         self.bind(module)
+        for node, message in undefined(tree, source, display):
+            self.report.add(module.at(node), "unknown-name", message)
         return module
 
-    def load_name(self, name: str) -> Optional[Module]:
+    def load_name(self, name: str) -> Module | None:
         if name in self.by_name:
             return self.by_name[name]
         path = self.find(name)
@@ -214,7 +225,12 @@ class Loader:
                 source = self.absolute(module, stmt)
                 if source is None:
                     for alias in stmt.names:
-                        self.set(module, alias.asname or alias.name, Unresolved(f"{'.' * stmt.level}{stmt.module or ''}.{alias.name}"), stmt)
+                        self.set(
+                            module,
+                            alias.asname or alias.name,
+                            Unresolved(f"{'.' * stmt.level}{stmt.module or ''}.{alias.name}"),
+                            stmt,
+                        )
                     continue
                 for alias in stmt.names:
                     if alias.name == "*":
@@ -245,7 +261,7 @@ class Loader:
         if other is not None and other is not module and other not in module.imports:
             module.imports.append(other)
 
-    def absolute(self, module: Module, stmt: ast.ImportFrom) -> Optional[str]:
+    def absolute(self, module: Module, stmt: ast.ImportFrom) -> str | None:
         if stmt.level == 0:
             return stmt.module or ""
         parts = module.package.split(".") if module.package else []
@@ -273,6 +289,8 @@ class Loader:
                 self.report.add(module.at(node), "unknown-name", f"temporal_typing has no {name!r}")
             return Lib(name)
         if source in TYPING_MODULES or source in ("dataclasses", "enum"):
+            if source in STD_NAMES and name not in STD_NAMES[source]:
+                self.report.add(module.at(node), "unknown-name", f"{source} has no {name!r}")
             return Std("typing" if source in TYPING_MODULES else source, name)
         found = self.load_name(source)
         if found is not None:
@@ -311,7 +329,7 @@ class Loader:
 
     # -- resolving --------------------------------------------------------
 
-    def resolve(self, module: Module, node: ast.expr) -> Optional[Binding]:
+    def resolve(self, module: Module, node: ast.expr) -> Binding | None:
         """What a name or dotted name in ``module`` is bound to, or None."""
         if isinstance(node, ast.Name):
             if node.id in module.bindings:

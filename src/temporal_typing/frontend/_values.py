@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass, field
-from typing import Optional
 
 from ._load import Builtin, Def, Lib, Loader, Module, Report, Std, Unresolved
 from .ir import FunctionValue, ModelValueRef, Predicate, SymmetrySet, TypeRef, Value
@@ -31,7 +30,7 @@ class Unsupported(Exception):
 # ---------------------------------------------------------------------------
 
 
-def class_kind(loader: Loader, d: Def, seen: Optional[set[int]] = None) -> str:
+def class_kind(loader: Loader, d: Def, seen: set[int] | None = None) -> str:
     """``sort`` for a ModelValue subclass, ``enum`` for an Enum, else ``class``."""
     assert isinstance(d.node, ast.ClassDef)
     seen = seen if seen is not None else set()
@@ -73,7 +72,7 @@ class Values:
         self.cache: dict[int, Value] = {}
         self.active: set[int] = set()
 
-    def evaluate(self, module: Module, node: ast.expr, env: Optional[dict[str, Value]] = None) -> Value:
+    def evaluate(self, module: Module, node: ast.expr, env: dict[str, Value] | None = None) -> Value:
         env = env or {}
         value = self._eval(module, node, env)
         return value
@@ -124,7 +123,7 @@ class Values:
             return frozenset(self._items(module, node.elts, env))
         if isinstance(node, ast.Dict):
             items: dict[object, object] = {}
-            for k, v in zip(node.keys, node.values):
+            for k, v in zip(node.keys, node.values, strict=True):
                 if k is None:
                     inner = self._eval(module, v, env)
                     if not isinstance(inner, FunctionValue):
@@ -245,18 +244,22 @@ class Values:
                 return tuple(items)
             if name == "dict" and not args:
                 return FunctionValue(())
-            if name in ("min", "max", "sum", "len", "abs") and args:
-                try:
-                    if name == "abs" and len(args) == 1 and _is_int(args[0]):
-                        return abs(args[0])  # type: ignore[arg-type]
-                    if name == "len" and len(args) == 1:
-                        return len(_iterate(node, args[0]))
-                    items = _iterate(node, args[0]) if len(args) == 1 else args
-                    if not all(_is_int(v) for v in items):
-                        raise TypeError
-                    return {"min": min, "max": max, "sum": sum}[name](items)  # type: ignore[operator]
-                except (TypeError, ValueError):
-                    raise Unsupported(node, f"{name}() here takes ints") from None
+            if name in ("len", "abs") and len(args) != 1 or name == "sum" and len(args) > 1:
+                raise Unsupported(node, f"{name}() here takes one argument")
+            if name == "len":
+                return len(_iterate(node, args[0]))
+            if name in ("min", "max", "sum", "abs") and args:
+                numbers = [args[0]] if name == "abs" else _iterate(node, args[0]) if len(args) == 1 else args
+                if not all(_is_int(v) for v in numbers):
+                    raise Unsupported(node, f"{name}() here takes ints")
+                ints = [v for v in numbers if isinstance(v, int)]
+                if name == "abs":
+                    return abs(ints[0])
+                if name == "sum":
+                    return sum(ints)
+                if not ints:
+                    raise Unsupported(node, f"{name}() of nothing has no value")
+                return min(ints) if name == "min" else max(ints)
         if isinstance(binding, Lib) and binding.name == "Symmetry":
             items = _iterate(node, args[0]) if args else []
             if len(args) > 1 or not all(isinstance(v, ModelValueRef) for v in items):
@@ -341,7 +344,7 @@ def _bind(target: ast.expr, value: Value, env: dict[str, Value]) -> None:
     if isinstance(target, (ast.Tuple, ast.List)):
         if not isinstance(value, tuple) or len(value) != len(target.elts):
             raise Unsupported(target, f"cannot unpack {value!r} into {ast.unparse(target)}")
-        for t, v in zip(target.elts, value):
+        for t, v in zip(target.elts, value, strict=True):
             _bind(t, v, env)
         return
     raise Unsupported(target, f"cannot bind {ast.unparse(target)}")
@@ -356,7 +359,7 @@ def _bind(target: ast.expr, value: Value, env: dict[str, Value]) -> None:
 class Annotation:
     """A parsed annotation: its type, its roles and its other temporal-typing metadata."""
 
-    type: Optional[TypeRef]
+    type: TypeRef | None
     roles: list[str] = field(default_factory=list)
     meta: list[tuple[str, ast.Call]] = field(default_factory=list)
     classvar: bool = False
@@ -379,10 +382,10 @@ class Types:
         self.aliases: dict[int, Annotation] = {}
         self.active: set[int] = set()
 
-    def predicate(self, module: Module, call: ast.Call, label: str) -> Optional[Predicate]:
+    def predicate(self, module: Module, call: ast.Call, label: str) -> Predicate | None:
         """The predicate of a clause call such as ``Where(lambda x: ...)``, or None if malformed."""
         args = list(call.args)
-        description: Optional[str] = None
+        description: str | None = None
         for kw in call.keywords:
             if kw.arg == "description" and len(args) <= 1:
                 args.append(kw.value)
@@ -402,7 +405,7 @@ class Types:
             description = d.value
         return self.function(module, args[0], label, description)
 
-    def function(self, module: Module, node: ast.expr, label: str, description: Optional[str] = None) -> Optional[Predicate]:
+    def function(self, module: Module, node: ast.expr, label: str, description: str | None = None) -> Predicate | None:
         if isinstance(node, ast.Lambda):
             a = node.args
             if a.vararg or a.kwarg or a.kwonlyargs or a.defaults or a.kw_defaults or a.posonlyargs:
@@ -419,9 +422,13 @@ class Types:
                 binding.node, tuple(p.arg for p in a.args), description, binding.module.at(binding.node), binding.module.name
             )
         if isinstance(binding, Unresolved):
-            self.report.add(module.at(node), "unresolved-import", f"{binding.qualname} is imported from a module no search root holds")
+            self.report.add(
+                module.at(node), "unresolved-import", f"{binding.qualname} is imported from a module no search root holds"
+            )
             return None
-        self.report.add(module.at(node), "bad-clause", f"{label} takes a lambda or a module-level function, not {ast.unparse(node)}")
+        self.report.add(
+            module.at(node), "bad-clause", f"{label} takes a lambda or a module-level function, not {ast.unparse(node)}"
+        )
         return None
 
     # -- annotations ------------------------------------------------------
@@ -434,7 +441,7 @@ class Types:
             self.report.add(module.at(e.node), e.code, str(e))
             return Annotation(None)
 
-    def type(self, module: Module, node: ast.expr) -> Optional[TypeRef]:
+    def type(self, module: Module, node: ast.expr) -> TypeRef | None:
         """A plain type (a domain key, a parameter): roles and method metadata are not allowed."""
         a = self.annotation(module, node)
         if a.roles:
@@ -460,7 +467,9 @@ class Types:
         if isinstance(node, ast.Call):
             called = self.loader.resolve(module, node.func)
             if isinstance(called, Lib) and called.name in METHOD_META | CLAUSE_NAMES | {"Where"}:
-                raise Unsupported(node, f"{called.name}(...) goes in Annotated: Annotated[T, {called.name}(...)]", "misplaced-clause")
+                raise Unsupported(
+                    node, f"{called.name}(...) goes in Annotated: Annotated[T, {called.name}(...)]", "misplaced-clause"
+                )
             raise Unsupported(node, f"{ast.unparse(node)} is a call, not a type")
         head = node.value if isinstance(node, ast.Subscript) else node
         binding = self.loader.resolve(module, head)
@@ -493,7 +502,13 @@ class Types:
                     return Annotation(TypeRef("class", tuple(p for p in params if p), binding.qualname))
                 kind = class_kind(self.loader, binding)
                 if kind == "enum":
-                    return Annotation(TypeRef("enum", name=binding.qualname, values=tuple(ModelValueRef(binding.qualname, m) for m in enum_members(binding))))
+                    return Annotation(
+                        TypeRef(
+                            "enum",
+                            name=binding.qualname,
+                            values=tuple(ModelValueRef(binding.qualname, m) for m in enum_members(binding)),
+                        )
+                    )
                 return Annotation(TypeRef(kind, name=binding.qualname))  # type: ignore[arg-type]
             if isinstance(binding.node, ast.FunctionDef):
                 raise Unsupported(node, f"{binding.name} is a function, not a type")
@@ -506,7 +521,7 @@ class Types:
             raise Unsupported(node, f"{ast.unparse(head)!r} is not defined", "unknown-name")
         raise Unsupported(node, f"{ast.unparse(node)} has no meaning a checker can give it")
 
-    def _alias(self, binding: Def, node: ast.expr, args: Optional[list[ast.expr]]) -> Annotation:
+    def _alias(self, binding: Def, node: ast.expr, args: list[ast.expr] | None) -> Annotation:
         if args is not None:
             raise Unsupported(node, f"{binding.name} is an alias and takes no parameters here")
         key = id(binding.node)
@@ -527,7 +542,7 @@ class Types:
         self.aliases[key] = inner
         return Annotation(inner.type, list(inner.roles), list(inner.meta), inner.classvar)
 
-    def _typing(self, module: Module, node: ast.expr, name: str, args: Optional[list[ast.expr]]) -> Annotation:
+    def _typing(self, module: Module, node: ast.expr, name: str, args: list[ast.expr] | None) -> Annotation:
         if name == "Annotated":
             if not args or len(args) < 2:
                 raise Unsupported(node, "Annotated takes a type and metadata")
@@ -554,7 +569,12 @@ class Types:
             for a in args or []:
                 if isinstance(a, ast.Constant) and (a.value is None or isinstance(a.value, (bool, int, str))):
                     values.append(a.value)
-                elif isinstance(a, ast.UnaryOp) and isinstance(a.op, ast.USub) and isinstance(a.operand, ast.Constant) and type(a.operand.value) is int:
+                elif (
+                    isinstance(a, ast.UnaryOp)
+                    and isinstance(a.op, ast.USub)
+                    and isinstance(a.operand, ast.Constant)
+                    and type(a.operand.value) is int
+                ):
                     values.append(-a.operand.value)
                 else:
                     raise Unsupported(a, "Literal takes ints, strs, bools and None")
@@ -601,11 +621,13 @@ class Types:
         members.sort(key=lambda t: t.kind == "none")
         return Annotation(TypeRef("union", tuple(members)))
 
-    def _container(self, module: Module, node: ast.expr, name: str, args: Optional[list[ast.expr]]) -> TypeRef:
+    def _container(self, module: Module, node: ast.expr, name: str, args: list[ast.expr] | None) -> TypeRef:
         if args is None:
             raise Unsupported(node, f"say what {name} holds, as in {name}[int]")
         if name in SEQS:
-            if name in ("tuple", "Tuple") and not (len(args) == 2 and isinstance(args[1], ast.Constant) and args[1].value is Ellipsis):
+            if name in ("tuple", "Tuple") and not (
+                len(args) == 2 and isinstance(args[1], ast.Constant) and args[1].value is Ellipsis
+            ):
                 items = tuple(t for t in (self.type(module, a) for a in args) if t)
                 return TypeRef("tuple", items)
             if len(args) != (2 if name in ("tuple", "Tuple") else 1):
@@ -634,4 +656,3 @@ def _is_typevar(loader: Loader, d: Def) -> bool:
         b = loader.resolve(d.module, node.func)
         return isinstance(b, Std) and b.module == "typing" and b.name in ("TypeVar", "ParamSpec")
     return False
-

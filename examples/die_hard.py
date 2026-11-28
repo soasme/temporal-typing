@@ -35,20 +35,18 @@ class DieHardSpec(Protocol):
 
     def empty_big(self) -> Annotated[None, Action(lambda s: prime(s.big) == 0)]: ...
 
-    def pour_small_to_big(self) -> Annotated[
+    def pour_small_to_big(
+        self,
+    ) -> Annotated[
         None,
-        Action(
-            lambda s: prime(s.small) == s.small - min(s.small, 5 - s.big)
-            and prime(s.big) == s.big + min(s.small, 5 - s.big)
-        ),
+        Action(lambda s: prime(s.small) == s.small - min(s.small, 5 - s.big) and prime(s.big) == s.big + min(s.small, 5 - s.big)),
     ]: ...
 
-    def pour_big_to_small(self) -> Annotated[
+    def pour_big_to_small(
+        self,
+    ) -> Annotated[
         None,
-        Action(
-            lambda s: prime(s.big) == s.big - min(s.big, 3 - s.small)
-            and prime(s.small) == s.small + min(s.big, 3 - s.small)
-        ),
+        Action(lambda s: prime(s.big) == s.big - min(s.big, 3 - s.small) and prime(s.small) == s.small + min(s.big, 3 - s.small)),
     ]: ...
 
 

@@ -11,7 +11,7 @@ Expected:
 
 from __future__ import annotations
 
-from typing import Annotated, Optional
+from typing import Annotated
 
 from temporal_typing import Ensures, Model, Pure, Requires, Where, implies
 
@@ -22,7 +22,9 @@ SortedInts = Annotated[
 ]
 
 
-def integer_sqrt(n: NonNegative) -> Annotated[
+def integer_sqrt(
+    n: NonNegative,
+) -> Annotated[
     Pure[NonNegative],
     Ensures(lambda n, result: result * result <= n < (result + 1) * (result + 1)),
 ]:
@@ -37,12 +39,11 @@ def integer_sqrt(n: NonNegative) -> Annotated[
     return hi
 
 
-def binary_search(xs: SortedInts, target: int) -> Annotated[
-    Pure[Optional[NonNegative]],
-    Ensures(
-        lambda xs, target, result: (result is None and target not in xs)
-        or (result is not None and xs[result] == target)
-    ),
+def binary_search(
+    xs: SortedInts, target: int
+) -> Annotated[
+    Pure[NonNegative | None],
+    Ensures(lambda xs, target, result: (result is None and target not in xs) or (result is not None and xs[result] == target)),
 ]:
     """An index of target in xs, or None."""
     lo, hi = 0, len(xs) - 1
@@ -57,13 +58,12 @@ def binary_search(xs: SortedInts, target: int) -> Annotated[
     return None
 
 
-def clamp(value: int, low: int, high: int) -> Annotated[
+def clamp(
+    value: int, low: int, high: int
+) -> Annotated[
     Pure[int],
     Requires(lambda low, high: low <= high, "a non-empty interval"),
-    Ensures(
-        lambda value, low, high, result: low <= result <= high
-        and implies(low <= value <= high, result == value)
-    ),
+    Ensures(lambda value, low, high, result: low <= result <= high and implies(low <= value <= high, result == value)),
 ]:
     """value, moved into [low, high]."""
     if value < low:

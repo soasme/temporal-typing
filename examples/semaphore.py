@@ -42,7 +42,9 @@ class Semaphore:
         self.capacity = capacity
         self.available = capacity
 
-    def acquire(self) -> Annotated[
+    def acquire(
+        self,
+    ) -> Annotated[
         bool,
         Requires(lambda s: s.available > 0),
         Action(lambda s: prime(s.available) == s.available - 1),
@@ -51,7 +53,9 @@ class Semaphore:
         self.available -= 1
         return True
 
-    def release(self) -> Annotated[
+    def release(
+        self,
+    ) -> Annotated[
         None,
         Requires(lambda s: s.available < s.capacity),
         Action(lambda s: prime(s.available) == s.available + 1),

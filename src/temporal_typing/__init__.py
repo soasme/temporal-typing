@@ -24,7 +24,7 @@ from dataclasses import KW_ONLY, dataclass, field
 from enum import Enum
 from importlib.metadata import version
 from types import MappingProxyType
-from typing import Annotated, Any, Generic, Optional, TypeVar
+from typing import Annotated, Any, Generic, TypeVar
 
 __version__ = version("temporal-typing")
 
@@ -71,7 +71,7 @@ Pure = Annotated[_T, Role.PURE]
 @dataclass(frozen=True)
 class _Clause:
     predicate: Callable[..., Any]
-    description: Optional[str] = None
+    description: str | None = None
 
     def __post_init__(self) -> None:
         if not callable(self.predicate):
@@ -144,8 +144,8 @@ class Action:
     ``Action()`` lets the body alone define the transition.
     """
 
-    predicate: Optional[Callable[..., Any]] = None
-    description: Optional[str] = None
+    predicate: Callable[..., Any] | None = None
+    description: str | None = None
 
     def __post_init__(self) -> None:
         if self.predicate is not None and not callable(self.predicate):
@@ -219,8 +219,7 @@ def spec(**clauses: _ClassClause) -> Callable[[_C], _C]:
     for name, clause in clauses.items():
         if not isinstance(clause, _ClassClause):
             raise TypeError(
-                f"spec({name}=...) takes Assume, Init, Invariant, ActionInvariant, "
-                f"Property or Fairness, not {clause!r}"
+                f"spec({name}=...) takes Assume, Init, Invariant, ActionInvariant, Property or Fairness, not {clause!r}"
             )
     frozen = MappingProxyType(dict(clauses))
 
@@ -229,7 +228,7 @@ def spec(**clauses: _ClassClause) -> Callable[[_C], _C]:
             raise TypeError(f"@spec decorates a class, not {cls!r}")
         if "__temporal__" in cls.__dict__:
             raise TypeError(f"@spec is applied to {cls.__qualname__} twice")
-        setattr(cls, "__temporal__", frozen)
+        setattr(cls, "__temporal__", frozen)  # noqa: B010 - not an attribute of the class's type
         return cls
 
     return attach
@@ -249,7 +248,7 @@ def implies(antecedent: bool, consequent: bool) -> bool:
     raise _declarative("implies")
 
 
-def choose(domain: Iterable[_T], predicate: Optional[Callable[[_T], bool]] = None) -> _T:
+def choose(domain: Iterable[_T], predicate: Callable[[_T], bool] | None = None) -> _T:
     """``CHOOSE x \\in domain : predicate(x)``: some fixed element, not a random one."""
     raise _declarative("choose")
 
@@ -310,7 +309,7 @@ class ModelValue:
             raise TypeError(f"a model value's name is an identifier, not {self.name!r}")
 
     def __eq__(self, other: object) -> bool:
-        return type(self) is type(other) and self.name == other.name
+        return type(self) is type(other) and isinstance(other, ModelValue) and self.name == other.name
 
     def __hash__(self) -> int:
         return hash((type(self).__qualname__, self.name))
@@ -364,11 +363,11 @@ class Model:
     _: KW_ONLY
     constants: Mapping[str, Any] = field(default_factory=_empty)
     domains: Mapping[Any, Iterable[Any]] = field(default_factory=_empty)
-    actions: Optional[Sequence[str]] = None
-    invariants: Optional[Sequence[str]] = None
-    properties: Optional[Sequence[str]] = None
-    state_constraint: Optional[Callable[..., bool]] = None
-    action_constraint: Optional[Callable[..., bool]] = None
+    actions: Sequence[str] | None = None
+    invariants: Sequence[str] | None = None
+    properties: Sequence[str] | None = None
+    state_constraint: Callable[..., bool] | None = None
+    action_constraint: Callable[..., bool] | None = None
     check_deadlock: bool = True
 
     def __post_init__(self) -> None:

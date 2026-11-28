@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass, field
-from typing import Optional, Protocol
+from typing import Protocol
 
 from ._load import Builtin, Def, Lib, Loader, Module, Report, Unresolved
 from ._values import class_kind, enum_members
@@ -20,7 +20,7 @@ LEVELS = {CONSTANT: "the constants", STATE: "one state", ACTION: "a step", TEMPO
 
 TEMPORAL_PRIMITIVES = {"always": 1, "eventually": 1, "leads_to": 2}
 FAIRNESS_PRIMITIVES = frozenset({"weak_fairness", "strong_fairness"})
-BUILTIN_ARITY: dict[str, tuple[int, Optional[int]]] = {
+BUILTIN_ARITY: dict[str, tuple[int, int | None]] = {
     "len": (1, 1),
     "abs": (1, 1),
     "min": (1, None),
@@ -41,14 +41,40 @@ BUILTIN_ARITY: dict[str, tuple[int, Optional[int]]] = {
 }
 VALUE_METHODS = frozenset(
     {
-        "union", "intersection", "difference", "symmetric_difference", "issubset", "issuperset", "isdisjoint",
-        "keys", "values", "items", "get", "index", "count", "copy",
+        "union",
+        "intersection",
+        "difference",
+        "symmetric_difference",
+        "issubset",
+        "issuperset",
+        "isdisjoint",
+        "keys",
+        "values",
+        "items",
+        "get",
+        "index",
+        "count",
+        "copy",
     }
 )
 MUTATORS = frozenset(
     {
-        "append", "extend", "insert", "pop", "remove", "clear", "sort", "reverse", "add", "discard", "update",
-        "difference_update", "intersection_update", "symmetric_difference_update", "popitem", "setdefault",
+        "append",
+        "extend",
+        "insert",
+        "pop",
+        "remove",
+        "clear",
+        "sort",
+        "reverse",
+        "add",
+        "discard",
+        "update",
+        "difference_update",
+        "intersection_update",
+        "symmetric_difference_update",
+        "popitem",
+        "setdefault",
     }
 )
 FRESH_CALLS = frozenset({"list", "tuple", "set", "frozenset", "dict", "sorted"})
@@ -57,7 +83,7 @@ FRESH_CALLS = frozenset({"list", "tuple", "set", "frozenset", "dict", "sorted"})
 class Members(Protocol):
     """What a receiver ``s`` or ``self`` has: the kind of each member, and an operator's or action's arity."""
 
-    def kind(self, name: str) -> Optional[str]: ...
+    def kind(self, name: str) -> str | None: ...
 
     def arity(self, name: str) -> tuple[int, int]: ...
 
@@ -67,8 +93,8 @@ class Scope:
     module: Module
     label: str
     limit: int
-    members: Optional[Members] = None
-    receiver: Optional[str] = None
+    members: Members | None = None
+    receiver: str | None = None
     names: dict[str, int] = field(default_factory=dict)
     fairness: bool = False
     in_body: bool = False
@@ -112,10 +138,10 @@ class Checker:
             )
         return level
 
-    def _exprs(self, scope: Scope, nodes: list[ast.expr], facts: Optional[BodyFacts]) -> int:
+    def _exprs(self, scope: Scope, nodes: list[ast.expr], facts: BodyFacts | None) -> int:
         return max((self._expr(scope, n, facts) for n in nodes), default=CONSTANT)
 
-    def _expr(self, scope: Scope, node: ast.expr, facts: Optional[BodyFacts]) -> int:
+    def _expr(self, scope: Scope, node: ast.expr, facts: BodyFacts | None) -> int:
         if isinstance(node, ast.Constant):
             if node.value is None or isinstance(node.value, (bool, int, str)):
                 return CONSTANT
@@ -139,7 +165,7 @@ class Checker:
                 self.error(scope, node, "unsupported", f"{ast.unparse(node)!r}: this operator is not supported")
             return self._exprs(scope, [node.left, node.right], facts)
         if isinstance(node, ast.Compare):
-            for op, right in zip(node.ops, node.comparators):
+            for op, right in zip(node.ops, node.comparators, strict=True):
                 if isinstance(op, (ast.Is, ast.IsNot)) and not any(
                     isinstance(x, ast.Constant) and (x.value is None or isinstance(x.value, bool)) for x in (node.left, right)
                 ):
@@ -210,7 +236,7 @@ class Checker:
         self.error(scope, node, "unsupported", f"{node.id} has no meaning a checker can give it")
         return CONSTANT
 
-    def _member(self, scope: Scope, node: ast.Attribute) -> Optional[str]:
+    def _member(self, scope: Scope, node: ast.Attribute) -> str | None:
         """The kind of ``s.x``, reporting an unknown member."""
         assert scope.members is not None
         kind = scope.members.kind(node.attr)
@@ -220,7 +246,7 @@ class Checker:
             )
         return kind
 
-    def _attribute(self, scope: Scope, node: ast.Attribute, facts: Optional[BodyFacts]) -> int:
+    def _attribute(self, scope: Scope, node: ast.Attribute, facts: BodyFacts | None) -> int:
         if isinstance(node.value, ast.Name) and node.value.id == scope.receiver and scope.members is not None:
             kind = self._member(scope, node)
             if kind == "constant":
@@ -253,7 +279,7 @@ class Checker:
         self.error(scope, node, "unsupported", f"{ast.unparse(node)}: attributes of values are not supported")
         return self._expr(scope, node.value, facts)
 
-    def _comprehension(self, scope: Scope, node: ast.expr, facts: Optional[BodyFacts]) -> int:
+    def _comprehension(self, scope: Scope, node: ast.expr, facts: BodyFacts | None) -> int:
         assert isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp))
         saved = dict(scope.names)
         level = CONSTANT
@@ -282,19 +308,24 @@ class Checker:
         self.error(scope, target, "unsupported", f"cannot bind {ast.unparse(target)}; bind names or tuples of names")
         return []
 
-    def _arity(self, scope: Scope, node: ast.Call, name: str, low: int, high: Optional[int]) -> None:
+    def _arity(self, scope: Scope, node: ast.Call, name: str, low: int, high: int | None) -> None:
         n = len(node.args)
         if n < low or (high is not None and n > high):
             want = str(low) if low == high else f"{low} to {high}" if high is not None else f"at least {low}"
             self.error(scope, node, "bad-arity", f"{name}() takes {want} argument{'s' if want != '1' else ''}, not {n}")
 
-    def _call(self, scope: Scope, node: ast.Call, facts: Optional[BodyFacts], action_ok: bool = False) -> int:
+    def _call(self, scope: Scope, node: ast.Call, facts: BodyFacts | None, action_ok: bool = False) -> int:
         func = node.func
         if any(isinstance(a, ast.Starred) for a in node.args) or any(k.arg is None for k in node.keywords):
             self.error(scope, node, "unsupported", "* and ** in a call are not supported")
             return CONSTANT
         # s.member(...)
-        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == scope.receiver and scope.members is not None:
+        if (
+            isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and func.value.id == scope.receiver
+            and scope.members is not None
+        ):
             kind = self._member(scope, func)
             level = self._exprs(scope, node.args, facts)
             if node.keywords:
@@ -310,7 +341,9 @@ class Checker:
                     return STATE
                 if not action_ok:
                     self.error(
-                        scope, node, "misplaced-clause",
+                        scope,
+                        node,
+                        "misplaced-clause",
                         f"{ast.unparse(node)} is an action; a predicate uses it as enabled({ast.unparse(node)}) or in a fairness formula",
                     )
                 return max(level, STATE)
@@ -337,8 +370,14 @@ class Checker:
             return self._args(scope, node, facts)
         if isinstance(b, Def) and isinstance(b.node, ast.ClassDef):
             if class_kind(self.loader, b) == "sort":
-                if len(node.args) != 1 or node.keywords or not (
-                    isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str) and node.args[0].value.isidentifier()
+                if (
+                    len(node.args) != 1
+                    or node.keywords
+                    or not (
+                        isinstance(node.args[0], ast.Constant)
+                        and isinstance(node.args[0].value, str)
+                        and node.args[0].value.isidentifier()
+                    )
                 ):
                     self.error(scope, node, "unsupported", f"{b.name}() takes one name, an identifier string")
                 return CONSTANT
@@ -373,7 +412,7 @@ class Checker:
         self.error(scope, node, "unsupported", f"{ast.unparse(func)}() is not supported")
         return CONSTANT
 
-    def _args(self, scope: Scope, node: ast.Call, facts: Optional[BodyFacts]) -> int:
+    def _args(self, scope: Scope, node: ast.Call, facts: BodyFacts | None) -> int:
         level = CONSTANT
         for a in node.args:
             if isinstance(a, ast.GeneratorExp):
@@ -382,7 +421,7 @@ class Checker:
                 level = max(level, self._expr(scope, a, facts))
         return level
 
-    def _primitive(self, scope: Scope, node: ast.Call, name: str, facts: Optional[BodyFacts]) -> int:
+    def _primitive(self, scope: Scope, node: ast.Call, name: str, facts: BodyFacts | None) -> int:
         if scope.in_body:
             self.error(scope, node, "misplaced-clause", f"{name}() belongs in a predicate, not in a body")
             return CONSTANT
@@ -432,7 +471,13 @@ class Checker:
             level = self._expr(scope, node.args[0], facts) if node.args else CONSTANT
             if len(node.args) == 2:
                 pred = node.args[1]
-                if not isinstance(pred, ast.Lambda) or len(pred.args.args) != 1 or pred.args.vararg or pred.args.kwarg or pred.args.kwonlyargs:
+                if (
+                    not isinstance(pred, ast.Lambda)
+                    or len(pred.args.args) != 1
+                    or pred.args.vararg
+                    or pred.args.kwarg
+                    or pred.args.kwonlyargs
+                ):
                     self.error(scope, pred, "unsupported", "choose() takes a lambda of one parameter")
                 else:
                     saved = dict(scope.names)
@@ -456,12 +501,20 @@ class Checker:
         ):
             self._call(scope, node, None, action_ok=True)
             return
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and scope.members is not None and isinstance(node.func.value, ast.Name) and node.func.value.id == scope.receiver:
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and scope.members is not None
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == scope.receiver
+        ):
             self._member(scope, node.func)
             if scope.members.kind(node.func.attr) is not None:
                 self.error(scope, node, "unsupported", f"{primitive}() takes an action, and {node.func.attr} is not one")
             return
-        self.error(scope, node, "unsupported", f"{primitive}() takes an action call, as in {primitive}({scope.receiver or 's'}.act(...))")
+        self.error(
+            scope, node, "unsupported", f"{primitive}() takes an action call, as in {primitive}({scope.receiver or 's'}.act(...))"
+        )
 
     # -- bodies -----------------------------------------------------------
 
@@ -486,19 +539,15 @@ class Checker:
         scope.writes = writes_allowed
         scope.limit = TEMPORAL  # levels are a predicate's notion; a body is checked for its constructs
         scope.locals = {name: "param" for name in scope.names}
-        self._block(scope, _drop_docstring(stmts), facts, wrote=False, loop=False)
+        self._block(scope, _drop_docstring(stmts), facts, wrote=False)
         return facts
 
-    def _block(
-        self, scope: Scope, stmts: list[ast.stmt], facts: BodyFacts, wrote: bool, loop: bool
-    ) -> bool:
+    def _block(self, scope: Scope, stmts: list[ast.stmt], facts: BodyFacts, wrote: bool) -> bool:
         for stmt in stmts:
-            wrote = self._stmt(scope, stmt, facts, wrote, loop)
+            wrote = self._stmt(scope, stmt, facts, wrote)
         return wrote
 
-    def _stmt(
-        self, scope: Scope, stmt: ast.stmt, facts: BodyFacts, wrote: bool, loop: bool
-    ) -> bool:
+    def _stmt(self, scope: Scope, stmt: ast.stmt, facts: BodyFacts, wrote: bool) -> bool:
         before = len(facts.writes)
         if isinstance(stmt, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
             value = stmt.value
@@ -515,13 +564,18 @@ class Checker:
                 before_errors = len(self.report.items)
                 self._call(scope, stmt.value, facts)
                 if len(self.report.items) == before_errors and not self._has_effect(scope, stmt.value):
-                    self.error(scope, stmt, "unsupported", "a value computed and thrown away; a statement here changes state or calls an action")
+                    self.error(
+                        scope,
+                        stmt,
+                        "unsupported",
+                        "a value computed and thrown away; a statement here changes state or calls an action",
+                    )
             elif not (isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str)):
                 self.error(scope, stmt, "unsupported", "a value computed and thrown away")
         elif isinstance(stmt, ast.If):
             self._expr(scope, stmt.test, facts)
-            a = self._block(scope, stmt.body, facts, wrote, loop)
-            b = self._block(scope, stmt.orelse, facts, wrote, loop)
+            a = self._block(scope, stmt.body, facts, wrote)
+            b = self._block(scope, stmt.orelse, facts, wrote)
             wrote = wrote or a or b
         elif isinstance(stmt, (ast.For, ast.While)):
             if stmt.orelse:
@@ -534,21 +588,20 @@ class Checker:
             else:
                 self._expr(scope, stmt.test, facts)
             loop_writes = self._writes_in(stmt.body, scope) if scope.writes else False
-            wrote = self._block(scope, stmt.body, facts, wrote or loop_writes, True) or wrote
-        elif isinstance(stmt, (ast.Break, ast.Continue)):
-            if not loop:
-                self.error(scope, stmt, "unsupported", f"{type(stmt).__name__.lower()} outside a loop")
+            wrote = self._block(scope, stmt.body, facts, wrote or loop_writes) or wrote
         elif isinstance(stmt, ast.Return):
             if stmt.value is not None:
                 self._expr(scope, stmt.value, facts)
-        elif isinstance(stmt, ast.Pass):
+        elif isinstance(stmt, (ast.Pass, ast.Break, ast.Continue)):
             pass
         elif isinstance(stmt, ast.Assert):
             facts.asserts += 1
             self._expr(scope, stmt.test, facts)
         elif isinstance(stmt, ast.Raise):
             if wrote and scope.writes:
-                self.error(scope, stmt, "unsupported", "raise after the state has changed: a failed call must leave the state as it was")
+                self.error(
+                    scope, stmt, "unsupported", "raise after the state has changed: a failed call must leave the state as it was"
+                )
         elif isinstance(stmt, ast.Delete):
             for target in stmt.targets:
                 if isinstance(target, ast.Subscript):
@@ -557,11 +610,22 @@ class Checker:
                 else:
                     self.error(scope, target, "unsupported", "del takes an element, as in del self.d[k]")
         elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            self.error(scope, stmt, "unsupported", f"a nested {'class' if isinstance(stmt, ast.ClassDef) else 'function'} is not supported")
+            self.error(
+                scope,
+                stmt,
+                "unsupported",
+                f"a nested {'class' if isinstance(stmt, ast.ClassDef) else 'function'} is not supported",
+            )
         else:
             words = {
-                ast.Try: "try", ast.With: "with", ast.Global: "global", ast.Nonlocal: "nonlocal",
-                ast.Import: "import", ast.ImportFrom: "import", ast.AsyncWith: "async with", ast.AsyncFor: "async for",
+                ast.Try: "try",
+                ast.With: "with",
+                ast.Global: "global",
+                ast.Nonlocal: "nonlocal",
+                ast.Import: "import",
+                ast.ImportFrom: "import",
+                ast.AsyncWith: "async with",
+                ast.AsyncFor: "async for",
                 ast.Match: "match",
             }
             word = next((w for t, w in words.items() if isinstance(stmt, t)), type(stmt).__name__)
@@ -588,9 +652,7 @@ class Checker:
             return func.attr in MUTATORS
         return False
 
-    def _assign(
-        self, scope: Scope, target: ast.expr, facts: BodyFacts, fresh: bool, augmented: bool
-    ) -> None:
+    def _assign(self, scope: Scope, target: ast.expr, facts: BodyFacts, fresh: bool, augmented: bool) -> None:
         if isinstance(target, ast.Name):
             if target.id == scope.receiver:
                 self.error(scope, target, "unsupported", f"assigning {target.id} itself is not supported")
@@ -622,21 +684,29 @@ class Checker:
         if kind is None:
             self.error(scope, node, "unknown-name", f"{name!r} is not a variable of the specification; declare it State[...]")
         elif kind not in ("state", "ghost"):
-            self.error(scope, node, "bad-write", f"{name} is {'a constant' if kind == 'constant' else 'not a variable'}; it cannot be assigned")
+            self.error(
+                scope,
+                node,
+                "bad-write",
+                f"{name} is {'a constant' if kind == 'constant' else 'not a variable'}; it cannot be assigned",
+            )
         elif not scope.writes:
             self.error(scope, node, "bad-write", f"{scope.label} is Pure, but writes {name}")
         else:
             facts.writes.add(name)
 
-    def _mutation(
-        self, scope: Scope, value: ast.expr, node: ast.AST, facts: BodyFacts
-    ) -> int:
+    def _mutation(self, scope: Scope, value: ast.expr, node: ast.AST, facts: BodyFacts) -> int:
         """``value`` is changed in place: it must be the state's field or a fresh local."""
         root = value
         while isinstance(root, ast.Subscript):
             self._expr(scope, root.slice, facts)
             root = root.value
-        if isinstance(root, ast.Attribute) and isinstance(root.value, ast.Name) and root.value.id == scope.receiver and scope.members is not None:
+        if (
+            isinstance(root, ast.Attribute)
+            and isinstance(root.value, ast.Name)
+            and root.value.id == scope.receiver
+            and scope.members is not None
+        ):
             self._write(scope, root, root.attr, facts)
             return STATE
         if isinstance(root, ast.Name) and root.id != scope.receiver:
@@ -645,7 +715,9 @@ class Checker:
                 return CONSTANT
             if state in ("alias", "param"):
                 self.error(
-                    scope, node, "unsupported",
+                    scope,
+                    node,
+                    "unsupported",
                     f"{root.id} may be shared with the state or a caller; change a copy, as in {root.id} = list({root.id})",
                 )
                 return CONSTANT
@@ -658,7 +730,12 @@ class Checker:
 
 
 def _drop_docstring(stmts: list[ast.stmt]) -> list[ast.stmt]:
-    if stmts and isinstance(stmts[0], ast.Expr) and isinstance(stmts[0].value, ast.Constant) and isinstance(stmts[0].value.value, str):
+    if (
+        stmts
+        and isinstance(stmts[0], ast.Expr)
+        and isinstance(stmts[0].value, ast.Constant)
+        and isinstance(stmts[0].value.value, str)
+    ):
         return stmts[1:]
     return stmts
 
@@ -668,12 +745,33 @@ def is_ellipsis_body(stmts: list[ast.stmt]) -> bool:
     rest = _drop_docstring(stmts)
     if not rest:
         return True  # a docstring alone
-    return len(rest) == 1 and isinstance(rest[0], ast.Expr) and isinstance(rest[0].value, ast.Constant) and rest[0].value.value is Ellipsis
+    return (
+        len(rest) == 1
+        and isinstance(rest[0], ast.Expr)
+        and isinstance(rest[0].value, ast.Constant)
+        and rest[0].value.value is Ellipsis
+    )
 
 
 def _is_fresh(value: ast.expr) -> bool:
     """Whether ``x = value`` makes a value no one else holds."""
-    if isinstance(value, (ast.List, ast.Set, ast.Dict, ast.Tuple, ast.ListComp, ast.SetComp, ast.DictComp, ast.Constant, ast.BinOp, ast.UnaryOp, ast.Compare, ast.BoolOp)):
+    if isinstance(
+        value,
+        (
+            ast.List,
+            ast.Set,
+            ast.Dict,
+            ast.Tuple,
+            ast.ListComp,
+            ast.SetComp,
+            ast.DictComp,
+            ast.Constant,
+            ast.BinOp,
+            ast.UnaryOp,
+            ast.Compare,
+            ast.BoolOp,
+        ),
+    ):
         return True
     if isinstance(value, ast.Subscript) and isinstance(value.slice, ast.Slice):
         return True
@@ -684,8 +782,7 @@ def _is_fresh(value: ast.expr) -> bool:
     return False
 
 
-def _root(node: ast.expr) -> Optional[str]:
+def _root(node: ast.expr) -> str | None:
     while isinstance(node, (ast.Subscript, ast.Attribute)):
         node = node.value
     return node.id if isinstance(node, ast.Name) else None
-

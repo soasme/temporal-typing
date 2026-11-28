@@ -10,7 +10,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal, Optional, Union
+from typing import Literal
 
 Severity = Literal["error", "warning"]
 
@@ -90,14 +90,14 @@ TypeKind = Literal[
 class Predicate:
     """A predicate as written: a lambda, or a module-level function."""
 
-    node: Union[ast.Lambda, ast.FunctionDef]
+    node: ast.Lambda | ast.FunctionDef
     params: tuple[str, ...]
-    description: Optional[str]
+    description: str | None
     location: Location
     module: str
 
     @property
-    def body(self) -> Union[ast.expr, list[ast.stmt]]:
+    def body(self) -> ast.expr | list[ast.stmt]:
         """The lambda's expression, or the function's statements."""
         return self.node.body
 
@@ -115,7 +115,7 @@ class TypeRef:
 
     kind: TypeKind
     args: tuple[TypeRef, ...] = ()
-    name: Optional[str] = None
+    name: str | None = None
     values: tuple[object, ...] = ()
     wheres: tuple[Predicate, ...] = field(default=(), compare=False)
     aliases: tuple[str, ...] = field(default=(), compare=False)
@@ -193,10 +193,10 @@ class Action:
     params: tuple[Param, ...]
     returns: TypeRef
     requires: tuple[Predicate, ...]
-    predicate: Optional[Predicate]
+    predicate: Predicate | None
     ensures: tuple[Predicate, ...]
-    modifies: Optional[tuple[str, ...]]
-    body: Optional[tuple[ast.stmt, ...]]
+    modifies: tuple[str, ...] | None
+    body: tuple[ast.stmt, ...] | None
     frame: tuple[str, ...]
     node: ast.FunctionDef
     location: Location
@@ -209,7 +209,7 @@ class Operator:
 
     name: str
     params: tuple[Param, ...]
-    returns: Optional[TypeRef]
+    returns: TypeRef | None
     node: ast.FunctionDef
     is_property: bool
     is_pure: bool
@@ -278,14 +278,14 @@ class Model:
     name: str
     qualname: str
     path: str
-    spec: Union[Spec, Contract]
+    spec: Spec | Contract
     constants: Mapping[str, Value]
     domains: Mapping[str, tuple[Value, ...]]
     actions: tuple[str, ...]
     invariants: tuple[str, ...]
     properties: tuple[str, ...]
-    state_constraint: Optional[Predicate]
-    action_constraint: Optional[Predicate]
+    state_constraint: Predicate | None
+    action_constraint: Predicate | None
     check_deadlock: bool
     symmetry: tuple[str, ...]
     dropped_symmetry: tuple[str, ...]

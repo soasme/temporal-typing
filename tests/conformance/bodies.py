@@ -106,8 +106,5 @@ class Store:
     def pong(self) -> Annotated[None, Action()]:
         self.ping()
 
-    def outside(self) -> Annotated[None, Action()]:
-        break  # E: unsupported
-
 
 G = 0

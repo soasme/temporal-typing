@@ -11,7 +11,7 @@ Expected:
 
 from __future__ import annotations
 
-from typing import Annotated, Generic, Optional, Protocol, TypeVar
+from typing import Annotated, Generic, Protocol, TypeVar
 
 from temporal_typing import (
     Action,
@@ -48,13 +48,17 @@ class BoundedQueue(Protocol[T]):
     capacity: Constant[Positive]
     items: State[tuple[T, ...]]
 
-    def push(self, item: T) -> Annotated[
+    def push(
+        self, item: T
+    ) -> Annotated[
         None,
         Requires(lambda s, item: len(s.items) < s.capacity),
         Action(lambda s, item: prime(s.items) == s.items + (item,)),
     ]: ...
 
-    def pop(self) -> Annotated[
+    def pop(
+        self,
+    ) -> Annotated[
         T,
         Requires(lambda s: len(s.items) > 0),
         Action(lambda s: prime(s.items) == s.items[1:]),
@@ -69,7 +73,7 @@ class BoundedQueue(Protocol[T]):
 )
 class RingBuffer(Generic[T]):
     capacity: Constant[Positive]
-    buf: State[tuple[Optional[T], ...]]
+    buf: State[tuple[T | None, ...]]
     head: State[int]
     size: State[int]
 
