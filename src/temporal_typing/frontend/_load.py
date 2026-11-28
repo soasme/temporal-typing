@@ -29,7 +29,7 @@ LIBRARY_NAMES = frozenset(temporal_typing.__all__)
 TYPING_MODULES = frozenset({"typing", "typing_extensions", "collections.abc"})
 STDLIB = frozenset(sys.stdlib_module_names)
 # typing_extensions is not a dependency, so its names are its __all__ at 4.16, which test_frontend
-# holds to the installed one.
+# holds to the installed one on each Python.
 TYPING_EXTENSIONS = frozenset(
     """
     AbstractSet Annotated Any AnyStr AsyncContextManager AsyncGenerator AsyncIterable AsyncIterator Awaitable
@@ -43,10 +43,10 @@ TYPING_EXTENSIONS = frozenset(
     TypeAliasType TypeForm TypeGuard TypeIs TypeVar TypeVarTuple TypedDict Union Unpack ValuesView Writer
     assert_never assert_type cast clear_overloads dataclass_transform deprecated disjoint_base
     evaluate_forward_ref final get_annotations get_args get_origin get_original_bases get_overloads
-    get_protocol_members get_type_hints is_protocol is_typeddict no_type_check no_type_check_decorator
+    get_protocol_members get_type_hints is_protocol is_typeddict no_type_check
     overload override reveal_type runtime runtime_checkable sentinel type_repr
     """.split()
-)
+) | ({"no_type_check_decorator"} if sys.version_info < (3, 15) else frozenset())  # as typing_extensions has it
 STD_NAMES = MappingProxyType(
     {"typing_extensions": TYPING_EXTENSIONS}
     | {m.__name__: frozenset(dir(m)) for m in (typing, dataclasses, enum, collections.abc)}
