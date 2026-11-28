@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+* docs/benchmark.md measured at 0.5.0
+* ROADMAP: 0.5.0 refuses library names used as decorators
+* Decorators are found by walking statements only, so checking them costs no time on large files
+* A temporal_typing name used as a decorator, other than @spec on a class, is misplaced-clause
+* ROADMAP: what 0.5.0 does
+* An expression's operators are read by a loop, so a chain of any length reads instead of being refused as too deep
+* @dataclass(slots=True) above @spec is misplaced-clause: the class it makes has no clauses at run time
+* Two files of one module name are refused as duplicate-module, so a qualified name names one specification
+* Names imported from typing_extensions are checked against its __all__, as typing's are
+* Spec.path, Contract.path and Model.path are gone: location.path is a definition's one path
+* CHANGELOG: 0.4.0 does not repeat 0.3.0's Python 3.15 line
+
 ## 0.4.0
 
 * docs/benchmark.md measured at 0.4.0
