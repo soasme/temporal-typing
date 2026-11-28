@@ -253,6 +253,26 @@ class Domains(unittest.TestCase):
         self.assertEqual(small.aliases[0], "case.Small")
 
 
+class Types(unittest.TestCase):
+    """A type with a part that cannot be read is not read: it is never a smaller type."""
+
+    def test_an_unread_part_unreads_the_whole(self) -> None:
+        program = read("""
+            @spec()
+            @dataclass
+            class C:
+                pairs: State[tuple[int, Nowhere]] = (0, 0)
+                items: State[frozenset[Nowhere]] = frozenset()
+                either: State[int | Nowhere] = 0
+        """)
+        self.assertEqual(sorted(d.code for d in program.diagnostics), ["unknown-name"] * 3)
+        self.assertEqual(spec(program, "C").variables, {})
+
+    def test_every_type_reads_back_as_written(self) -> None:
+        for t in spec(EXAMPLES, "TwoPhaseCommit").variables.values():
+            self.assertTrue(str(t.type))
+
+
 class Identity(unittest.TestCase):
     """Two files of one module name are two modules: each predicate is read in its own."""
 

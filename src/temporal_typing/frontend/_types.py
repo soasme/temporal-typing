@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from ._load import Builtin, Def, Lib, Loader, Module, Std, Unresolved
 from ._report import Report, Unsupported
 from ._vocab import ANY_CLAUSE, CLAUSES, METHOD_CLAUSES, ROLES
-from .ir import ModelValueRef, Param, Predicate, TypeRef
+from .ir import ModelValueRef, Param, Predicate, TypeKind, TypeRef
 
 
 def unquote(node: ast.Constant) -> ast.expr | None:
@@ -246,8 +246,8 @@ class Types:
         if isinstance(binding, Def):
             if isinstance(binding.node, ast.ClassDef):
                 if args is not None:
-                    params = [self.type(module, a) for a in args]
-                    return Annotation(TypeRef("class", tuple(p for p in params if p), binding.qualname))
+                    params = self._parts(module, args)
+                    return Annotation(None if params is None else TypeRef("class", params, binding.qualname))
                 kind = class_kind(self.loader, binding)
                 if kind == "enum":
                     return Annotation(
@@ -360,37 +360,40 @@ class Types:
             if a.roles or a.meta:
                 raise Unsupported(p, "a role or clause goes on the whole union, not a member of it", "role-conflict")
             if a.type is None:
-                continue
+                return Annotation(None)  # reported; a union with an unread member is unread
             for m in a.type.args if a.type.kind == "union" and not a.type.wheres else (a.type,):
                 if m not in members:
                     members.append(m)
+        if not members:
+            raise Unsupported(node, "a union takes one type or more")
         if len(members) == 1:
             return Annotation(members[0])
         members.sort(key=lambda t: t.kind == "none")
         return Annotation(TypeRef("union", tuple(members)))
 
-    def _container(self, module: Module, node: ast.expr, name: str, args: list[ast.expr] | None) -> TypeRef:
+    def _parts(self, module: Module, args: list[ast.expr]) -> tuple[TypeRef, ...] | None:
+        """The types ``args`` name; None if one cannot be read, which is reported: a type with an unread part is unread."""
+        parts = [self.type(module, a) for a in args]
+        return None if None in parts else tuple(p for p in parts if p is not None)
+
+    def _container(self, module: Module, node: ast.expr, name: str, args: list[ast.expr] | None) -> TypeRef | None:
         if args is None:
             raise Unsupported(node, f"say what {name} holds, as in {name}[int]")
-        if name in SEQS:
-            if name in ("tuple", "Tuple") and not (
-                len(args) == 2 and isinstance(args[1], ast.Constant) and args[1].value is Ellipsis
-            ):
-                items = tuple(t for t in (self.type(module, a) for a in args) if t)
-                return TypeRef("tuple", items)
-            if len(args) != (2 if name in ("tuple", "Tuple") else 1):
-                raise Unsupported(node, f"{name} takes one type")
-            item = self.type(module, args[0])
-            return TypeRef("seq", (item,) if item else ())
-        if name in SETS:
-            if len(args) != 1:
-                raise Unsupported(node, f"{name} takes one type")
-            item = self.type(module, args[0])
-            return TypeRef("set", (item,) if item else ())
-        if len(args) != 2:
-            raise Unsupported(node, f"{name} takes a key type and a value type")
-        k, v = self.type(module, args[0]), self.type(module, args[1])
-        return TypeRef("dict", tuple(t for t in (k, v) if t))
+        kind: TypeKind
+        if name in ("tuple", "Tuple") and not (
+            len(args) == 2 and isinstance(args[1], ast.Constant) and args[1].value is Ellipsis
+        ):
+            kind, wanted = "tuple", len(args)
+        elif name in SEQS:
+            kind, wanted, args = "seq", 1, args[:1] if name in ("tuple", "Tuple") else args
+        elif name in SETS:
+            kind, wanted = "set", 1
+        else:
+            kind, wanted = "dict", 2
+        if len(args) != wanted:
+            raise Unsupported(node, f"{name} takes a key type and a value type" if kind == "dict" else f"{name} takes one type")
+        parts = self._parts(module, args)
+        return None if parts is None else TypeRef(kind, parts)
 
 
 def _subscript_args(node: ast.Subscript) -> list[ast.expr]:

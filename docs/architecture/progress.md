@@ -96,3 +96,18 @@ Oracle: 0 of 3,031 fingerprints change.
 - `test_frontend.Identity` loads both orders; it fails on the code before.
 - What qualified names mean for such files is a pending decision (P1).
 - Oracle: 0 of 3,031 fingerprints change (each input is loaded alone).
+
+## 8. A type is read whole or not at all, and the IR says so
+
+- `tuple[int, Nowhere]` was `tuple[int]`, `frozenset[Nowhere]` a set of no
+  item type whose `str()` crashed, and `int | Nowhere` was `int`. Now a
+  type with a part that cannot be read is not read (the part is reported),
+  and a field of such a type is still known by its role, so its uses do
+  not cascade into unknown-name errors.
+- `TypeRef.__post_init__` checks the arity of each kind (`ir.ARITY`) and
+  that a union has two members; making it raise found an empty union the
+  front-end built from `Union[()]`-like input, now reported.
+- `fits` lost its "no item type" branches, and a dict domain value is
+  checked key by key.
+- Oracle: 58 of 3,031 fingerprints change, all in models that are refused
+  both before and after; the one input whose `str()` crashed now reads.

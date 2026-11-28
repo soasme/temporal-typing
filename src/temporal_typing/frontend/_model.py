@@ -357,13 +357,15 @@ class ModelBuild:
         if k in ("literal", "enum"):
             return v in t.values
         if k == "seq":
-            return isinstance(v, tuple) and all(self.fits(x, t.args[0]) for x in v) if t.args else isinstance(v, tuple)
+            return isinstance(v, tuple) and all(self.fits(x, t.args[0]) for x in v)
         if k == "tuple":
             return isinstance(v, tuple) and len(v) == len(t.args) and all(self.fits(x, a) for x, a in zip(v, t.args, strict=True))
         if k == "set":
-            return isinstance(v, frozenset) and (not t.args or all(self.fits(x, t.args[0]) for x in v))
+            return isinstance(v, frozenset) and all(self.fits(x, t.args[0]) for x in v)
         if k == "dict":
-            return isinstance(v, ir.FunctionValue)
+            return isinstance(v, ir.FunctionValue) and all(
+                self.fits(x, t.args[0]) and self.fits(y, t.args[1]) for x, y in v.items
+            )
         if k == "union":
             return any(self.fits(v, a) for a in t.args)
         return True  # a type variable or class: any value

@@ -37,7 +37,7 @@ are the maintainer's to make, are at the end.
 
 | # | What | Evidence | Status |
 |---|---|---|---|
-| B1 | `str()` of a type with an unreadable part raises | `frozenset[Unknown]` gives `TypeRef("set", ())`; `TypeRef.__str__` indexes `args[0]`. 43 of 3,031 mutants. `tuple[int, Unknown]` silently becomes `tuple[int]` | |
+| B1 | `str()` of a type with an unreadable part raises | `frozenset[Unknown]` gives `TypeRef("set", ())`; `TypeRef.__str__` indexes `args[0]`. 43 of 3,031 mutants. `tuple[int, Unknown]` silently becomes `tuple[int]` | Done: a type with an unread part is unread; `TypeRef` checks its arity when made |
 | B3 | Two files of one module name share a namespace | Loading `a/spec.py` and `b/spec.py` read B's predicates in A's module, reported at A's lines, and gave both models one unit | Done: a unit is `(kind, file, name)`, and a predicate's module is found by its `Location` |
 | B2 | The same `path` stored twice | `Spec.path`, `Contract.path`, `Model.path` beside `location.path` | |
 

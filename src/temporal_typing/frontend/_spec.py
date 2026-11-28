@@ -99,12 +99,13 @@ class SpecBuild:
             if p is not None:
                 self.clauses[name] = ir.Clause(kind, name, p)  # type: ignore[arg-type]
         for name, (stmt, a) in raw.fields.items():
-            if a.type is None:
-                continue
             role = next(r for r in a.roles if r != "pure")
             previous = self.members.kind(name)
             if previous is not None and previous != role:
                 s.error(module, stmt, "role-conflict", f"{name} is {previous} in a base and {role} here")
+                continue
+            if a.type is None:
+                self.members.kinds[name] = role  # its type is an error, reported; its uses are not
                 continue
             if a.type.kind == "class":
                 s.error(

@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Literal
 
 Severity = Literal["error", "warning"]
@@ -118,6 +119,12 @@ TypeKind = Literal[
 ]
 
 
+ARITY: Mapping[str, int] = MappingProxyType(
+    {"seq": 1, "set": 1, "dict": 2, "int": 0, "bool": 0, "str": 0, "none": 0, "literal": 0, "enum": 0, "sort": 0, "typevar": 0}
+)
+"""How many type arguments a type of each kind has; a ``tuple``, ``union`` or ``class`` has its own count."""
+
+
 @dataclass(frozen=True)
 class Predicate:
     """A predicate as written: a lambda, or a module-level function."""
@@ -151,6 +158,13 @@ class TypeRef:
     values: tuple[object, ...] = ()
     wheres: tuple[Predicate, ...] = field(default=(), compare=False)
     aliases: tuple[str, ...] = field(default=(), compare=False)
+
+    def __post_init__(self) -> None:
+        want = ARITY.get(self.kind)
+        if want is not None and len(self.args) != want:
+            raise ValueError(f"a {self.kind} type has {want} type arguments, not {len(self.args)}")
+        if self.kind == "union" and len(self.args) < 2:
+            raise ValueError("a union has two members or more")
 
     def bare(self) -> TypeRef:
         """The type without its ``Where`` clauses and alias."""
