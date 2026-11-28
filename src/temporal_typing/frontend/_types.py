@@ -64,10 +64,10 @@ class Annotation:
     classvar: bool = False
 
 
-SIMPLE = {"int": "int", "bool": "bool", "str": "str"}
-SEQS = {"tuple", "list", "Sequence", "Tuple", "List", "MutableSequence"}
-SETS = {"frozenset", "set", "FrozenSet", "Set", "AbstractSet", "MutableSet"}
-DICTS = {"dict", "Dict", "Mapping", "MutableMapping"}
+SIMPLE = frozenset({"int", "bool", "str"})
+SEQS = frozenset({"tuple", "list", "Sequence", "Tuple", "List", "MutableSequence"})
+SETS = frozenset({"frozenset", "set", "FrozenSet", "Set", "AbstractSet", "MutableSet"})
+DICTS = frozenset({"dict", "Dict", "Mapping", "MutableMapping"})
 
 
 class Types:
@@ -237,7 +237,7 @@ class Types:
             return self._typing(module, node, binding.name, args)
         if isinstance(binding, Builtin):
             if binding.name in SIMPLE and args is None:
-                return Annotation(TypeRef(SIMPLE[binding.name]))  # type: ignore[arg-type]
+                return Annotation(TypeRef(binding.name))  # type: ignore[arg-type]
             if binding.name in SEQS | SETS | DICTS:
                 return Annotation(self._container(module, node, binding.name, args))
             if binding.name == "None":

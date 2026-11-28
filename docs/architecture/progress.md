@@ -75,3 +75,13 @@ changes ([ADR 0001](adr/0001-behaviour-oracle.md)).
   `unknown-name` errors for a parameter whose type was already an error
   are gone, and 7 mutations of a parameter get the message for that. No
   model's verdict changes, and no other part of the IR.
+
+## 6. The architecture is tested
+
+`tests/test_architecture.py` now fails when a front-end module imports from
+a layer below it, when a module has no layer, when the CLI imports anything
+but the public `frontend`, when the declarations import the front-end, and
+when a front-end module keeps a mutable table at module level (the ten that
+did are `frozenset` and `MappingProxyType` now). A planted import of `_scan`
+in `_values` fails it. ADRs 0002 to 0004 record the decisions so far.
+Oracle: 0 of 3,031 fingerprints change.

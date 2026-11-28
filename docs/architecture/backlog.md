@@ -31,7 +31,7 @@ are the maintainer's to make, are at the end.
 | A5 | A contract built inside the scanner | Specs and models have builders; contracts are 60 lines of `Scanner` | Done: `_contract.build_contract` |
 | A6 | Callers fill a `Scope` that the callee overwrites | `Checker.body` resets `limit`, `in_body`, `writes`, `locals`; `check_predicate` resets `module` | Done: `Checker` builds every `Scope`; no other module names it |
 | A7 | Stringly-typed kinds and levels | member kinds `"state"`, `"operator"`, ...; levels as bare ints | Levels done: `_vocab.Level`. Member kinds: see below |
-| A8 | No enforced dependency direction | cycles `_scan` ↔ `_spec`/`_model`/`_shared` by `TYPE_CHECKING` imports, unrecorded | |
+| A8 | No enforced dependency direction | cycles `_scan` ↔ `_spec`/`_model`/`_shared` by `TYPE_CHECKING` imports, unrecorded | Done: the layer order is tested, the one back edge recorded ([ADR 0003](adr/0003-builders-and-scanner.md)) |
 
 ## Bugs the inventory found
 

@@ -9,8 +9,9 @@ writes and the methods it calls.
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 
 from ._load import Builtin, Def, Lib, Loader, Module, Unresolved
 from ._report import Report
@@ -19,25 +20,27 @@ from ._types import class_kind, enum_members
 from ._vocab import FAIRNESS_PRIMITIVES, TEMPORAL_PRIMITIVES, Level
 from .ir import Code, Predicate, TypeRef
 
-BUILTIN_ARITY: dict[str, tuple[int, int | None]] = {
-    "len": (1, 1),
-    "abs": (1, 1),
-    "min": (1, None),
-    "max": (1, None),
-    "sum": (1, 1),
-    "all": (1, 1),
-    "any": (1, 1),
-    "range": (1, 3),
-    "enumerate": (1, 1),
-    "sorted": (1, 1),
-    "reversed": (1, 1),
-    "zip": (1, None),
-    "tuple": (0, 1),
-    "list": (0, 1),
-    "set": (0, 1),
-    "frozenset": (0, 1),
-    "dict": (0, 1),
-}
+BUILTIN_ARITY: Mapping[str, tuple[int, int | None]] = MappingProxyType(
+    {
+        "len": (1, 1),
+        "abs": (1, 1),
+        "min": (1, None),
+        "max": (1, None),
+        "sum": (1, 1),
+        "all": (1, 1),
+        "any": (1, 1),
+        "range": (1, 3),
+        "enumerate": (1, 1),
+        "sorted": (1, 1),
+        "reversed": (1, 1),
+        "zip": (1, None),
+        "tuple": (0, 1),
+        "list": (0, 1),
+        "set": (0, 1),
+        "frozenset": (0, 1),
+        "dict": (0, 1),
+    }
+)
 VALUE_METHODS = frozenset(
     {
         "union",

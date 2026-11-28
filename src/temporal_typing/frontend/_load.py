@@ -16,6 +16,7 @@ import typing
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 
 import temporal_typing
 
@@ -27,7 +28,7 @@ LIBRARY = "temporal_typing"
 LIBRARY_NAMES = frozenset(temporal_typing.__all__)
 TYPING_MODULES = frozenset({"typing", "typing_extensions", "collections.abc"})
 STDLIB = frozenset(sys.stdlib_module_names)
-STD_NAMES = {m.__name__: frozenset(dir(m)) for m in (typing, dataclasses, enum, collections.abc)}
+STD_NAMES = MappingProxyType({m.__name__: frozenset(dir(m)) for m in (typing, dataclasses, enum, collections.abc)})
 
 
 # ---------------------------------------------------------------------------

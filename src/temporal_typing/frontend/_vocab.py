@@ -9,7 +9,9 @@ here fails it.
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
 from enum import IntEnum
+from types import MappingProxyType
 
 import temporal_typing
 
@@ -29,17 +31,19 @@ class Level(IntEnum):
         return ("the constants", "one state", "a step", "a behaviour")[self]
 
 
-ROLES = {"Constant": "constant", "State": "state", "Ghost": "ghost", "Pure": "pure"}
+ROLES = MappingProxyType({"Constant": "constant", "State": "state", "Ghost": "ghost", "Pure": "pure"})
 """The roles a type takes, and the name of each."""
 
-CLAUSES: dict[ClauseKind, Level] = {
-    "Assume": Level.CONSTANT,
-    "Init": Level.STATE,
-    "Invariant": Level.STATE,
-    "ActionInvariant": Level.ACTION,
-    "Property": Level.TEMPORAL,
-    "Fairness": Level.TEMPORAL,
-}
+CLAUSES: Mapping[ClauseKind, Level] = MappingProxyType(
+    {
+        "Assume": Level.CONSTANT,
+        "Init": Level.STATE,
+        "Invariant": Level.STATE,
+        "ActionInvariant": Level.ACTION,
+        "Property": Level.TEMPORAL,
+        "Fairness": Level.TEMPORAL,
+    }
+)
 """The class clauses of ``@spec``, and the level each is about."""
 
 METHOD_CLAUSES = frozenset({"Action", "Requires", "Ensures", "Modifies"})
@@ -48,7 +52,7 @@ METHOD_CLAUSES = frozenset({"Action", "Requires", "Ensures", "Modifies"})
 TYPE_CLAUSES = frozenset({"Where"})
 """The clause of a type, in ``Annotated``."""
 
-TEMPORAL_PRIMITIVES = {"always": 1, "eventually": 1, "leads_to": 2}
+TEMPORAL_PRIMITIVES = MappingProxyType({"always": 1, "eventually": 1, "leads_to": 2})
 """The temporal operators, and how many formulas each takes."""
 
 FAIRNESS_PRIMITIVES = frozenset({"weak_fairness", "strong_fairness"})
