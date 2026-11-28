@@ -37,6 +37,7 @@ class Scanner:
     # -- a module ---------------------------------------------------------
 
     def scan(self, module: Module) -> None:
+        self.decorators(module)
         for binding in list(module.bindings.values()):
             if not isinstance(binding, Def) or binding.module is not module:
                 continue
@@ -50,6 +51,16 @@ class Scanner:
             if isinstance(binding, Def) and binding.module is module and isinstance(binding.node, ast.Call):
                 if self.model_call(module, binding.node) is not None:
                     self.model(binding)
+
+    def decorators(self, module: Module) -> None:
+        """Reports a temporal_typing name used as a decorator: only @spec is one, and only of a class."""
+        for node in ast.walk(module.tree):
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                for dec in node.decorator_list:
+                    b = self.loader.resolve(module, dec.func if isinstance(dec, ast.Call) else dec)
+                    if isinstance(b, Lib) and b.name and not (b.name == "spec" and isinstance(node, ast.ClassDef)):
+                        what = "@spec decorates a class only" if b.name == "spec" else f"{b.name} is not a decorator"
+                        self.error(module, dec, "misplaced-clause", what)
 
     def _old_style(self, module: Module, stmt: ast.AnnAssign) -> bool:
         """Whether ``stmt`` is a class clause written as an annotated attribute, as 0.2.0 had it; reports it."""

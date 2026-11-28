@@ -185,3 +185,18 @@ class NoSlotsOver:
 
     def inc(self) -> Annotated[None, Action()]:
         self.n += 1
+
+
+@spec()
+@State  # E: misplaced-clause
+class RoleAsDecorator:
+    n: State[int] = 0
+
+    @Init  # E: misplaced-clause
+    def inc(self) -> Annotated[None, Action()]:
+        self.n += 1
+
+
+@spec()  # E: misplaced-clause
+def spec_on_a_function() -> None:
+    pass
