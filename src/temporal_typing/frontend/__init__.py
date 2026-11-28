@@ -17,7 +17,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from os import PathLike
 from pathlib import Path
-from typing import Union
+from typing import TypeVar, Union
 
 from ._load import Loader
 from ._report import Report
@@ -95,6 +95,9 @@ def files(paths: Iterable[PathArg]) -> list[Path]:
     return out
 
 
+T = TypeVar("T", Spec, Contract, Model)
+
+
 def load(paths: Iterable[PathArg], roots: Iterable[PathArg] = ()) -> Program:
     """Read the files ``paths`` names, and the local modules they import.
 
@@ -126,18 +129,17 @@ def load(paths: Iterable[PathArg], roots: Iterable[PathArg] = ()) -> Program:
             modules.append(m)
     for m in modules:
         scanner.scan(m)
-    seen: set[int] = set()
-    specs = []
-    for s in scanner.specs.values():
-        if s is not None and id(s) not in seen:
-            seen.add(id(s))
-            specs.append(s)
-    contracts = [c for c in scanner.contracts.values() if c is not None]
     order = {m.display: i for i, m in enumerate(modules)}
-    specs.sort(key=lambda s: (order.get(s.path, len(order)), s.location.line))
-    contracts.sort(key=lambda c: (order.get(c.path, len(order)), c.location.line))
-    models = sorted(scanner.models, key=lambda m: (order.get(m.path, len(order)), m.location.line))
-    return Program(tuple(specs), tuple(contracts), tuple(models), report.sorted(), report)
+
+    def by_place(units: Iterable[T | None]) -> tuple[T, ...]:
+        """Units in the order of the files named, then of their lines; a module only imported comes after."""
+        return tuple(
+            sorted((u for u in units if u is not None), key=lambda u: (order.get(u.location.path, len(order)), u.location.line))
+        )
+
+    return Program(
+        by_place(scanner.specs.values()), by_place(scanner.contracts.values()), by_place(scanner.models), report.sorted(), report
+    )
 
 
 __all__ = [

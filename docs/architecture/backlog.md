@@ -39,7 +39,7 @@ are the maintainer's to make, are at the end.
 |---|---|---|---|
 | B1 | `str()` of a type with an unreadable part raises | `frozenset[Unknown]` gives `TypeRef("set", ())`; `TypeRef.__str__` indexes `args[0]`. 43 of 3,031 mutants. `tuple[int, Unknown]` silently becomes `tuple[int]` | Done: a type with an unread part is unread; `TypeRef` checks its arity when made |
 | B3 | Two files of one module name share a namespace | Loading `a/spec.py` and `b/spec.py` read B's predicates in A's module, reported at A's lines, and gave both models one unit | Done: a unit is `(kind, file, name)`, and a predicate's module is found by its `Location` |
-| B2 | The same `path` stored twice | `Spec.path`, `Contract.path`, `Model.path` beside `location.path` | |
+| B2 | The same `path` stored twice | `Spec.path`, `Contract.path`, `Model.path` beside `location.path` | Pending (P2): public IR; the front-end reads `location.path` only |
 
 ## Pending decisions
 
@@ -51,3 +51,8 @@ are the maintainer's to make, are at the end.
   name compare equal. Python itself has one `spec` per process. Options:
   refuse such a load with a diagnostic; qualify by file; or document it.
   The front-end's own reading is correct either way (B3).
+- **P2. `Spec.path`, `Contract.path`, `Model.path`.** Each equals
+  `location.path`. They are public IR, read by the CLI's JSON and by users,
+  so deleting them breaks callers. Recommendation: deprecate in 0.4.0's
+  docs, delete in 0.5.0. Until then the front-end itself reads only
+  `location.path`.
