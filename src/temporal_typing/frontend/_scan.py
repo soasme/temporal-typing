@@ -118,7 +118,7 @@ class Scanner:
             elif isinstance(b, Def) and isinstance(b.node, ast.ClassDef):
                 raw.bases.append(b)
             elif isinstance(b, Unresolved):
-                raw.unread.append((base, b.qualname))
+                raw.unread.append((base, b))
         for stmt in node.body:
             if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
                 if not self.types.mentions_library(module, stmt.annotation):

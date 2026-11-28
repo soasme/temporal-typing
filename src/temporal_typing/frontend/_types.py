@@ -117,9 +117,7 @@ class Types:
                 binding.node, tuple(p.arg for p in a.args), description, binding.module.at(binding.node), binding.module.name
             )
         if isinstance(binding, Unresolved):
-            self.report.add(
-                module.at(node), "unresolved-import", f"{binding.qualname} is imported from a module no search root holds"
-            )
+            self.report.add(module.at(node), "unresolved-import", binding.message())
             return None
         self.report.add(
             module.at(node), "bad-clause", f"{label} takes a lambda or a module-level function, not {ast.unparse(node)}"
@@ -264,7 +262,7 @@ class Types:
                 return Annotation(TypeRef("typevar", name=binding.qualname))
             return self._alias(binding, node, args)
         if isinstance(binding, Unresolved):
-            raise Unsupported(node, f"{binding.qualname} is imported from a module no search root holds", "unresolved-import")
+            raise Unsupported(node, binding.message(), "unresolved-import")
         if binding is None:
             raise Unsupported(node, f"{ast.unparse(head)!r} is not defined", "unknown-name")
         raise Unsupported(node, f"{ast.unparse(node)} has no meaning a checker can give it")

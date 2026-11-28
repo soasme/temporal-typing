@@ -289,7 +289,7 @@ class Checker:
                 self.error(scope, node, "unsupported", f"the function {b.name} is not a value; call it")
             return Level.CONSTANT
         if isinstance(b, Unresolved):
-            self.error(scope, node, "unresolved-import", f"{b.qualname} is imported from a module no search root holds")
+            self.error(scope, node, "unresolved-import", b.message())
             return Level.CONSTANT
         if b is None:
             self.error(scope, node, "unknown-name", f"{node.id!r} is not defined")
@@ -336,7 +336,7 @@ class Checker:
             return Level.CONSTANT
         if b is not None and not isinstance(b, Def):
             if isinstance(b, Unresolved):
-                self.error(scope, node, "unresolved-import", f"{b.qualname} is imported from a module no search root holds")
+                self.error(scope, node, "unresolved-import", b.message())
             else:
                 self.error(scope, node, "unsupported", f"{ast.unparse(node)} is not a value; call it")
             return Level.CONSTANT
@@ -467,7 +467,7 @@ class Checker:
             self.error(scope, node, "unsupported", f".{func.attr}() is not supported")
             return self._args(scope, node, facts)
         if isinstance(b, Unresolved):
-            self.error(scope, node, "unresolved-import", f"{b.qualname} is imported from a module no search root holds")
+            self.error(scope, node, "unresolved-import", b.message())
             return Level.CONSTANT
         if b is None:
             self.error(scope, node, "unknown-name", f"{ast.unparse(func)!r} is not defined")

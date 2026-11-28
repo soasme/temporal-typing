@@ -94,6 +94,10 @@ class Unresolved:
 
     qualname: str
 
+    def message(self, what: str = "") -> str:
+        """Why the front-end cannot read this name, which a use of it reports; ``what`` says what the use is."""
+        return f"{what}{self.qualname} is imported from a module no search root holds"
+
 
 Binding = Lib | Std | Builtin | Def | ModuleRef | External | Unresolved
 

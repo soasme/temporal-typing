@@ -53,7 +53,7 @@ class ModelBuild:
                 self.error(target, "bad-model", f"{b.name} has no Requires or Ensures, so there is nothing to check")
                 return None
         elif isinstance(b, Unresolved):
-            self.error(target, "unresolved-import", f"{b.qualname} is imported from a module no search root holds")
+            self.error(target, "unresolved-import", b.message())
             return None
         else:
             self.error(

@@ -35,7 +35,7 @@ class RawClass:
     fields: dict[str, tuple[ast.AnnAssign, Annotation]] = field(default_factory=dict)
     methods: dict[str, RawMethod] = field(default_factory=dict)
     bases: list[Def] = field(default_factory=list)
-    unread: list[tuple[ast.expr, str]] = field(default_factory=list)
+    unread: list[tuple[ast.expr, Unresolved]] = field(default_factory=list)
     """Bases imported from modules no search root holds."""
     is_protocol: bool = False
     declares: bool = False
@@ -62,10 +62,8 @@ class SpecBuild:
             raw = s.raw_class(cls)
             assert raw is not None
             is_protocol = raw.is_protocol
-            for base, qualname in raw.unread:
-                s.error(
-                    cls.module, base, "unresolved-import", f"the base {qualname} is imported from a module no search root holds"
-                )
+            for base, b in raw.unread:
+                s.error(cls.module, base, "unresolved-import", b.message("the base "))
             self.merge(raw)
         self.check_names()
         actions, operators = self.check_methods()
@@ -461,9 +459,7 @@ class SpecBuild:
             head = slice_.value if isinstance(slice_, ast.Subscript) else slice_
             b = s.loader.resolve(mod, head)
             if isinstance(b, Unresolved):
-                s.error(
-                    mod, slice_, "unresolved-import", f"the refined {b.qualname} is imported from a module no search root holds"
-                )
+                s.error(mod, slice_, "unresolved-import", b.message("the refined "))
                 continue
             if not (isinstance(b, Def) and isinstance(b.node, ast.ClassDef)):
                 s.error(mod, slice_, "unknown-name", f"Refines[{ast.unparse(slice_)}] names no specification class")

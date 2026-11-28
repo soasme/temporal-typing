@@ -59,7 +59,7 @@ class Values:
                     return ModelValueRef(owner.qualname, node.attr)
                 raise Unsupported(node, f"{owner.name} has no member {node.attr!r}", "unknown-name")
         if isinstance(binding, Unresolved):
-            raise Unsupported(node, f"{binding.qualname} is imported from a module no search root holds", "unresolved-import")
+            raise Unsupported(node, binding.message(), "unresolved-import")
         label = ast.unparse(node)
         if binding is None:
             raise Unsupported(node, f"{label!r} is not defined", "unknown-name")

@@ -16,7 +16,7 @@ are the maintainer's to make, are at the end.
 | D6 | The members a state predicate sees, built twice | `SpecBuild.members`, and `ModelBuild.constraint`'s own, whose operator arity ignores defaults | Done: one `Members`, and `_syntax.arity` for every arity |
 | D7 | A string annotation parsed in three places | `Scanner.mentions_library`, `Scanner._refines_target`, `Types._annotation` | Done: `_types.unquote` |
 | D8 | A method's receiver and parameters, read inline | `args.args[0].arg if ... else` five times in `_spec`; `[*posonlyargs, *args]` five times | Done: `_syntax.py` |
-| D9 | "imported from a module no search root holds" | 12 copies of the message | |
+| D9 | "imported from a module no search root holds" | 12 copies of the message | Done: `Unresolved.message` |
 | D10 | `Members` as a Protocol and as a dataclass | `_subset.Members`, `_shared.Members`: the Protocol exists only to avoid an import cycle | Done: one dataclass in `_subset` |
 | D11 | Test helpers that write a file and load it | `test_limits.run`, `test_frontend.read` | |
 
