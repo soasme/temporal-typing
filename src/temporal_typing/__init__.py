@@ -3,7 +3,7 @@
 temporal-typing is a pure, passive declaration library with zero third-party
 dependencies. Specifications are declared at the signature level using PEP 593
 ``Annotated`` type annotations and Python expressions; verification is
-performed by separate checkers.
+performed by separate checkers; docs/checker.md specifies one.
 
 Declarations follow TLA+'s four semantic levels:
 

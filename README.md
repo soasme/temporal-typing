@@ -16,8 +16,9 @@ pip install temporal-typing
 third-party dependencies**. It does not implement a compiler, static analyser,
 runtime inspector, model checker, or runtime verification engine; as `typing`
 leaves checking to mypy and Pyright, `temporal-typing` leaves it to separate
-checkers. A checker that model-checks these declarations with
-[Manyan](https://github.com/soasme/manyan) is planned as its own package.
+checkers. [docs/checker.md](docs/checker.md) specifies what a checker must
+do, and a checker built on [Manyan](https://github.com/soasme/manyan) is
+planned as its own package. [ROADMAP.md](ROADMAP.md) lists what comes next.
 
 ## Quick start
 
@@ -206,6 +207,7 @@ All expression primitives are purely declarative and raise `NotImplementedError`
 ## Documentation and examples
 
 - [Specification Semantics](docs/semantics.md) — formal TLA⁺ semantics of every declaration, contract clause, refinement, expression mapping, and model configuration.
+- [Checker Specification](docs/checker.md) — what a checker must accept, reject, check and report.
 - [User Guide](docs/guide.md) — practical patterns for signature-level specs, contracts, protocols, refinement, and models.
 - [Examples](examples/) — `die_hard.py`, `bank_account.py`, `bounded_queue.py`, `mutex.py`, `two_phase_commit.py`, `semaphore.py`, `contracts.py`.
 

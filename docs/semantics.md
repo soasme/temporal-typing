@@ -5,7 +5,7 @@ of TLA⁺ (*Specifying Systems*, Lamport 2002).
 
 `temporal-typing` is a purely passive declaration library. Checkers analyse
 Python source annotated with `temporal-typing` according to the semantics
-specified here.
+specified here; [checker.md](checker.md) specifies what a checker must do.
 
 ---
 
