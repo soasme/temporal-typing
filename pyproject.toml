@@ -36,14 +36,14 @@ Repository = "https://github.com/soasme/temporal-typing"
 
 [tool.ruff]
 line-length = 130
-extend-exclude = ["tests/conformance"]
+extend-exclude = ["tests/conformance", "tests/checker"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E501"]
 
 [tool.mypy]
-exclude = ["tests/conformance/"]
+exclude = ["tests/conformance/", "tests/checker/"]
 
 [tool.pyright]
 include = ["src"]

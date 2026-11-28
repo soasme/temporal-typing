@@ -14,6 +14,8 @@ import enum
 import sys
 import typing
 import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -125,15 +127,47 @@ class Module:
 
 
 class Report:
-    """The diagnostics found so far, each once."""
+    """The diagnostics found so far, each once, and the units they were found in.
+
+    A unit is what a checker checks or refuses as a whole: a class, a
+    module-level function, a model. Reading one unit can read another, a base
+    or a function it calls; ``depends`` records that, so a model is refused
+    for the errors of what it reads and no more. A diagnostic found outside
+    any unit (a syntax error, an import) belongs to its file.
+    """
 
     def __init__(self) -> None:
         self.items: dict[tuple[Location, str, str], Diagnostic] = {}
+        self.units: dict[Diagnostic, set[str | None]] = {}
+        self.depends: dict[str, set[str]] = {}
+        self.stack: list[str] = []
+
+    @contextmanager
+    def unit(self, key: str) -> Iterator[None]:
+        if self.stack:
+            self.depends.setdefault(self.stack[-1], set()).add(key)
+        self.stack.append(key)
+        try:
+            yield
+        finally:
+            self.stack.pop()
 
     def add(self, location: Location, code: str, message: str, severity: Severity = "error") -> None:
         key = (location, code, message)
         if key not in self.items:
             self.items[key] = Diagnostic(location, code, message, severity)
+        self.units.setdefault(self.items[key], set()).add(self.stack[-1] if self.stack else None)
+
+    def reach(self, key: str) -> set[str]:
+        """``key`` and every unit it reads, directly or not."""
+        out: set[str] = set()
+        stack = [key]
+        while stack:
+            k = stack.pop()
+            if k not in out:
+                out.add(k)
+                stack.extend(self.depends.get(k, ()))
+        return out
 
     def sorted(self) -> tuple[Diagnostic, ...]:
         return tuple(sorted(self.items.values(), key=lambda d: (d.location, d.code, d.message)))

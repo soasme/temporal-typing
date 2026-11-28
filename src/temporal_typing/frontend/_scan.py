@@ -115,6 +115,10 @@ class Scanner:
     # -- classes ----------------------------------------------------------
 
     def raw_class(self, d: Def) -> RawClass | None:
+        with self.report.unit(f"class:{d.qualname}"):
+            return self._raw_class(d)
+
+    def _raw_class(self, d: Def) -> RawClass | None:
         key = id(d.node)
         if key in self.raw:
             return self.raw[key]
@@ -266,6 +270,10 @@ class Scanner:
             self.building.discard(key)
 
     def spec(self, d: Def) -> ir.Spec | None:
+        with self.report.unit(f"class:{d.qualname}"):
+            return self._spec(d)
+
+    def _spec(self, d: Def) -> ir.Spec | None:
         key = id(d.node)
         if key in self.specs:
             return self.specs[key]
@@ -277,6 +285,10 @@ class Scanner:
     # -- contracts --------------------------------------------------------
 
     def contract(self, d: Def) -> ir.Contract | None:
+        with self.report.unit(f"def:{d.qualname}"):
+            return self._contract(d)
+
+    def _contract(self, d: Def) -> ir.Contract | None:
         key = id(d.node)
         if key in self.contracts:
             return self.contracts[key]
@@ -362,7 +374,8 @@ class Scanner:
         assert isinstance(d.node, ast.Call)
         found = self.model_call(d.module, d.node)
         assert found is not None
-        built = ModelBuild(self, d, *found).build()
+        with self.report.unit(f"model:{d.qualname}"):
+            built = ModelBuild(self, d, *found).build()
         if built is not None:
             self.models.append(built)
 
