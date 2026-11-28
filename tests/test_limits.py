@@ -59,18 +59,26 @@ class Limits(unittest.TestCase):
         self.assertEqual(codes(program), [])
         self.assertEqual(len(program.specs), 60)
 
-    def test_an_expression_nested_deeper_than_python_recurses(self) -> None:
+    def test_a_chain_of_operators_reads_at_any_length(self) -> None:
         for n in (100, 3000, 30000):
             with self.subTest(n=n):
-                chain = " + ".join(["1"] * n)
-                source = COUNTER.replace("lambda s: s.n < 3", f"lambda s: s.n < {chain}")
-                program = run(self, source + "m = Model(Counter, domains={int: [1]})\n")
+                chain = " + ".join(["s.n"] * n)
+                program = self.counter(f"lambda s: {chain} < 3")
                 if [d.code for d in program.errors] == ["syntax-error"]:
                     continue  # this Python cannot compile it: there is no model to know of
-                self.assertEqual(len(program.models), 1)
-                refused = {d.code for d in program.errors_of(program.models[0])}
-                self.assertLessEqual(refused, {"unsupported"})
-                self.assertEqual(bool(refused), n > 100)
+                self.assertEqual(program.diagnostics, ())
+
+    def test_a_nesting_deeper_than_python_recurses_is_refused(self) -> None:
+        program = self.counter("lambda s: s.n" + "[0]" * 3000 + " < 3")
+        if [d.code for d in program.errors] == ["syntax-error"]:
+            self.skipTest("this Python cannot compile it")
+        self.assertEqual({d.code for d in program.errors_of(program.models[0])}, {"unsupported"})
+
+    def counter(self, invariant: str) -> Program:
+        source = COUNTER.replace("lambda s: s.n < 3", invariant)
+        program = run(self, source + "m = Model(Counter, domains={int: [1]})\n")
+        self.assertLessEqual(len(program.models), 1)
+        return program
 
     def test_many_models_and_actions(self) -> None:
         actions = "".join(

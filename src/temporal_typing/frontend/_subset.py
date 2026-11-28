@@ -214,6 +214,48 @@ class Checker:
         return max((self._expr(scope, n, facts) for n in nodes), default=Level.CONSTANT)
 
     def _expr(self, scope: Scope, node: ast.expr, facts: BodyFacts | None) -> Level:
+        """The level of ``node``. Operands are read by a loop, in source order, so a chain of any length reads."""
+        level = Level.CONSTANT
+        todo = [node]
+        while todo:
+            n = todo.pop()
+            parts = self._operands(scope, n)
+            if parts is None:
+                level = max(level, self._term(scope, n, facts))
+            else:
+                todo.extend(reversed(parts))
+        return level
+
+    def _operands(self, scope: Scope, node: ast.expr) -> list[ast.expr] | None:
+        """What an operator's level is the highest of, its own errors reported; None for any other expression."""
+        if isinstance(node, ast.BoolOp):
+            return node.values
+        if isinstance(node, ast.UnaryOp):
+            if isinstance(node.op, ast.Invert):
+                self.error(scope, node, "unsupported", "~ is not supported")
+            return [node.operand]
+        if isinstance(node, ast.BinOp):
+            if isinstance(node.op, ast.Div):
+                self.error(scope, node, "unsupported", "/ gives a float; use //")
+            elif isinstance(node.op, (ast.MatMult, ast.LShift, ast.RShift)):
+                self.error(scope, node, "unsupported", f"{ast.unparse(node)!r}: this operator is not supported")
+            return [node.left, node.right]
+        if isinstance(node, ast.Compare):
+            for op, right in zip(node.ops, node.comparators, strict=True):
+                if isinstance(op, (ast.Is, ast.IsNot)) and not any(
+                    isinstance(x, ast.Constant) and (x.value is None or isinstance(x.value, bool)) for x in (node.left, right)
+                ):
+                    self.error(scope, node, "unsupported", "is compares with None, True or False only; use ==")
+            return [node.left, *node.comparators]
+        if isinstance(node, ast.IfExp):
+            return [node.test, node.body, node.orelse]
+        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+            return [unstar(e) for e in node.elts]
+        if isinstance(node, ast.Dict):
+            return [*(k for k in node.keys if k is not None), *node.values]
+        return None
+
+    def _term(self, scope: Scope, node: ast.expr, facts: BodyFacts | None) -> Level:
         if isinstance(node, ast.Constant):
             if node.value is None or isinstance(node.value, (bool, int, str)):
                 return Level.CONSTANT
@@ -224,31 +266,6 @@ class Checker:
             return self._name(scope, node)
         if isinstance(node, ast.Attribute):
             return self._attribute(scope, node, facts)
-        if isinstance(node, ast.BoolOp):
-            return self._exprs(scope, node.values, facts)
-        if isinstance(node, ast.UnaryOp):
-            if isinstance(node.op, ast.Invert):
-                self.error(scope, node, "unsupported", "~ is not supported")
-            return self._expr(scope, node.operand, facts)
-        if isinstance(node, ast.BinOp):
-            if isinstance(node.op, ast.Div):
-                self.error(scope, node, "unsupported", "/ gives a float; use //")
-            elif isinstance(node.op, (ast.MatMult, ast.LShift, ast.RShift)):
-                self.error(scope, node, "unsupported", f"{ast.unparse(node)!r}: this operator is not supported")
-            return self._exprs(scope, [node.left, node.right], facts)
-        if isinstance(node, ast.Compare):
-            for op, right in zip(node.ops, node.comparators, strict=True):
-                if isinstance(op, (ast.Is, ast.IsNot)) and not any(
-                    isinstance(x, ast.Constant) and (x.value is None or isinstance(x.value, bool)) for x in (node.left, right)
-                ):
-                    self.error(scope, node, "unsupported", "is compares with None, True or False only; use ==")
-            return self._exprs(scope, [node.left, *node.comparators], facts)
-        if isinstance(node, ast.IfExp):
-            return self._exprs(scope, [node.test, node.body, node.orelse], facts)
-        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
-            return self._exprs(scope, [unstar(e) for e in node.elts], facts)
-        if isinstance(node, ast.Dict):
-            return self._exprs(scope, [*(k for k in node.keys if k is not None), *node.values], facts)
         if isinstance(node, ast.Subscript):
             level = self._expr(scope, node.value, facts)
             s = node.slice
