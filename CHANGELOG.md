@@ -19,7 +19,6 @@
 * A public method that sorts, deletes from or changes nested state in place is warned about as unannotated-mutator
 * The library's vocabulary has one table, _vocab, checked against temporal_typing's exports; levels are a Level enum
 * Diagnostic codes have one source, ir.Code, and a code's severity follows from it; reporting is a module of its own
-* Python 3.15's unpacking in a comprehension, {**d for d in ds} and [*x for x in xs], is read as Python reads it; CI tests 3.15
 
 ## 0.3.0
 
