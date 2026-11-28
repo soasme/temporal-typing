@@ -69,7 +69,9 @@ Done. What 0.4.0 left open, and the known limits it listed.
   `duplicate-module`, as Python has one module of a name.
 - **`@dataclass(slots=True)` above `@spec`** is `misplaced-clause`: the
   class it makes has no clauses at run time, so `clauses_of` and a checker
-  would disagree. `@spec` goes above it.
+  would disagree. `@spec` goes above it. Any other library name used as a
+  decorator (`@State`, `@Init` on a method), which `make fuzz` found
+  accepted, is `misplaced-clause` too.
 - **`typing_extensions` names are checked** against its `__all__`, vendored
   and tested against the installed package.
 - **A chain of operators reads at any length.** `x + x + ... + x` is read by
