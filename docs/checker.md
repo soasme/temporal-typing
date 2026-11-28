@@ -364,8 +364,11 @@ for model in program.models:
 merged along the MRO, with frames inferred, constants bound and domains
 resolved to tuples of values keyed by `"action.param"`.
 `Program.diagnostics_of(model)` and `errors_of(model)` give the diagnostics
-of what the model reads (§1). The front-end has no dependency and runs
-nothing it reads.
+of what the model reads (§1). Every `Model(...)` the files hold is in
+`models`, so each gets a verdict: one whose specification cannot be read has
+`spec` None, and errors. The front-end has no dependency, runs nothing it
+reads, and reads any input in bounded time: what is nested too deeply, or
+holds more than a million values, is refused as `unsupported`.
 
 ## 11. Conformance
 
