@@ -19,6 +19,7 @@ them from source (see ``docs/checker.md`` and ``temporal_typing.frontend``).
 
 from __future__ import annotations
 
+import weakref
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field
 from enum import Enum
@@ -207,14 +208,21 @@ def _refines(mapping: dict[str, Any]) -> Refines[Any]:
     return Refines(**mapping)
 
 
+_CLAUSES: weakref.WeakKeyDictionary[type, Mapping[str, _ClassClause]] = weakref.WeakKeyDictionary()
+
+
 def spec(**clauses: _ClassClause) -> Callable[[_C], _C]:
-    """Attach named class clauses to a class, leaving its type as it is.
+    """Give a class named class clauses, leaving the class as it is.
 
     >>> @spec(init=Init(lambda s: s.x == 0), small=Invariant(lambda s: s.x < 5))
     ... class Counter:
     ...     x: State[int]
+    >>> list(clauses_of(Counter))
+    ['init', 'small']
 
     The names identify clauses in a checker's report and in ``Model``.
+    Nothing is added to the class, so a Protocol stays a Protocol whose
+    members are the ones written in it.
     """
     for name, clause in clauses.items():
         if not isinstance(clause, _ClassClause):
@@ -226,12 +234,21 @@ def spec(**clauses: _ClassClause) -> Callable[[_C], _C]:
     def attach(cls: _C) -> _C:
         if not isinstance(cls, type):
             raise TypeError(f"@spec decorates a class, not {cls!r}")
-        if "__temporal__" in cls.__dict__:
+        if cls in _CLAUSES:
             raise TypeError(f"@spec is applied to {cls.__qualname__} twice")
-        setattr(cls, "__temporal__", frozen)  # noqa: B010 - not an attribute of the class's type
+        _CLAUSES[cls] = frozen
         return cls
 
     return attach
+
+
+def clauses_of(cls: type) -> Mapping[str, _ClassClause]:
+    """The clauses ``@spec`` gave ``cls`` itself, by name; those of its bases are theirs.
+
+    A decorator that replaces the class, as ``@dataclass(slots=True)`` does,
+    goes under ``@spec``, so that ``@spec`` sees the class that is kept.
+    """
+    return _CLAUSES.get(cls, MappingProxyType({}))
 
 
 # ---------------------------------------------------------------------------
@@ -433,6 +450,7 @@ __all__ = [
     "__version__",
     "always",
     "choose",
+    "clauses_of",
     "enabled",
     "eventually",
     "implies",

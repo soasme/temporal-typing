@@ -27,7 +27,11 @@ def reads_global() -> int:
 class Box:
     size = 3
     double = size * 2
-    items = [size for _ in range(2)]
+    items = [size for _ in range(2)]  # E: unknown-name
+    sized = [i for i in range(size)]
+    nested = [[j for j in range(i)] for i in range(size)]
+    global_seen = [LATER for _ in range(size)]
+    unknown_in_class = [missing_name for _ in range(2)]  # E: unknown-name
 
     def area(self) -> int:
         return self.size * width  # E: unknown-name

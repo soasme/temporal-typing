@@ -8,6 +8,7 @@ import symtable
 import warnings
 from collections.abc import Iterator
 
+COMPREHENSIONS = frozenset({"listcomp", "setcomp", "dictcomp", "genexpr"})
 MODULE_NAMES = frozenset(
     {
         "__name__",
@@ -32,10 +33,13 @@ def undefined(tree: ast.Module, source: str, filename: str) -> list[tuple[ast.Na
         warnings.simplefilter("ignore")  # it parses again, and warns again
         table = symtable.symtable(source, filename, "exec")
     bound = {s.get_name() for s in table.get_symbols() if s.is_assigned() or s.is_imported()} | set(_assigned_global(table))
+    out = list(_class_comprehensions(tree, bound))
+    handled = {node.id for node, _ in out}
     missing = {
-        name for name in _globals_read(table) if name not in bound and not hasattr(builtins, name) and name not in MODULE_NAMES
+        name
+        for name in _globals_read(table)
+        if name not in bound and name not in handled and not hasattr(builtins, name) and name not in MODULE_NAMES
     }
-    out: list[tuple[ast.Name, str]] = []
     if missing:  # rare: only now is the tree walked
         reads = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in missing]
         seen: set[str] = set()
@@ -66,12 +70,82 @@ def _top(body: list[ast.stmt]) -> Iterator[ast.stmt]:
 
 
 def _globals_read(table: symtable.SymbolTable) -> Iterator[str]:
-    """Names read anywhere that resolve to the module's scope."""
+    """Names read anywhere that resolve to the module's scope.
+
+    A comprehension in a class body is left to ``_class_comprehensions``:
+    symtable gives it a scope of its own before Python 3.12 and none after.
+    """
     for s in table.get_symbols():
         if s.is_referenced() and (table.get_type() == "module" or s.is_global()):
             yield s.get_name()
     for child in table.get_children():
-        yield from _globals_read(child)
+        if not (table.get_type() == "class" and child.get_name() in COMPREHENSIONS):
+            yield from _globals_read(child)
+
+
+def _classes(body: list[ast.stmt]) -> Iterator[ast.ClassDef]:
+    """Every class statement, found through statements only."""
+    for stmt in body:
+        if isinstance(stmt, ast.ClassDef):
+            yield stmt
+        for name in ("body", "orelse", "finalbody"):
+            inner = getattr(stmt, name, [])
+            if isinstance(inner, list):
+                yield from _classes(inner)
+        for part in [*getattr(stmt, "handlers", []), *getattr(stmt, "cases", [])]:
+            yield from _classes(part.body)
+
+
+def _class_comprehensions(tree: ast.Module, bound: set[str]) -> Iterator[tuple[ast.Name, str]]:
+    """A comprehension in a class body sees the module's names, not the class's, but in its first iterator."""
+    for cls in _classes(tree.body):
+        comps = list(_comprehensions_in(cls.body))
+        if not comps:
+            continue
+        local = {n.id for stmt in cls.body for n in ast.walk(stmt) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+        local |= {stmt.name for stmt in cls.body if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+        for comp in comps:
+            targets = {n.id for g in _generators(comp) for n in ast.walk(g.target) if isinstance(n, ast.Name)}
+            for node in _reads_except(comp, comp.generators[0].iter):
+                name = node.id
+                if name in targets or name in bound or hasattr(builtins, name) or name in MODULE_NAMES:
+                    continue
+                why = ": a comprehension in a class body does not see the class's names" if name in local else ""
+                yield node, f"{name!r} is not defined{why}"
+
+
+Comprehension = ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp
+
+
+def _comprehensions_in(body: list[ast.stmt]) -> Iterator[Comprehension]:
+    """The outermost comprehensions a class body runs: not those in its methods, lambdas or nested classes."""
+    stack: list[ast.AST] = list(body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            stack.extend(node.decorator_list)
+        elif isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            yield node
+        elif not isinstance(node, ast.Lambda):
+            stack.extend(ast.iter_child_nodes(node))
+
+
+def _generators(comp: ast.AST) -> Iterator[ast.comprehension]:
+    for n in ast.walk(comp):
+        if isinstance(n, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            yield from n.generators
+
+
+def _reads_except(comp: ast.AST, skip: ast.AST) -> Iterator[ast.Name]:
+    """Names read in ``comp``: not in ``skip``, which runs in the class, nor in lambdas, which symtable sees."""
+    stack: list[ast.AST] = [comp]
+    while stack:
+        node = stack.pop()
+        if node is skip or isinstance(node, ast.Lambda):
+            continue
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            yield node
+        stack.extend(ast.iter_child_nodes(node))
 
 
 def _before_binding(tree: ast.Module, bound: set[str]) -> list[tuple[ast.Name, str]]:

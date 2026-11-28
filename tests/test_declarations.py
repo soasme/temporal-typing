@@ -35,6 +35,7 @@ from temporal_typing import (
     State,
     Symmetry,
     Where,
+    clauses_of,
     spec,
 )
 
@@ -156,10 +157,12 @@ class TestSpec(unittest.TestCase):
         class Counter:
             x: State[int]
 
-        self.assertEqual(dict(Counter.__temporal__), {"init": init, "small": small})  # type: ignore[attr-defined]
-        self.assertEqual(list(Counter.__temporal__), ["init", "small"])  # type: ignore[attr-defined]
+        self.assertEqual(dict(clauses_of(Counter)), {"init": init, "small": small})
+        self.assertEqual(list(clauses_of(Counter)), ["init", "small"])
         with self.assertRaises(TypeError):
-            Counter.__temporal__["x"] = init  # type: ignore[attr-defined]
+            clauses_of(Counter)["x"] = init  # type: ignore[index]
+        self.assertNotIn("__temporal__", vars(Counter))
+        self.assertEqual(dict(clauses_of(int)), {})
 
     def test_spec_takes_class_clauses_only(self) -> None:
         bad: object
@@ -172,7 +175,7 @@ class TestSpec(unittest.TestCase):
         class All:
             pass
 
-        self.assertEqual(len(All.__temporal__), len(CLASS_CLAUSES))  # type: ignore[attr-defined]
+        self.assertEqual(len(clauses_of(All)), len(CLASS_CLAUSES))
 
     def test_spec_decorates_classes_only_once(self) -> None:
         with self.assertRaisesRegex(TypeError, "decorates a class"):
@@ -193,8 +196,8 @@ class TestSpec(unittest.TestCase):
         class Sub(Base):
             pass
 
-        self.assertEqual(list(Sub.__temporal__), ["b"])  # type: ignore[attr-defined]
-        self.assertEqual(list(Base.__temporal__), ["a"])  # type: ignore[attr-defined]
+        self.assertEqual(list(clauses_of(Sub)), ["b"])
+        self.assertEqual(list(clauses_of(Base)), ["a"])
 
     def test_spec_leaves_a_protocol_structural(self) -> None:
         @spec(init=Init(never), small=Invariant(never))
@@ -211,6 +214,7 @@ class TestSpec(unittest.TestCase):
                 self.x += 1
 
         self.assertIsInstance(Impl(), Counter)
+        self.assertEqual(list(clauses_of(Counter)), ["init", "small"])
 
     def test_spec_works_with_dataclasses_in_either_order(self) -> None:
         @spec(i=Init(never))
@@ -232,7 +236,7 @@ class TestSpec(unittest.TestCase):
         class S:
             x: State[int] = 0
 
-        self.assertIn("i", S.__temporal__)  # type: ignore[attr-defined]
+        self.assertIn("i", clauses_of(S))
         self.assertEqual(S().x, 0)
 
 
