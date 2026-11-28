@@ -3,18 +3,42 @@
 from __future__ import annotations
 
 import ast
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from . import ir
 from ._load import Def, Lib, Module, Std, Unresolved
 from ._report import Unsupported
-from ._shared import Members, RawClass, RawMethod, arg_names, bind, check_predicate, check_wheres, predicate_expr
-from ._subset import Scope, drop_docstring, fields_written, is_ellipsis_body
+from ._subset import BodyFacts, Members, fields_written
+from ._syntax import arity, drop_docstring, is_ellipsis_body, param_names, positional, receiver
+from ._types import Annotation
 from ._vocab import CLAUSES, Level
 
 if TYPE_CHECKING:
     from ._scan import Scanner
+
+
+@dataclass
+class RawMethod:
+    name: str
+    node: ast.FunctionDef
+    annotation: Annotation
+    is_property: bool
+    decorated: bool
+
+
+@dataclass
+class RawClass:
+    d: Def
+    clauses: dict[str, tuple[str, ast.Call]] = field(default_factory=dict)
+    fields: dict[str, tuple[ast.AnnAssign, Annotation]] = field(default_factory=dict)
+    methods: dict[str, RawMethod] = field(default_factory=dict)
+    bases: list[Def] = field(default_factory=list)
+    unread: list[tuple[ast.expr, str]] = field(default_factory=list)
+    """Bases imported from modules no search root holds."""
+    is_protocol: bool = False
+    declares: bool = False
 
 
 class SpecBuild:
@@ -25,7 +49,7 @@ class SpecBuild:
         self.members = Members()
         self.constants: dict[str, ir.Field] = {}
         self.variables: dict[str, ir.Field] = {}
-        self.clauses: dict[str, tuple[ir.Clause, Module]] = {}
+        self.clauses: dict[str, ir.Clause] = {}
         self.methods: dict[str, tuple[RawMethod, Module]] = {}
         self.primed_of: dict[str, set[str]] = {}
 
@@ -56,7 +80,7 @@ class SpecBuild:
             is_protocol=is_protocol,
             constants=MappingProxyType(self.constants),
             variables=MappingProxyType(self.variables),
-            clauses=MappingProxyType({k: c for k, (c, _) in self.clauses.items()}),
+            clauses=MappingProxyType(self.clauses),
             actions=MappingProxyType(actions),
             operators=MappingProxyType(operators),
             refinements=MappingProxyType(refinements),
@@ -73,7 +97,7 @@ class SpecBuild:
                 continue
             p = s.types.predicate(module, call, kind)
             if p is not None:
-                self.clauses[name] = (ir.Clause(kind, name, p), module)  # type: ignore[arg-type]
+                self.clauses[name] = ir.Clause(kind, name, p)  # type: ignore[arg-type]
         for name, (stmt, a) in raw.fields.items():
             if a.type is None:
                 continue
@@ -123,7 +147,7 @@ class SpecBuild:
             return True, None
 
     def check_names(self) -> None:
-        for name, (clause, _) in self.clauses.items():
+        for name, clause in self.clauses.items():
             if name in self.members.kinds or name in self.methods:
                 self.s.report.add(clause.predicate.location, "duplicate-clause", f"the clause {name!r} has the name of a member")
 
@@ -163,10 +187,7 @@ class SpecBuild:
                 kinds[name] = "method"
                 for n, call, cmod in metas:
                     s.error(cmod, call, "misplaced-clause", f"{n} without Action: mark {name} as an action with Action(...)")
-            fn = m.node
-            a = fn.args
-            total = len(a.posonlyargs) + len(a.args) - 1
-            self.members.arities[name] = (total - len(a.defaults), total + len(a.kwonlyargs))
+            self.members.arities[name] = arity(m.node, method=True)
         for name, kind in kinds.items():
             if kind != "refinement":
                 self.members.kinds[name] = kind
@@ -183,21 +204,12 @@ class SpecBuild:
                     actions[name] = built
             elif role in ("operator", "property"):
                 params = s.types.params(mod, m.node, skip_receiver=True)
-                receiver = m.node.args.args[0].arg if m.node.args.args else "self"
                 if not is_ellipsis_body(m.node.body):
-                    scope = Scope(
-                        mod,
-                        f"the Pure operator {name}",
-                        Level.CONSTANT,
-                        self.members,
-                        receiver,
-                        {p.name: Level.CONSTANT for p in params},
-                    )
-                    facts = s.checker.body(scope, m.node.body, writes_allowed=False)
+                    facts = self.method_body(mod, m.node, f"the Pure operator {name}", writes=False)
                     facts_of[name] = (facts.writes, facts.calls)
                 returns = m.annotation.type
                 if returns is not None:
-                    check_wheres(s, returns, f"{name}'s result")
+                    s.checker.wheres(returns, f"{name}'s result")
                 operators[name] = ir.Operator(name, tuple(params), returns, m.node, m.is_property, True, mod.at(m.node), mod.name)
         # Helpers an action or operator calls are checked as bodies too.
         pending = {c for _, calls in facts_of.values() for c in calls if kinds.get(c) == "method"}
@@ -207,11 +219,7 @@ class SpecBuild:
                 continue
             m, mod = merged[name][-1]
             params = s.types.params(mod, m.node, skip_receiver=True)
-            receiver = m.node.args.args[0].arg if m.node.args.args else "self"
-            scope = Scope(
-                mod, f"the method {name}", Level.CONSTANT, self.members, receiver, {p.name: Level.CONSTANT for p in params}
-            )
-            facts = s.checker.body(scope, m.node.body, writes_allowed=True)
+            facts = self.method_body(mod, m.node, f"the method {name}", writes=True)
             facts_of[name] = (facts.writes, facts.calls)
             operators[name] = ir.Operator(
                 name, tuple(params), m.annotation.type, m.node, m.is_property, False, mod.at(m.node), mod.name
@@ -249,15 +257,14 @@ class SpecBuild:
         m, mod = chain[-1]
         fn = m.node
         params = s.types.params(mod, fn, skip_receiver=True)
-        names = set(arg_names(fn)[1:])
+        names = set(param_names(fn)[1:])
         for base, _ in chain[:-1]:
-            base_names = [p.arg for p in [*base.node.args.posonlyargs, *base.node.args.args][1:]]
-            if base_names != [p.arg for p in [*fn.args.posonlyargs, *fn.args.args][1:]]:
+            base_names = [p.arg for p in positional(base.node)[1:]]
+            if base_names != [p.arg for p in positional(fn)[1:]]:
                 s.error(
                     mod, fn, "bad-binding", f"{name} overrides {name} of a base with other parameters ({', '.join(base_names)})"
                 )
-        receiver = fn.args.args[0].arg if fn.args.args else None
-        if receiver is None:
+        if receiver(fn) is None:
             s.error(mod, fn, "unsupported", f"the action {name} takes self")
             return None
         requires: list[ir.Predicate] = []
@@ -288,40 +295,30 @@ class SpecBuild:
                     if not call.args and all(k.arg == "description" for k in call.keywords):
                         continue
                     predicate = s.types.predicate(rmod, call, "Action")
-                    if predicate is not None and bind(s, predicate, receiver=True, allowed=names, label=f"the Action of {name}"):
-                        receiver_name = predicate.params[0]
-                        scope = Scope(
-                            rmod,
-                            f"the Action of {name}",
-                            Level.ACTION,
-                            self.members,
-                            receiver_name,
-                            {n: Level.CONSTANT for n in predicate.params[1:]},
-                        )
-                        check_predicate(s, scope, predicate)
-                        primed |= self.primed(predicate, receiver_name)
+                    label = f"the Action of {name}"
+                    if predicate is not None and s.checker.bind(predicate, state=True, allowed=names, label=label):
+                        bound = dict.fromkeys(predicate.params[1:], Level.CONSTANT)
+                        s.checker.predicate(predicate, label, Level.ACTION, self.members, state=True, names=bound)
+                        primed |= self.primed(predicate, predicate.params[0])
                     continue
                 pred = s.types.predicate(rmod, call, kind)
                 if pred is None:
                     continue
                 allowed = names | ({"result"} if kind == "Ensures" else set())
-                if bind(s, pred, receiver=True, allowed=allowed, label=f"the {kind} of {name}"):
+                label = f"the {kind} of {name}"
+                if s.checker.bind(pred, state=True, allowed=allowed, label=label):
                     limit = Level.STATE if kind == "Requires" else Level.ACTION
                     bound = {n: Level.ACTION if n == "result" else Level.CONSTANT for n in pred.params[1:]}
-                    scope = Scope(rmod, f"the {kind} of {name}", limit, self.members, pred.params[0], bound)
-                    check_predicate(s, scope, pred)
+                    s.checker.predicate(pred, label, limit, self.members, state=True, names=bound)
                 (requires if kind == "Requires" else ensures).append(pred)
         for p in params:
-            check_wheres(s, p.type, f"{name}'s parameter {p.name}")
-        check_wheres(s, returns, f"{name}'s result")
+            s.checker.wheres(p.type, f"{name}'s parameter {p.name}")
+        s.checker.wheres(returns, f"{name}'s result")
         body: tuple[ast.stmt, ...] | None = None
         body_owner = next(((raw, rmod) for raw, rmod in reversed(chain) if not is_ellipsis_body(raw.node.body)), None)
         if body_owner is not None:
             braw, bmod = body_owner
-            scope = Scope(
-                bmod, f"the body of {name}", Level.CONSTANT, self.members, receiver, {p.name: Level.CONSTANT for p in params}
-            )
-            facts = s.checker.body(scope, braw.node.body, writes_allowed=True)
+            facts = self.method_body(bmod, braw.node, f"the body of {name}", writes=True)
             facts_of[name] = (facts.writes, facts.calls)
             body = tuple(braw.node.body)
         elif predicate is None:
@@ -363,9 +360,9 @@ class SpecBuild:
             self.s.error(module, call, "bad-clause", "Modifies takes variable names only")
         return tuple(names)
 
-    def primed(self, p: ir.Predicate, receiver: str) -> set[str]:
+    def primed(self, p: ir.Predicate, state: str) -> set[str]:
         out: set[str] = set()
-        expr = predicate_expr(self.s, p)
+        expr = self.s.checker.predicate_expr(p)
         if expr is None:
             return out
         module = self.s.loader.by_name[p.module]
@@ -374,7 +371,7 @@ class SpecBuild:
                 b = self.s.loader.resolve(module, node.func)
                 if isinstance(b, Lib) and b.name == "prime":
                     for inner in ast.walk(node):
-                        if isinstance(inner, ast.Attribute) and isinstance(inner.value, ast.Name) and inner.value.id == receiver:
+                        if isinstance(inner, ast.Attribute) and isinstance(inner.value, ast.Name) and inner.value.id == state:
                             if self.members.kind(inner.attr) in ("state", "ghost"):
                                 out.add(inner.attr)
                             elif self.members.kind(inner.attr) in ("property", "operator"):
@@ -433,10 +430,10 @@ class SpecBuild:
             m, mod = chain[-1]
             if is_ellipsis_body(m.node.body):
                 continue
-            receiver = m.node.args.args[0].arg if m.node.args.args else None
-            if receiver is None:
+            state = receiver(m.node)
+            if state is None:
                 continue
-            for target in fields_written(m.node.body, receiver):
+            for target in fields_written(m.node.body, state):
                 if self.members.kind(target) in ("state", "ghost"):
                     self.s.error(
                         mod,
@@ -445,6 +442,11 @@ class SpecBuild:
                         f"{name} changes {target} but is not an action, so no check covers it; mark it with Action() or make it private",
                     )
                     break
+
+    def method_body(self, module: Module, fn: ast.FunctionDef, label: str, *, writes: bool) -> BodyFacts:
+        """Check a method's body: its first parameter the state, the others bound."""
+        names = param_names(fn)
+        return self.s.checker.body(module, fn.body, label, self.members, names[0] if names else None, names[1:], writes=writes)
 
     # -- refinements ------------------------------------------------------
 
@@ -476,7 +478,7 @@ class SpecBuild:
             if not (isinstance(call, ast.Call) and isinstance(cb, Lib) and cb.name == "Refines") or call.args:
                 s.error(mod, m.node, "unsupported", f"{name}'s body is one statement: return Refines(name=expression, ...)")
                 continue
-            receiver = m.node.args.args[0].arg if m.node.args.args else "self"
+            state = receiver(m.node) or "self"
             mapping: dict[str, ast.expr] = {}
             for kw in call.keywords:
                 if kw.arg is None:
@@ -485,8 +487,7 @@ class SpecBuild:
                 if kw.arg not in target.constants and kw.arg not in target.variables:
                     s.error(mod, kw.value, "unknown-name", f"{target.name} has no constant or variable {kw.arg!r}")
                     continue
-                scope = Scope(mod, f"the refinement mapping of {kw.arg}", Level.STATE, self.members, receiver)
-                s.checker.expression(scope, kw.value)
+                s.checker.expression(mod, kw.value, f"the refinement mapping of {kw.arg}", Level.STATE, self.members, state)
                 mapping[kw.arg] = kw.value
             for v in target.variables:
                 if v not in mapping:
@@ -494,7 +495,7 @@ class SpecBuild:
             for c in target.constants:
                 if c not in mapping:
                     if c in self.constants:
-                        mapping[c] = ast.Attribute(ast.Name(receiver, ast.Load()), c, ast.Load())
+                        mapping[c] = ast.Attribute(ast.Name(state, ast.Load()), c, ast.Load())
                     else:
                         s.error(mod, m.node, "missing-mapping", f"{name} does not say what {target.name}'s constant {c} is")
             out[name] = ir.Refinement(name, target.qualname, MappingProxyType(mapping), mod.at(m.node), mod.name)
@@ -504,32 +505,25 @@ class SpecBuild:
 
     def check_clauses(self) -> None:
         s = self.s
-        for name, (clause, module) in self.clauses.items():
+        for name, clause in self.clauses.items():
             p = clause.predicate
             if len(p.params) != 1:
                 s.report.add(p.location, "bad-binding", f"the {clause.kind} {name} takes one parameter, the state")
                 continue
-            scope = Scope(
-                module,
-                f"the {clause.kind} {name}",
-                CLAUSES[clause.kind],
-                self.members,
-                p.params[0],
-                fairness=clause.kind == "Fairness",
-            )
-            check_predicate(s, scope, p)
+            label = f"the {clause.kind} {name}"
+            s.checker.predicate(p, label, CLAUSES[clause.kind], self.members, state=True, fairness=clause.kind == "Fairness")
         for f in [*self.constants.values(), *self.variables.values()]:
-            check_wheres(s, f.type, f.name)
+            s.checker.wheres(f.type, f.name)
 
     def check_init(self) -> None:
         mentioned: set[str] = set()
-        for clause, _ in self.clauses.values():
+        for clause in self.clauses.values():
             if clause.kind != "Init" or not clause.predicate.params:
                 continue
-            expr = predicate_expr(self.s, clause.predicate)
-            receiver = clause.predicate.params[0]
+            expr = self.s.checker.predicate_expr(clause.predicate)
+            state = clause.predicate.params[0]
             for node in ast.walk(expr) if expr is not None else ():
-                if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == receiver:
+                if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == state:
                     mentioned.add(node.attr)
                     if self.members.kind(node.attr) in ("property", "operator"):
                         mentioned |= set(self.variables)

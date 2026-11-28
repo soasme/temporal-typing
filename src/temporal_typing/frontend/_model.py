@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING
 from . import ir
 from ._load import Builtin, Def, Module, Unresolved
 from ._report import Unsupported
-from ._shared import Members, check_predicate
-from ._subset import Scope
+from ._subset import Members
+from ._syntax import arity
 from ._vocab import MODEL_FIELDS, Level
 
 if TYPE_CHECKING:
@@ -253,9 +253,8 @@ class ModelBuild:
         for name, op in spec.operators.items():
             if op.is_pure:
                 members.kinds[name] = "property" if op.is_property else "operator"
-                members.arities[name] = (len(op.params), len(op.params))
-        scope = Scope(self.s.loader.by_name[p.module], f"the model's {label}", limit, members, p.params[0])
-        check_predicate(self.s, scope, p)
+                members.arities[name] = arity(op.node, method=True)
+        self.s.checker.predicate(p, f"the model's {label}", limit, members, state=True)
         return p
 
     # -- domains ----------------------------------------------------------

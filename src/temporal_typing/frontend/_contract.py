@@ -1,0 +1,66 @@
+"""Building a contract: a module-level function's Requires and Ensures, and its body, checked."""
+
+from __future__ import annotations
+
+import ast
+from typing import TYPE_CHECKING
+
+from . import ir
+from ._load import Def
+from ._syntax import param_names
+from ._vocab import CLAUSES, Level
+
+if TYPE_CHECKING:
+    from ._scan import Scanner
+
+
+def build_contract(scanner: Scanner, d: Def) -> ir.Contract | None:
+    """The contract of the function ``d``, or None if it has no ``Requires`` or ``Ensures``."""
+    fn = d.node
+    assert isinstance(fn, ast.FunctionDef)
+    module = d.module
+    if fn.returns is None:
+        return None
+    a = scanner.types.annotation(module, fn.returns)
+    clauses = [(name, call) for name, call in a.meta]
+    if not any(name in ("Requires", "Ensures") for name, _ in clauses):
+        for name, call in clauses:
+            where = "in the class's @spec" if name in CLAUSES else "on an action method"
+            scanner.error(module, call, "misplaced-clause", f"{name} goes {where}, not on a function")
+        return None
+    for name, call in clauses:
+        if name not in ("Requires", "Ensures"):
+            scanner.error(module, call, "misplaced-clause", f"a function takes Requires and Ensures, not {name}")
+    params = scanner.types.params(module, fn, skip_receiver=False)
+    names = set(param_names(fn))
+    requires: list[ir.Predicate] = []
+    ensures: list[ir.Predicate] = []
+    for name, call in clauses:
+        if name not in ("Requires", "Ensures"):
+            continue
+        pred = scanner.types.predicate(module, call, name)
+        if pred is None:
+            continue
+        allowed = names | ({"result"} if name == "Ensures" else set())
+        label = f"the {name} of {fn.name}"
+        if scanner.checker.bind(pred, state=False, allowed=allowed, label=label):
+            scanner.checker.predicate(pred, label, Level.CONSTANT, names=dict.fromkeys(pred.params, Level.CONSTANT))
+        (requires if name == "Requires" else ensures).append(pred)
+    for p in params:
+        scanner.checker.wheres(p.type, f"{fn.name}'s parameter {p.name}")
+    returns = a.type or ir.TypeRef("none")
+    scanner.checker.wheres(returns, f"{fn.name}'s result")
+    scanner.checker.function(d)
+    contract = ir.Contract(
+        fn.name,
+        d.qualname,
+        module.display,
+        module.name,
+        tuple(params),
+        returns,
+        tuple(requires),
+        tuple(ensures),
+        fn,
+        module.at(fn),
+    )
+    return contract

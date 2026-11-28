@@ -11,13 +11,13 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Protocol
 
 from ._load import Builtin, Def, Lib, Loader, Module, Unresolved
 from ._report import Report
+from ._syntax import arity, drop_docstring, param_names, unstar
 from ._types import class_kind, enum_members
 from ._vocab import FAIRNESS_PRIMITIVES, TEMPORAL_PRIMITIVES, Level
-from .ir import Code
+from .ir import Code, Predicate, TypeRef
 
 BUILTIN_ARITY: dict[str, tuple[int, int | None]] = {
     "len": (1, 1),
@@ -79,16 +79,24 @@ MUTATORS = frozenset(
 FRESH_CALLS = frozenset({"list", "tuple", "set", "frozenset", "dict", "sorted"})
 
 
-class Members(Protocol):
-    """What a receiver ``s`` or ``self`` has: the kind of each member, and an operator's or action's arity."""
+@dataclass
+class Members:
+    """What the state ``s`` or ``self`` has: each member's kind, and the arity of each one called."""
 
-    def kind(self, name: str) -> str | None: ...
+    kinds: dict[str, str] = field(default_factory=dict)
+    arities: dict[str, tuple[int, int]] = field(default_factory=dict)
 
-    def arity(self, name: str) -> tuple[int, int]: ...
+    def kind(self, name: str) -> str | None:
+        return self.kinds.get(name)
+
+    def arity(self, name: str) -> tuple[int, int]:
+        return self.arities.get(name, (0, 0))
 
 
 @dataclass
 class Scope:
+    """Where an expression or body is checked: built by ``Checker`` alone."""
+
     module: Module
     label: str
     limit: Level
@@ -119,11 +127,70 @@ class Checker:
     def error(self, scope: Scope, node: ast.AST, code: Code, message: str) -> None:
         self.report.add(scope.module.at(node), code, message)
 
-    # -- expressions ------------------------------------------------------
+    # -- predicates -------------------------------------------------------
 
-    def expression(self, scope: Scope, node: ast.expr) -> Level:
-        """Check ``node`` and give its level."""
-        return self._expr(scope, node, facts=None)
+    def bind(self, p: Predicate, *, state: bool, allowed: set[str], label: str) -> bool:
+        """Whether a predicate's parameters bind: the state first if ``state``, then names in ``allowed``."""
+        params = list(p.params)
+        ok = True
+        if state:
+            if not params:
+                self.report.add(p.location, "bad-binding", f"{label} takes the state as its first parameter")
+                return False
+            params = params[1:]
+        for name in params:
+            if name not in allowed:
+                want = ", ".join(sorted(allowed)) or "nothing else"
+                self.report.add(p.location, "bad-binding", f"{label}: the parameter {name!r} binds nothing; it may take {want}")
+                ok = False
+        if len(set(p.params)) != len(p.params):
+            self.report.add(p.location, "bad-binding", f"{label} names a parameter twice")
+            ok = False
+        return ok
+
+    def predicate_expr(self, p: Predicate) -> ast.expr | None:
+        """A predicate's expression: the lambda's body, or the function's one ``return``."""
+        if isinstance(p.node, ast.Lambda):
+            return p.node.body
+        body = drop_docstring(p.node.body)
+        if len(body) == 1 and isinstance(body[0], ast.Return) and body[0].value is not None:
+            return body[0].value
+        self.report.add(p.location, "unsupported", f"the predicate function {p.node.name} is one return statement")
+        return None
+
+    def predicate(
+        self,
+        p: Predicate,
+        label: str,
+        limit: Level,
+        members: Members | None = None,
+        *,
+        state: bool = False,
+        names: dict[str, Level] | None = None,
+        fairness: bool = False,
+    ) -> None:
+        """Check a predicate, its first parameter the state if ``state``, ``names`` its other parameters."""
+        expr = self.predicate_expr(p)
+        if expr is not None:
+            receiver = p.params[0] if state else None
+            scope = Scope(self.loader.by_name[p.module], label, limit, members, receiver, dict(names or {}), fairness)
+            self._expr(scope, expr, facts=None)
+
+    def wheres(self, t: TypeRef, label: str) -> None:
+        """Check each ``Where`` on ``t`` and on the types inside it."""
+        for w in t.wheres:
+            if len(w.params) != 1:
+                self.report.add(w.location, "bad-binding", f"a Where on {label} takes one parameter, the value")
+                continue
+            self.predicate(w, f"the Where on {label}", Level.CONSTANT, names={w.params[0]: Level.CONSTANT})
+        for arg in t.args:
+            self.wheres(arg, label)
+
+    def expression(self, module: Module, node: ast.expr, label: str, limit: Level, members: Members, receiver: str) -> Level:
+        """Check an expression over the state ``receiver``, and give its level."""
+        return self._expr(Scope(module, label, limit, members, receiver), node, facts=None)
+
+    # -- expressions ------------------------------------------------------
 
     def _raise_to(self, scope: Scope, node: ast.AST, level: Level) -> Level:
         if level > scope.limit:
@@ -381,8 +448,9 @@ class Checker:
             if node.keywords:
                 self.error(scope, node, "unsupported", f"call {b.name} with positional arguments")
             a = b.node.args
-            total = len(a.posonlyargs) + len(a.args)
-            self._arity(scope, node, b.name, total - len(a.defaults), total)
+            if a.vararg or a.kwarg or a.kwonlyargs:
+                self.report.add(b.module.at(b.node), "unsupported", f"{b.name} takes plain parameters only")
+            self._arity(scope, node, b.name, *arity(b.node, method=False))
             self.function(b)
             return self._args(scope, node, facts)
         if isinstance(func, ast.Attribute) and b is None:
@@ -511,30 +579,31 @@ class Checker:
     # -- bodies -----------------------------------------------------------
 
     def function(self, d: Def) -> None:
-        """Check a module-level function a predicate or body calls, once."""
+        """Check a module-level function's body, once: a contract's, or one a predicate or body calls."""
         with self.report.unit(f"def:{d.qualname}", d.module.at(d.node)):
-            self._function(d)
+            fn = d.node
+            assert isinstance(fn, ast.FunctionDef)
+            if id(fn) not in self.checked_functions:
+                self.checked_functions.add(id(fn))
+                self.body(d.module, fn.body, f"the function {d.name}", params=param_names(fn), writes=False)
 
-    def _function(self, d: Def) -> None:
-        assert isinstance(d.node, ast.FunctionDef)
-        key = id(d.node)
-        if key in self.checked_functions:
-            return
-        self.checked_functions.add(key)
-        a = d.node.args
-        if a.vararg or a.kwarg or a.kwonlyargs:
-            self.report.add(d.module.at(d.node), "unsupported", f"{d.name} takes plain parameters only")
-        names = {p.arg: Level.CONSTANT for p in [*a.posonlyargs, *a.args]}
-        scope = Scope(d.module, f"the function {d.name}", Level.CONSTANT, names=names, in_body=True)
-        self.body(scope, d.node.body, writes_allowed=False)
-
-    def body(self, scope: Scope, stmts: list[ast.stmt], *, writes_allowed: bool) -> BodyFacts:
-        """Check a body; ``scope.names`` holds its parameters."""
+    def body(
+        self,
+        module: Module,
+        stmts: list[ast.stmt],
+        label: str,
+        members: Members | None = None,
+        receiver: str | None = None,
+        params: list[str] | None = None,
+        *,
+        writes: bool,
+    ) -> BodyFacts:
+        """Check a body, with ``params`` its parameters; it may write the state ``receiver`` if ``writes``."""
         facts = BodyFacts()
-        scope.in_body = True
-        scope.writes = writes_allowed
-        scope.limit = Level.TEMPORAL  # levels are a predicate's notion; a body is checked for its constructs
-        scope.locals = {name: "param" for name in scope.names}
+        names = dict.fromkeys(params or [], Level.CONSTANT)
+        # Levels are a predicate's notion; a body is checked for its constructs.
+        scope = Scope(module, label, Level.TEMPORAL, members, receiver, names, in_body=True, writes=writes)
+        scope.locals = dict.fromkeys(names, "param")
         self._block(scope, drop_docstring(stmts), facts, wrote=False)
         return facts
 
@@ -726,35 +795,6 @@ class Checker:
             return Level.CONSTANT
         self.error(scope, node, "unsupported", f"changing {ast.unparse(value)} in place is not supported")
         return Level.CONSTANT
-
-
-def drop_docstring(stmts: list[ast.stmt]) -> list[ast.stmt]:
-    if (
-        stmts
-        and isinstance(stmts[0], ast.Expr)
-        and isinstance(stmts[0].value, ast.Constant)
-        and isinstance(stmts[0].value.value, str)
-    ):
-        return stmts[1:]
-    return stmts
-
-
-def unstar(e: ast.expr) -> ast.expr:
-    """What ``*e`` unpacks, or ``e``."""
-    return e.value if isinstance(e, ast.Starred) else e
-
-
-def is_ellipsis_body(stmts: list[ast.stmt]) -> bool:
-    """``...``, with or without a docstring: the method has no body."""
-    rest = drop_docstring(stmts)
-    if not rest:
-        return True  # a docstring alone
-    return (
-        len(rest) == 1
-        and isinstance(rest[0], ast.Expr)
-        and isinstance(rest[0].value, ast.Constant)
-        and rest[0].value.value is Ellipsis
-    )
 
 
 def _is_fresh(value: ast.expr) -> bool:

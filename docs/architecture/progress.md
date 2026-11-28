@@ -53,3 +53,25 @@ changes ([ADR 0001](adr/0001-behaviour-oracle.md)).
 - `_values.py` keeps `Values` only; `Types` no longer holds a `Values` it
   never used.
 - Oracle: 0 of 3,031 fingerprints change.
+
+## 5. `_shared.py` is gone: the checker checks predicates, and builds its own scopes
+
+- `Checker` gains `bind`, `predicate`, `predicate_expr`, `wheres`,
+  `expression` and `body`, each of which builds the `Scope` it needs; no
+  caller makes or changes a `Scope` any more. `Members` is one dataclass,
+  not a Protocol and a dataclass.
+- `_syntax.py` holds what was read inline: `receiver`, `positional`,
+  `param_names`, `arity`, `drop_docstring`, `is_ellipsis_body`, `unstar`,
+  `unquote`.
+- A contract is built by `_contract.build_contract`, and its body checked by
+  `Checker.function`, once, like any function a predicate calls; the
+  scanner no longer reaches into the checker. Whether a called function
+  takes plain parameters is checked where it is called.
+- `RawClass` and `RawMethod` live with their consumer, `_spec`.
+- Behaviour change, intended: a body binds all its parameters, typed or
+  not, and an action body inherited from a base reads the base's own
+  parameter names; a method's arity counts the parameters a call can give
+  by position. Oracle: 66 of 3,031 fingerprints change: 96 cascading
+  `unknown-name` errors for a parameter whose type was already an error
+  are gone, and 7 mutations of a parameter get the message for that. No
+  model's verdict changes, and no other part of the IR.

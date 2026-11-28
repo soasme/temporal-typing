@@ -5,15 +5,15 @@ from __future__ import annotations
 import ast
 
 from . import ir
+from ._contract import build_contract
 from ._load import Builtin, Def, Lib, Loader, Module, Std, Unresolved
 from ._model import ModelBuild
 from ._report import Report
-from ._shared import RawClass, RawMethod, arg_names, bind, check_predicate, check_wheres
-from ._spec import SpecBuild
-from ._subset import Checker, Scope
+from ._spec import RawClass, RawMethod, SpecBuild
+from ._subset import Checker
 from ._types import Annotation, Types
 from ._values import Values
-from ._vocab import CLAUSES, Level, clause_list
+from ._vocab import CLAUSES, clause_list
 
 
 class Scanner:
@@ -214,67 +214,10 @@ class Scanner:
 
     def _contract(self, d: Def) -> ir.Contract | None:
         key = id(d.node)
-        if key in self.contracts:
-            return self.contracts[key]
-        self.contracts[key] = None
-        fn = d.node
-        assert isinstance(fn, ast.FunctionDef)
-        module = d.module
-        if fn.returns is None:
-            return None
-        a = self.types.annotation(module, fn.returns)
-        clauses = [(name, call) for name, call in a.meta]
-        if not any(name in ("Requires", "Ensures") for name, _ in clauses):
-            for name, call in clauses:
-                where = "in the class's @spec" if name in CLAUSES else "on an action method"
-                self.error(module, call, "misplaced-clause", f"{name} goes {where}, not on a function")
-            return None
-        for name, call in clauses:
-            if name not in ("Requires", "Ensures"):
-                self.error(module, call, "misplaced-clause", f"a function takes Requires and Ensures, not {name}")
-        params = self.types.params(module, fn, skip_receiver=False)
-        names = set(arg_names(fn))
-        requires: list[ir.Predicate] = []
-        ensures: list[ir.Predicate] = []
-        for name, call in clauses:
-            if name not in ("Requires", "Ensures"):
-                continue
-            pred = self.types.predicate(module, call, name)
-            if pred is None:
-                continue
-            allowed = names | ({"result"} if name == "Ensures" else set())
-            if bind(self, pred, receiver=False, allowed=allowed, label=f"the {name} of {fn.name}"):
-                scope = Scope(
-                    self.loader.by_name.get(pred.module, module),
-                    f"the {name} of {fn.name}",
-                    Level.CONSTANT,
-                    names={n: Level.CONSTANT for n in pred.params},
-                )
-                check_predicate(self, scope, pred)
-            (requires if name == "Requires" else ensures).append(pred)
-        for p in params:
-            check_wheres(self, p.type, f"{fn.name}'s parameter {p.name}")
-        returns = a.type or ir.TypeRef("none")
-        check_wheres(self, returns, f"{fn.name}'s result")
-        scope = Scope(
-            module, f"the function {fn.name}", Level.CONSTANT, names={p.name: Level.CONSTANT for p in params}, in_body=True
-        )
-        self.checker.checked_functions.add(id(fn))
-        self.checker.body(scope, fn.body, writes_allowed=False)
-        contract = ir.Contract(
-            fn.name,
-            d.qualname,
-            module.display,
-            module.name,
-            tuple(params),
-            returns,
-            tuple(requires),
-            tuple(ensures),
-            fn,
-            module.at(fn),
-        )
-        self.contracts[key] = contract
-        return contract
+        if key not in self.contracts:
+            self.contracts[key] = None
+            self.contracts[key] = build_contract(self, d)
+        return self.contracts[key]
 
     # -- models -----------------------------------------------------------
 
