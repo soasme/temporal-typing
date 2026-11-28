@@ -520,7 +520,7 @@ class Checker:
 
     def function(self, d: Def) -> None:
         """Check a module-level function a predicate or body calls, once."""
-        with self.report.unit(f"def:{d.qualname}"):
+        with self.report.unit(f"def:{d.qualname}", d.module.at(d.node)):
             self._function(d)
 
     def _function(self, d: Def) -> None:

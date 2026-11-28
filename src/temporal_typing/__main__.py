@@ -25,7 +25,9 @@ def span(values: tuple[object, ...]) -> str:
 
 def describe(model: Model) -> str:
     parts = []
-    if isinstance(model.spec, Contract):
+    if model.spec is None:
+        parts.append("cannot be read")
+    elif isinstance(model.spec, Contract):
         parts.append(f"the contract of {model.spec.name}")
     else:
         parts.append(model.spec.name)
@@ -62,7 +64,7 @@ def as_json(program: Program) -> str:
                     "name": m.name,
                     "path": m.path,
                     "line": m.location.line,
-                    "spec": m.spec.name,
+                    "spec": m.spec.name if m.spec is not None else None,
                     "actions": list(m.actions),
                     "invariants": list(m.invariants),
                     "properties": list(m.properties),

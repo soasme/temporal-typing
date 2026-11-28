@@ -272,13 +272,14 @@ class Model:
     ``domains`` gives each quantified parameter (``"action.param"`` or the
     contract's ``"param"``) its collection, before ``Where`` narrows it.
     ``symmetry`` names the constants whose ``Symmetry`` the check may use,
-    and ``dropped_symmetry`` those it may not.
+    and ``dropped_symmetry`` those it may not. ``spec`` is None only for a
+    model whose specification could not be read, which has errors.
     """
 
     name: str
     qualname: str
     path: str
-    spec: Spec | Contract
+    spec: Spec | Contract | None
     constants: Mapping[str, Value]
     domains: Mapping[str, tuple[Value, ...]]
     actions: tuple[str, ...]

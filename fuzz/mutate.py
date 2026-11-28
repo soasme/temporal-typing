@@ -16,6 +16,7 @@ import ast
 import copy
 import random
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -215,7 +216,27 @@ def run(path: Path, program: Program) -> None:
         raise AssertionError(f"accepted with no errors, but running it fails: {last}")
 
 
+DEADLINE = 20  # seconds: a load that takes longer is a hang
+
+
+class Hang(Exception):
+    pass
+
+
 def check(path: Path, original: Path, execute: bool) -> None:
+    def hang(signum: int, frame: object) -> None:
+        raise Hang(f"loading took more than {DEADLINE}s")
+
+    previous = signal.signal(signal.SIGALRM, hang)
+    signal.alarm(DEADLINE)
+    try:
+        _check(path, original, execute)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def _check(path: Path, original: Path, execute: bool) -> None:
     first = load([path.parent])
     second = load([path.parent])
     assert first.diagnostics == second.diagnostics, "diagnostics differ between two loads"
@@ -227,6 +248,7 @@ def check(path: Path, original: Path, execute: bool) -> None:
         assert d.message and d.code, f"{d} has no code or message"
     for m in first.models:
         assert m.path, m
+        assert m.spec is not None or first.errors_of(m), f"{m.name} cannot be read, yet has no error"
     if execute and not first.errors and path.read_text(encoding="utf-8") != original.read_text(encoding="utf-8"):
         run(path, first)
 

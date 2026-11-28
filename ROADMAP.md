@@ -41,6 +41,9 @@ not check:
 - `@dataclass(slots=True)` over `@spec` makes a new class, which
   `clauses_of` does not know. Put `@spec` outermost.
 - Names imported from `typing_extensions` are not checked against the module.
+- An expression nested a few hundred levels deep (`1 + 1 + ... + 1`) is
+  refused as `unsupported`: the front-end recurses, and leaves Python's
+  recursion limit alone.
 - The front-end leaves Python's own runtime rules to Python: a dataclass
   field without a default after one with a default loads, and fails at import.
 

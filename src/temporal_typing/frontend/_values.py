@@ -71,6 +71,7 @@ class Values:
         self.loader = loader
         self.cache: dict[int, Value] = {}
         self.active: set[int] = set()
+        self.sizes: dict[int, tuple[Value, int]] = {}
 
     def evaluate(self, module: Module, node: ast.expr, env: dict[str, Value] | None = None) -> Value:
         env = env or {}
@@ -109,6 +110,28 @@ class Values:
         raise Unsupported(node, f"{label} is not a value a model can hold")
 
     def _eval(self, module: Module, node: ast.expr, env: dict[str, Value]) -> Value:
+        value = self._compute(module, node, env)
+        if isinstance(value, (tuple, frozenset, FunctionValue)) and self.size(value) > MAX_VALUES:
+            raise Unsupported(node, f"this value holds more than {MAX_VALUES:,} values, more than a model can check")
+        return value
+
+    def size(self, value: Value) -> int:
+        """How many values ``value`` holds, counting shared parts each time they occur, as a checker would."""
+        if not isinstance(value, (tuple, frozenset, FunctionValue)):
+            return 1
+        known = self.sizes.get(id(value))
+        if known is not None and known[0] is value:
+            return known[1]
+        parts = [v for pair in value.items for v in pair] if isinstance(value, FunctionValue) else value
+        total = 1
+        for part in parts:
+            total += self.size(part)
+            if total > MAX_VALUES:
+                break
+        self.sizes[id(value)] = (value, total)  # the value is kept, so its id is not reused
+        return total
+
+    def _compute(self, module: Module, node: ast.expr, env: dict[str, Value]) -> Value:
         if isinstance(node, ast.Constant):
             if node.value is None or isinstance(node.value, (bool, int, str)):
                 return node.value

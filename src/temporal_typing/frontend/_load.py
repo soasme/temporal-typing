@@ -28,6 +28,7 @@ LIBRARY = "temporal_typing"
 LIBRARY_NAMES = frozenset(temporal_typing.__all__)
 TYPING_MODULES = frozenset({"typing", "typing_extensions", "collections.abc"})
 STDLIB = frozenset(sys.stdlib_module_names)
+TOO_DEEP = "nested too deeply for the front-end to read"
 STD_NAMES = {m.__name__: frozenset(dir(m)) for m in (typing, dataclasses, enum, collections.abc)}
 
 
@@ -143,12 +144,15 @@ class Report:
         self.stack: list[str] = []
 
     @contextmanager
-    def unit(self, key: str) -> Iterator[None]:
+    def unit(self, key: str, at: Location) -> Iterator[None]:
+        """Read the unit ``key``; one too deeply nested to read is refused, at ``at``, and the rest go on."""
         if self.stack:
             self.depends.setdefault(self.stack[-1], set()).add(key)
         self.stack.append(key)
         try:
             yield
+        except RecursionError:
+            self.add(at, "unsupported", TOO_DEEP)
         finally:
             self.stack.pop()
 
@@ -157,6 +161,11 @@ class Report:
         if key not in self.items:
             self.items[key] = Diagnostic(location, code, message, severity)
         self.units.setdefault(self.items[key], set()).add(self.stack[-1] if self.stack else None)
+
+    def errors_in(self, key: str) -> bool:
+        """Whether an error was found in what ``key`` reads."""
+        reach = self.reach(key)
+        return any(d.severity == "error" and units & reach for d, units in self.units.items())
 
     def reach(self, key: str) -> set[str]:
         """``key`` and every unit it reads, directly or not."""
@@ -227,6 +236,9 @@ class Loader:
             location = Location(display, e.lineno or 1, (e.offset or 1))
             self.report.add(location, "syntax-error", e.msg)
             return None
+        except (RecursionError, MemoryError):
+            self.report.add(Location(display, 1, 1), "syntax-error", "the file is nested too deeply to compile")
+            return None
         except (OSError, UnicodeDecodeError, ValueError) as e:
             self.report.add(Location(display, 1, 1), "syntax-error", f"cannot read the file: {e}")
             return None
@@ -234,8 +246,11 @@ class Loader:
         self.by_path[path] = module
         self.by_name.setdefault(name, module)
         self.bind(module)
-        for node, message in undefined(tree, source, display):
-            self.report.add(module.at(node), "unknown-name", message)
+        try:
+            for node, message in undefined(tree, source, display):
+                self.report.add(module.at(node), "unknown-name", message)
+        except RecursionError:
+            self.report.add(Location(display, 1, 1), "unsupported", TOO_DEEP)
         return module
 
     def load_name(self, name: str) -> Module | None:

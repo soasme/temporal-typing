@@ -75,6 +75,7 @@ class Scanner:
         self.raw: dict[int, RawClass | None] = {}
         self.specs: dict[int, ir.Spec | None] = {}
         self.building: set[int] = set()
+        self.mros: dict[int, list[Def]] = {}
         self.contracts: dict[int, ir.Contract | None] = {}
         self.models: list[ir.Model] = []
         self.model_nodes: set[int] = set()
@@ -115,8 +116,9 @@ class Scanner:
     # -- classes ----------------------------------------------------------
 
     def raw_class(self, d: Def) -> RawClass | None:
-        with self.report.unit(f"class:{d.qualname}"):
+        with self.report.unit(f"class:{d.qualname}", d.module.at(d.node)):
             return self._raw_class(d)
+        return self.raw.get(id(d.node)) or RawClass(d)  # what was read before reading it failed
 
     def _raw_class(self, d: Def) -> RawClass | None:
         key = id(d.node)
@@ -207,22 +209,25 @@ class Scanner:
                     raw.declares = True
         return raw
 
-    def mentions_library(self, module: Module, node: ast.expr, depth: int = 0) -> bool:
+    def mentions_library(self, module: Module, node: ast.expr) -> bool:
         """Whether an annotation names anything of temporal_typing, directly or through module-level aliases."""
-        if depth > 32:
-            return False
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            try:
-                node = ast.parse(node.value, mode="eval").body
-            except SyntaxError:
-                return False
-        for n in ast.walk(node):
-            if isinstance(n, (ast.Name, ast.Attribute)):
-                b = self.loader.resolve(module, n)
-                if isinstance(b, Lib):
-                    return True
-                if isinstance(b, Def) and isinstance(b.node, ast.expr) and self.mentions_library(b.module, b.node, depth + 1):
-                    return True
+        seen: set[int] = set()
+        stack: list[tuple[Module, ast.expr]] = [(module, node)]
+        while stack:
+            where, expr = stack.pop()
+            if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+                try:
+                    expr = ast.parse(expr.value, mode="eval").body
+                except SyntaxError:
+                    continue
+            for n in ast.walk(expr):
+                if isinstance(n, (ast.Name, ast.Attribute)):
+                    b = self.loader.resolve(where, n)
+                    if isinstance(b, Lib):
+                        return True
+                    if isinstance(b, Def) and isinstance(b.node, ast.expr) and id(b.node) not in seen:
+                        seen.add(id(b.node))  # each alias once: aliases may name each other, and many times
+                        stack.append((b.module, b.node))
         return False
 
     def _refines_target(self, module: Module, fn: ast.FunctionDef) -> ast.expr | None:
@@ -244,6 +249,8 @@ class Scanner:
     def mro(self, d: Def) -> list[Def]:
         """The class's local MRO by C3 linearisation; classes the front-end cannot read are left out."""
         key = id(d.node)
+        if key in self.mros:
+            return self.mros[key]
         if key in self.building:
             self.error(d.module, d.node, "unsupported", f"{d.name} inherits from itself")
             return [d]
@@ -265,13 +272,15 @@ class Scanner:
                     return out
                 out.append(head)
                 seqs = [[s for s in seq if s.node is not head.node] for seq in seqs]
+            self.mros[key] = out
             return out
         finally:
             self.building.discard(key)
 
     def spec(self, d: Def) -> ir.Spec | None:
-        with self.report.unit(f"class:{d.qualname}"):
+        with self.report.unit(f"class:{d.qualname}", d.module.at(d.node)):
             return self._spec(d)
+        return None
 
     def _spec(self, d: Def) -> ir.Spec | None:
         key = id(d.node)
@@ -285,8 +294,9 @@ class Scanner:
     # -- contracts --------------------------------------------------------
 
     def contract(self, d: Def) -> ir.Contract | None:
-        with self.report.unit(f"def:{d.qualname}"):
+        with self.report.unit(f"def:{d.qualname}", d.module.at(d.node)):
             return self._contract(d)
+        return None
 
     def _contract(self, d: Def) -> ir.Contract | None:
         key = id(d.node)
@@ -374,10 +384,14 @@ class Scanner:
         assert isinstance(d.node, ast.Call)
         found = self.model_call(d.module, d.node)
         assert found is not None
-        with self.report.unit(f"model:{d.qualname}"):
-            built = ModelBuild(self, d, *found).build()
-        if built is not None:
-            self.models.append(built)
+        build = ModelBuild(self, d, *found)
+        built = None
+        with self.report.unit(f"model:{d.qualname}", d.module.at(d.node)):
+            built = build.build()
+            if built is None and not self.report.errors_in(f"model:{d.qualname}"):
+                build.error(d.node, "bad-model", "the specification of this model cannot be read")
+        # A model is never left out: one that cannot be read is there to be refused.
+        self.models.append(built or build.model(None, {}, {}, (), (), (), None, None, True, (), ()))
 
 
 # ---------------------------------------------------------------------------
@@ -1140,7 +1154,7 @@ class ModelBuild:
 
     def model(
         self,
-        spec: ir.Spec | ir.Contract,
+        spec: ir.Spec | ir.Contract | None,
         constants: dict[str, ir.Value],
         domains: dict[str, tuple[ir.Value, ...]],
         actions: tuple[str, ...],
