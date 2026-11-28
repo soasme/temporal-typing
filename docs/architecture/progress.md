@@ -111,3 +111,12 @@ Oracle: 0 of 3,031 fingerprints change.
   checked key by key.
 - Oracle: 58 of 3,031 fingerprints change, all in models that are refused
   both before and after; the one input whose `str()` crashed now reads.
+
+## 9. Independent review
+
+A reviewer given only the diff since 0.3.0 tried each moved helper, the
+`TypeRef` invariant, report units by file, `module_at` and the frozen
+tables on hand-made inputs. One regression: a method with only keyword-only
+parameters had its first one read as the state. Its receiver is now
+`_syntax.receiver`, as everywhere else; a fixture fails on the code before.
+`make fuzz`: 3,000 rounds, 0 failures.
