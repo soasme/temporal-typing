@@ -67,3 +67,15 @@ def arity(fn: ast.FunctionDef, *, method: bool) -> tuple[int, int]:
     """How many arguments a call gives by position, at least and at most; a method's receiver is not one."""
     most = len(positional(fn)) - (1 if method else 0)
     return max(most - len(fn.args.defaults), 0), most
+
+
+def definitions(tree: ast.Module) -> list[ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef]:
+    """Every class and function in ``tree``, however nested: a definition is a statement, so only statements are walked."""
+    out: list[ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef] = []
+    todo: list[ast.AST] = list(tree.body)
+    while todo:
+        node = todo.pop()
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            out.append(node)
+        todo.extend(c for c in ast.iter_child_nodes(node) if isinstance(c, (ast.stmt, ast.excepthandler, ast.match_case)))
+    return out

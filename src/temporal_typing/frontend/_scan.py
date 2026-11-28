@@ -11,6 +11,7 @@ from ._model import ModelBuild
 from ._report import Report
 from ._spec import RawClass, RawMethod, SpecBuild
 from ._subset import Checker
+from ._syntax import definitions
 from ._types import Annotation, Types
 from ._values import Values
 from ._vocab import CLAUSES, clause_list
@@ -54,13 +55,12 @@ class Scanner:
 
     def decorators(self, module: Module) -> None:
         """Reports a temporal_typing name used as a decorator: only @spec is one, and only of a class."""
-        for node in ast.walk(module.tree):
-            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-                for dec in node.decorator_list:
-                    b = self.loader.resolve(module, dec.func if isinstance(dec, ast.Call) else dec)
-                    if isinstance(b, Lib) and b.name and not (b.name == "spec" and isinstance(node, ast.ClassDef)):
-                        what = "@spec decorates a class only" if b.name == "spec" else f"{b.name} is not a decorator"
-                        self.error(module, dec, "misplaced-clause", what)
+        for node in definitions(module.tree):
+            for dec in node.decorator_list:
+                b = self.loader.resolve(module, dec.func if isinstance(dec, ast.Call) else dec)
+                if isinstance(b, Lib) and b.name and not (b.name == "spec" and isinstance(node, ast.ClassDef)):
+                    what = "@spec decorates a class only" if b.name == "spec" else f"{b.name} is not a decorator"
+                    self.error(module, dec, "misplaced-clause", what)
 
     def _old_style(self, module: Module, stmt: ast.AnnAssign) -> bool:
         """Whether ``stmt`` is a class clause written as an annotated attribute, as 0.2.0 had it; reports it."""
