@@ -105,19 +105,17 @@ class Scope:
 
 @dataclass
 class BodyFacts:
-    """What a body does: the state it writes and the methods and functions it calls."""
+    """What a body does: the state it writes and the methods it calls."""
 
     writes: set[str] = field(default_factory=set)
     calls: set[str] = field(default_factory=set)
-    functions: set[int] = field(default_factory=set)
-    asserts: int = 0
 
 
 class Checker:
     def __init__(self, loader: Loader, report: Report) -> None:
         self.loader = loader
         self.report = report
-        self.checked_functions: dict[int, bool] = {}
+        self.checked_functions: set[int] = set()
 
     def error(self, scope: Scope, node: ast.AST, code: str, message: str) -> None:
         self.report.add(scope.module.at(node), code, message)
@@ -390,8 +388,6 @@ class Checker:
             total = len(a.posonlyargs) + len(a.args)
             self._arity(scope, node, b.name, total - len(a.defaults), total)
             self.function(b)
-            if facts is not None:
-                facts.functions.add(id(b.node))
             return self._args(scope, node, facts)
         if isinstance(func, ast.Attribute) and b is None:
             if func.attr in MUTATORS and func.attr not in VALUE_METHODS:
@@ -528,7 +524,7 @@ class Checker:
         key = id(d.node)
         if key in self.checked_functions:
             return
-        self.checked_functions[key] = True
+        self.checked_functions.add(key)
         a = d.node.args
         if a.vararg or a.kwarg or a.kwonlyargs:
             self.report.add(d.module.at(d.node), "unsupported", f"{d.name} takes plain parameters only")
@@ -543,7 +539,7 @@ class Checker:
         scope.writes = writes_allowed
         scope.limit = TEMPORAL  # levels are a predicate's notion; a body is checked for its constructs
         scope.locals = {name: "param" for name in scope.names}
-        self._block(scope, _drop_docstring(stmts), facts, wrote=False)
+        self._block(scope, drop_docstring(stmts), facts, wrote=False)
         return facts
 
     def _block(self, scope: Scope, stmts: list[ast.stmt], facts: BodyFacts, wrote: bool) -> bool:
@@ -599,7 +595,6 @@ class Checker:
         elif isinstance(stmt, (ast.Pass, ast.Break, ast.Continue)):
             pass
         elif isinstance(stmt, ast.Assert):
-            facts.asserts += 1
             self._expr(scope, stmt.test, facts)
         elif isinstance(stmt, ast.Raise):
             if wrote and scope.writes:
@@ -733,7 +728,7 @@ class Checker:
         return CONSTANT
 
 
-def _drop_docstring(stmts: list[ast.stmt]) -> list[ast.stmt]:
+def drop_docstring(stmts: list[ast.stmt]) -> list[ast.stmt]:
     if (
         stmts
         and isinstance(stmts[0], ast.Expr)
@@ -746,7 +741,7 @@ def _drop_docstring(stmts: list[ast.stmt]) -> list[ast.stmt]:
 
 def is_ellipsis_body(stmts: list[ast.stmt]) -> bool:
     """``...``, with or without a docstring: the method has no body."""
-    rest = _drop_docstring(stmts)
+    rest = drop_docstring(stmts)
     if not rest:
         return True  # a docstring alone
     return (
