@@ -65,7 +65,13 @@ CALLS = [
 
 
 def corpus() -> list[Path]:
-    return sorted([*(ROOT / "examples").glob("*.py"), *(ROOT / "tests" / "conformance").rglob("*.py")])
+    return sorted(
+        [
+            *(ROOT / "examples").glob("*.py"),
+            *(ROOT / "tests" / "conformance").rglob("*.py"),
+            *(ROOT / "tests" / "checker").rglob("*.py"),
+        ]
+    )
 
 
 class Mutator(ast.NodeTransformer):

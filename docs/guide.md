@@ -121,16 +121,46 @@ A `Property` is a temporal formula; a `Fairness` clause is what the system
 may assume about the scheduler:
 
 ```python
-from temporal_typing import Fairness, Property, leads_to, strong_fairness, weak_fairness
+from temporal_typing import Fairness, ModelValue, Property, leads_to, strong_fairness, weak_fairness
+
+
+class Proc(ModelValue):
+    pass
+
 
 @spec(
+    init=Init(lambda s: s.holder is None and s.waiting == frozenset()),
     fair=Fairness(lambda s: all(strong_fairness(s.acquire(p)) and weak_fairness(s.release(p)) for p in s.procs)),
     starvation_free=Property(lambda s: all(leads_to(p in s.waiting, s.holder == p) for p in s.procs)),
 )
+class Mutex(Protocol):
+    procs: Constant[frozenset[Proc]]
+    holder: State[Proc | None]
+    waiting: State[frozenset[Proc]]
+
+    def request(self, p: Proc) -> Annotated[
+        None,
+        Requires(lambda s, p: p not in s.waiting and s.holder != p),
+        Action(lambda s, p: prime(s.waiting) == s.waiting | {p}),
+    ]: ...
+
+    def acquire(self, p: Proc) -> Annotated[
+        None,
+        Requires(lambda s, p: p in s.waiting and s.holder is None),
+        Action(lambda s, p: prime(s.holder) == p and prime(s.waiting) == s.waiting - {p}),
+    ]: ...
+
+    def release(self, p: Proc) -> Annotated[
+        None,
+        Requires(lambda s, p: s.holder == p),
+        Action(lambda s, p: prime(s.holder) is None),
+    ]: ...
 ```
 
 `weak_fairness(s.release(p))` is `WF_vars(release(p))`: the action is called
-like a method, and `on=` gives another subscript.
+like a method, and `on=` gives another subscript. Strong fairness on
+`acquire` is what makes `starvation_free` hold: under weak fairness a waiting
+process can lose the lock forever.
 
 ## 7. Refinement
 
@@ -139,6 +169,9 @@ checker checks every ring-buffer behaviour is a queue behaviour, fairness
 included:
 
 ```python
+from temporal_typing import Refines
+
+
 def refines_queue(self) -> Refines[BoundedQueue[T]]:
     return Refines(
         capacity=self.capacity,
@@ -156,25 +189,21 @@ A model makes a specification finite: values for its constants and finite
 domains for the types it quantifies over, keyed by type:
 
 ```python
-from temporal_typing import ModelValue, Symmetry
-
-
-class Proc(ModelValue):
-    pass
-
+from temporal_typing import Symmetry
 
 PROCS = frozenset({Proc("p1"), Proc("p2"), Proc("p3")})
 
 model = Model(Mutex, constants={"procs": PROCS}, domains={Proc: PROCS})
-small = Model(BankAccount, constants={"owner": "alice"}, domains={Positive: range(1, 4)})
 safety = Model(Mutex, constants={"procs": Symmetry(PROCS)}, domains={Proc: PROCS}, properties=())
+bounded = Model(Counter, state_constraint=lambda s: s.x < 5)
 ```
 
 - A domain is any finite collection: `range`, `frozenset`, a list.
 - A domain is never made up: a type the check needs and the model does not
   give is an error. `bool`, `Literal[...]` and an `Enum` need none.
 - A `Symmetry` set lets the checker treat permutations of its model values as
-  one state. It is ignored when the model checks a temporal property.
+  one state. It is dropped, with a warning, when the model checks a temporal
+  property or a refinement, where it would hide behaviours.
 - `actions`, `invariants` and `properties` pick clauses by name. A name that
   does not exist is an error, not a check of nothing.
 - `state_constraint` bounds the search: a result holds of the states the
@@ -189,13 +218,30 @@ predicate parameter that binds nothing, a `prime` in an `Invariant`, Python a
 checker cannot give its meaning to, a type with no domain. A file it reports
 nothing for is one a checker can check.
 
+```
+$ python -m temporal_typing examples/bank_account.py
+examples/bank_account.py:75: small_account_model: BankAccount; 2 actions; invariants within_limit, ledger_matches_balance, ledger_append_only; bounded by a constraint; deposit.amount in 1..3; withdraw.amount in 1..3
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+```
+
+Predicates and bodies are a subset of Python, given its Python meaning:
+integers, booleans, strings, `None`, tuples, frozensets, dicts and model
+values; arithmetic (with `//`, not `/`), comparisons, comprehensions and the
+common builtins; in bodies, assignment, in-place changes of the state's
+lists, sets and dicts, `if`, `for`, `while`, `assert` and `raise`. `try`,
+`with`, I/O and calls into other libraries are not in it.
+[checker.md §4](checker.md) has the whole of it.
+
 What a checker's result means:
 
 - **PASS** holds for the finite model only: those constants, those domains,
   the states the constraint let it reach. A checker says which.
 - **FAIL** comes with a behaviour: the states, the actions and their
-  arguments.
-- **ERROR** means nothing was checked.
+  arguments. A *conformance* failure is a step where a method's body and its
+  `Action` disagree: it names the action, its arguments, the state before,
+  and the variable or clause where the two part. Fix whichever is wrong; the
+  point is that they can no longer differ silently.
+- **ERROR** means nothing was checked, and says why.
 
 ## 10. Type checkers
 

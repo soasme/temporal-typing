@@ -69,7 +69,8 @@ A declared type gives the set of values a name takes:
 | `Literal["a", "b"]`, an `Enum` | those values |
 | a `ModelValue` subclass | the model values of that sort the model gives |
 | a type variable | the values the model gives |
-| a dataclass | records of its fields |
+
+No other type, a class's included, has values a checker can give it.
 
 `Annotated[T, Where(p)]` is `{x \in T : p(x)}`. Several `Where` clauses are
 conjoined. Where it sits decides what it obliges:
