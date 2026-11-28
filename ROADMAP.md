@@ -55,22 +55,32 @@ public API is unchanged; what a user sees change is more exact diagnostics.
   `unannotated-mutator`; keyword-only parameters no longer count toward a
   method's arity; a parameter whose type is an error no longer gives an
   `unknown-name` at every use.
-- **Pending for the maintainer**:
-  [docs/architecture/backlog.md](docs/architecture/backlog.md) P1
-  (qualified names of two such files) and P2 (`Spec.path` beside
-  `location.path`).
+- **Two decisions left to the maintainer**, taken in 0.5.0.
+
+## 0.5.0
+
+Done. What 0.4.0 left open, and the known limits it listed.
+
+- **The IR has one path.** `Spec.path`, `Contract.path` and `Model.path`
+  are gone; `location.path` is where a definition is. The CLI's JSON keeps
+  its `"path"` key.
+- **A qualified name names one specification.** Two files of one module
+  name loaded together (two `spec.py` outside any package) are refused as
+  `duplicate-module`, as Python has one module of a name.
+- **`@dataclass(slots=True)` above `@spec`** is `misplaced-clause`: the
+  class it makes has no clauses at run time, so `clauses_of` and a checker
+  would disagree. `@spec` goes above it.
+- **`typing_extensions` names are checked** against its `__all__`, vendored
+  and tested against the installed package.
+- **A chain of operators reads at any length.** `x + x + ... + x` is read by
+  a loop; only nesting the front-end recurses into (a subscript of a
+  subscript, a few hundred deep) is refused as `unsupported`.
 
 ## Later
 
 Known limits, none of which makes a checker report PASS for something it did
 not check:
 
-- `@dataclass(slots=True)` over `@spec` makes a new class, which
-  `clauses_of` does not know. Put `@spec` outermost.
-- Names imported from `typing_extensions` are not checked against the module.
-- An expression nested a few hundred levels deep (`1 + 1 + ... + 1`) is
-  refused as `unsupported`: the front-end recurses, and leaves Python's
-  recursion limit alone.
 - The front-end leaves Python's own runtime rules to Python: a dataclass
   field without a default after one with a default loads, and fails at import.
 
