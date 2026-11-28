@@ -73,7 +73,6 @@ class SpecBuild:
         return ir.Spec(
             name=d.name,
             qualname=d.qualname,
-            path=self.module.display,
             module=self.module.name,
             is_protocol=is_protocol,
             constants=MappingProxyType(self.constants),

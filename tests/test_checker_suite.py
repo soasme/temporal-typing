@@ -47,14 +47,14 @@ class Suite(unittest.TestCase):
         program = load([SUITE])
         for path in cases():
             stated = verdicts(path)
-            found = {m.name for m in program.models if Path(m.path).resolve() == path}
+            found = {m.name for m in program.models if Path(m.location.path).resolve() == path}
             with self.subTest(path.name):
                 if stated or found:
                     self.assertEqual(set(stated), found)
 
     def test_the_front_end_gives_each_error_verdict_and_no_other(self) -> None:
         program = load([SUITE])
-        by_name = {(Path(m.path).resolve(), m.name): m for m in program.models}
+        by_name = {(Path(m.location.path).resolve(), m.name): m for m in program.models}
         for path in cases():
             for name, (verdict, warns) in verdicts(path).items():
                 model = by_name[(path, name)]

@@ -247,7 +247,7 @@ def _check(path: Path, original: Path, execute: bool) -> None:
         assert d.location.column >= 1, f"{d} has column {d.location.column}"
         assert d.message and d.code, f"{d} has no code or message"
     for m in first.models:
-        assert m.path, m
+        assert m.location.path, m
         assert m.spec is not None or first.errors_of(m), f"{m.name} cannot be read, yet has no error"
     if execute and not first.errors and path.read_text(encoding="utf-8") != original.read_text(encoding="utf-8"):
         run(path, first)

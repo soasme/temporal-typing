@@ -62,7 +62,7 @@ def as_json(program: Program) -> str:
             "models": [
                 {
                     "name": m.name,
-                    "path": m.path,
+                    "path": m.location.path,
                     "line": m.location.line,
                     "spec": m.spec.name if m.spec is not None else None,
                     "actions": list(m.actions),

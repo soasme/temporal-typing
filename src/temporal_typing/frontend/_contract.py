@@ -54,7 +54,6 @@ def build_contract(scanner: Scanner, d: Def) -> ir.Contract | None:
     contract = ir.Contract(
         fn.name,
         d.qualname,
-        module.display,
         module.name,
         tuple(params),
         returns,

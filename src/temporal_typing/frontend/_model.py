@@ -142,7 +142,6 @@ class ModelBuild:
         return ir.Model(
             name=self.d.name,
             qualname=self.d.qualname,
-            path=self.module.display,
             spec=spec,
             constants=MappingProxyType(constants),
             domains=MappingProxyType(domains),

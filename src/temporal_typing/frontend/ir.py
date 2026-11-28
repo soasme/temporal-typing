@@ -282,7 +282,6 @@ class Spec:
 
     name: str
     qualname: str
-    path: str
     module: str
     is_protocol: bool
     constants: Mapping[str, Field]
@@ -303,7 +302,6 @@ class Contract:
 
     name: str
     qualname: str
-    path: str
     module: str
     params: tuple[Param, ...]
     returns: TypeRef
@@ -326,7 +324,6 @@ class Model:
 
     name: str
     qualname: str
-    path: str
     spec: Spec | Contract | None
     constants: Mapping[str, Value]
     domains: Mapping[str, tuple[Value, ...]]
