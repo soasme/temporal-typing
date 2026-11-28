@@ -18,6 +18,7 @@ Severity = Literal["error", "warning"]
 Code = Literal[
     "syntax-error",
     "unresolved-import",
+    "duplicate-module",
     "unknown-name",
     "bad-binding",
     "bad-clause",

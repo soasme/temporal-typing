@@ -286,7 +286,7 @@ class TypingExtensions(unittest.TestCase):
 
 
 class Identity(unittest.TestCase):
-    """Two files of one module name are two modules: each predicate is read in its own."""
+    """A module is known by its name, as in Python: of two files of one name, the second is refused."""
 
     def test_two_files_of_one_name(self) -> None:
         sources = {
@@ -294,18 +294,21 @@ class Identity(unittest.TestCase):
             "b": "def bound(n: int) -> bool:\n    return n < 5\n\n@spec(small=Invariant(lambda s: bound(s.n)))",
         }
         with tempfile.TemporaryDirectory() as tmp:
-            paths = []
+            paths: list[Path] = []
             for where, head in sources.items():
                 (Path(tmp) / where).mkdir()
                 body = f"{head}\n@dataclass\nclass C:\n    n: State[int] = 0\n\n    def inc(self) -> Annotated[None, Action()]:\n        self.n += 1\n\nm = Model(C)\n"
                 (Path(tmp) / where / "spec.py").write_text(HEAD + body, encoding="utf-8")
-                paths.append(Path(tmp) / where / "spec.py")
-            for order in (paths, paths[::-1]):
-                program = load(order)
-                self.assertEqual(program.diagnostics, ())
-                self.assertEqual(len(program.models), 2)
-                for m in program.models:
-                    self.assertEqual(program.diagnostics_of(m), ())
+                paths.append((Path(tmp) / where / "spec.py").resolve())
+            for first, second in (paths, paths[::-1]):
+                program = load([first, second])
+                [refused] = program.diagnostics
+                self.assertEqual(
+                    (refused.code, refused.location.path, refused.location.line), ("duplicate-module", str(second), 1)
+                )
+                [m] = program.models
+                self.assertEqual((m.location.path, m.qualname), (str(first), "spec.m"))
+                self.assertEqual(program.diagnostics_of(m), ())
 
 
 @unittest.skipIf(sys.version_info < (3, 15), "unpacking in a comprehension is Python 3.15's")

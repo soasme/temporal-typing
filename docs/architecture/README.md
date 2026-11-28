@@ -70,7 +70,8 @@ calls (**enforced**: no module-level mutable state in `frontend/`).
 | A clause's or primitive's level | `_vocab` | `_spec`, `_subset` |
 | `Model`'s fields | `temporal_typing.Model` | `_vocab.MODEL_FIELDS` (**enforced**) |
 | Methods that change a value in place | `_subset.MUTATORS` | `_subset.fields_written`, which `_spec` reads frames from |
-| Where a declaration is | `Location` | the front-end reads `location.path` only; `Spec.path` and its like are kept for callers (pending decision P2) |
+| Where a declaration is | `Location` | the IR has no other path |
+| A module | its dotted name, as in Python | `Loader.by_name`; a second file of one name is refused (`duplicate-module`) |
 
 ## Decisions
 

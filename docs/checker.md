@@ -59,6 +59,10 @@ syntax error or an unbound name.
   (`unresolved-import`). It MUST NOT be skipped. An import nothing uses, or
   one a plain class uses, is not an error: it may be installed where the code
   runs.
+- A module is known by its dotted name, as Python knows it, so a
+  specification's qualified name is unique. A file whose module name is
+  already read from another file (`a/spec.py` and `b/spec.py`, outside any
+  package) is an ERROR (`duplicate-module`), and nothing in it is read.
 - Inheritance follows Python's MRO: a specification has its bases'
   declarations, and a method that overrides a base's action keeps the base's
   clauses ([semantics.md §1](semantics.md)).
@@ -307,7 +311,8 @@ terms. These are all of them:
 | --- | --- |
 | `syntax-error` | The file does not parse or does not compile, or cannot be read |
 | `unresolved-import` | A specification, base or refined class is imported from a module no search root holds; a relative import goes above its package |
-| `unknown-name` | A name nothing binds or that is read before its binding; a member a specification does not have; a name in a `Model` its specification does not have; a name `temporal_typing`, `typing`, `dataclasses` or `enum` does not have |
+| `duplicate-module` | A file has the module name of a file already read, as two `spec.py` outside any package do: Python has one module of a name |
+| `unknown-name` | A name nothing binds or that is read before its binding; a member a specification does not have; a name in a `Model` its specification does not have; a name `temporal_typing`, `typing`, `typing_extensions`, `dataclasses` or `enum` does not have |
 | `bad-binding` | A clause's parameter binds nothing, or a clause takes the wrong parameters; an override changes an action's parameters |
 | `bad-clause` | A clause takes no predicate it can use: not a lambda or a module-level function, a description not a string literal; `@spec` without its clauses |
 | `role-conflict` | One field has two roles, a `ClassVar` has a role, `Pure` marks a field, a method is both an action and `Pure`, or a base's role changes in a subclass |

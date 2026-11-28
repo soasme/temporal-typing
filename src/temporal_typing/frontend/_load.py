@@ -201,6 +201,10 @@ class Loader:
             return self.by_path[path]
         name, package = self.module_name(path)
         display = self.display(path)
+        if name in self.by_name:
+            other = self.by_name[name].display
+            self.report.add(Location(display, 1, 1), "duplicate-module", f"module {name!r} is already read from {other}")
+            return None
         try:
             source = path.read_text(encoding="utf-8")
             with warnings.catch_warnings():
@@ -219,7 +223,7 @@ class Loader:
             return None
         module = Module(name, path, display, tree, package)
         self.by_path[path] = module
-        self.by_name.setdefault(name, module)
+        self.by_name[name] = module
         self.by_display[display] = module
         self.bind(module)
         try:

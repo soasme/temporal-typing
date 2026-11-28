@@ -1,8 +1,7 @@
 # Backlog
 
 The inventory taken at 0.3.0 (5abd653), and what is left of it. Each item
-names its evidence; a done item says where it went. Pending decisions, which
-are the maintainer's to make, are at the end.
+names its evidence; a done item says where it went.
 
 ## Duplicate implementations
 
@@ -38,16 +37,5 @@ are the maintainer's to make, are at the end.
 | # | What | Evidence | Status |
 |---|---|---|---|
 | B1 | `str()` of a type with an unreadable part raises | `frozenset[Unknown]` gives `TypeRef("set", ())`; `TypeRef.__str__` indexes `args[0]`. 43 of 3,031 mutants. `tuple[int, Unknown]` silently becomes `tuple[int]` | Done: a type with an unread part is unread; `TypeRef` checks its arity when made |
-| B3 | Two files of one module name share a namespace | Loading `a/spec.py` and `b/spec.py` read B's predicates in A's module, reported at A's lines, and gave both models one unit | Done: a unit is `(kind, file, name)`, and a predicate's module is found by its `Location` |
+| B3 | Two files of one module name share a namespace | Loading `a/spec.py` and `b/spec.py` read B's predicates in A's module, reported at A's lines, and gave both models one unit | Done: a unit is `(kind, file, name)`, and a predicate's module is found by its `Location`. In 0.5.0 such a load is refused instead (`duplicate-module`), as Python has one module of a name |
 | B2 | The same `path` stored twice | `Spec.path`, `Contract.path`, `Model.path` beside `location.path` | Done in 0.5.0: deleted; `location.path` is the one path |
-
-## Pending decisions
-
-- **P1. Qualified names of two files of one module name.** `Spec.qualname`,
-  `Refinement.target` and `ModelValueRef.sort` are dotted module names, as
-  Python would give them. Two files loaded together under one module name
-  (two `spec.py` outside any package) give equal qualnames, so a checker
-  keying by qualname conflates them, and their model values of one sort
-  name compare equal. Python itself has one `spec` per process. Options:
-  refuse such a load with a diagnostic; qualify by file; or document it.
-  The front-end's own reading is correct either way (B3).
