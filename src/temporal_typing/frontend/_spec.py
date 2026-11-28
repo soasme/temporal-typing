@@ -10,7 +10,7 @@ from . import ir
 from ._load import Def, Lib, Module, Std, Unresolved
 from ._report import Unsupported
 from ._shared import Members, RawClass, RawMethod, arg_names, bind, check_predicate, check_wheres, params_of, predicate_expr
-from ._subset import Scope, drop_docstring, is_ellipsis_body
+from ._subset import Scope, drop_docstring, fields_written, is_ellipsis_body
 from ._vocab import CLAUSES, Level
 
 if TYPE_CHECKING:
@@ -436,36 +436,8 @@ class SpecBuild:
             receiver = m.node.args.args[0].arg if m.node.args.args else None
             if receiver is None:
                 continue
-            for node in ast.walk(m.node):
-                target = None
-                if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
-                    for t in node.targets if isinstance(node, ast.Assign) else [node.target]:
-                        while isinstance(t, ast.Subscript):
-                            t = t.value
-                        if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) and t.value.id == receiver:
-                            target = t.attr
-                elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                    v = node.func.value
-                    if isinstance(v, ast.Attribute) and isinstance(v.value, ast.Name) and v.value.id == receiver:
-                        target = (
-                            v.attr
-                            if node.func.attr
-                            in (
-                                "append",
-                                "extend",
-                                "insert",
-                                "pop",
-                                "remove",
-                                "clear",
-                                "add",
-                                "discard",
-                                "update",
-                                "setdefault",
-                                "popitem",
-                            )
-                            else None
-                        )
-                if target is not None and self.members.kind(target) in ("state", "ghost"):
+            for target in fields_written(m.node.body, receiver):
+                if self.members.kind(target) in ("state", "ghost"):
                     self.s.error(
                         mod,
                         m.node,

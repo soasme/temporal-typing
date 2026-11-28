@@ -9,7 +9,7 @@ are the maintainer's to make, are at the end.
 | # | What | Evidence | Status |
 |---|---|---|---|
 | D1 | The library's vocabulary restated as strings | `CLAUSE_NAMES`, `ROLE_NAMES`, `METHOD_META` (`_values`), `ClauseKind` (`ir`), `CLAUSE_LIMITS` (`_spec`), `TEMPORAL_PRIMITIVES`, `FAIRNESS_PRIMITIVES` (`_subset`), the clause list in three messages | Done: `_vocab.py`, checked against `temporal_typing.__all__`, its clause classes and `Role`; `MODEL_FIELDS` is read from `temporal_typing.Model` |
-| D2 | Two lists of mutating methods, which disagree | `_subset.MUTATORS` has `sort`, `reverse`, `*_update`; `_spec.unannotated`'s inline list does not, so `self.items.sort()` in a public helper is not warned about | |
+| D2 | Two lists of mutating methods, which disagree | `_subset.MUTATORS` has `sort`, `reverse`, `*_update`; `_spec.unannotated`'s inline list does not, so `self.items.sort()` in a public helper is not warned about | Done: `_subset.fields_written`, over `MUTATORS`, is the one way to find what a body changes |
 | D3 | Diagnostic codes as free strings | 25 codes in 48 `report.add` calls and three `error` wrappers; `CODES` again in `test_conformance`; again in checker.md §9 | Done: `ir.Code` is the list, mypy checks every call, a code's severity follows from `ir.WARNINGS`; the tests read both |
 | D4 | Three `error` wrappers over `Report.add` | `Scanner.error`, `ModelBuild.error`, `Checker.error` | |
 | D5 | A body checked two ways as a Pure function | `Scanner._contract` builds its own scope and pokes `Checker.checked_functions`; `Checker._function` does the same for a called function, with other parameter names | |

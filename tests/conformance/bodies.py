@@ -106,5 +106,17 @@ class Store:
     def pong(self) -> Annotated[None, Action()]:
         self.ping()
 
+    def tidy(self) -> None:  # W: unannotated-mutator
+        self.items.sort()
+
+    def forget(self, v: int) -> None:  # W: unannotated-mutator
+        del self.table[v]
+
+    def _private(self) -> None:
+        self.items.sort()
+
+    def report(self) -> int:
+        return len(self.items)
+
 
 G = 0

@@ -30,3 +30,15 @@ changes ([ADR 0001](adr/0001-behaviour-oracle.md)).
 - `MODEL_FIELDS` is read from `temporal_typing.Model`'s fields, not restated.
 - The runtime's own `spec()` error names the clauses from its classes.
 - Oracle: 0 of 3,031 fingerprints change.
+
+## 3. One way to find the fields a body changes
+
+- `_subset.fields_written(stmts, receiver)` finds every field assigned,
+  deleted from, or changed in place through `MUTATORS`, however deep the
+  subscript. The `unannotated-mutator` warning and the loop check both use
+  it; the warning's own list of mutators, which lacked `sort`, `reverse`
+  and the `*_update` methods, is gone.
+- Behaviour change, intended: `del self.d[k]`, `self.items.sort()` and
+  `self.x[k].append(v)` in a public helper now warn, and the warning names
+  the first field changed in source order. Oracle: 15 of 3,031
+  fingerprints change, all of them these warnings. A fixture covers each.

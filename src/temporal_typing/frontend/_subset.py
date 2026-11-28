@@ -9,6 +9,7 @@ writes and the methods it calls.
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -385,7 +386,7 @@ class Checker:
             self.function(b)
             return self._args(scope, node, facts)
         if isinstance(func, ast.Attribute) and b is None:
-            if func.attr in MUTATORS and func.attr not in VALUE_METHODS:
+            if func.attr in MUTATORS:
                 if facts is None:
                     self.error(scope, node, "unsupported", f".{func.attr}() changes a value; a predicate changes nothing")
                     return self._expr(scope, func.value, facts)
@@ -627,16 +628,20 @@ class Checker:
         return wrote or len(facts.writes) > before
 
     def _writes_in(self, stmts: list[ast.stmt], scope: Scope) -> bool:
+        """Whether ``stmts`` may change the state: by writing a field, or by calling a method of the state."""
         receiver = scope.receiver
-        for node in ast.walk(ast.Module(body=stmts, type_ignores=[])):
-            if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Delete)):
-                targets = node.targets if isinstance(node, (ast.Assign, ast.Delete)) else [node.target]
-                if any(_root(t) == receiver for t in targets):
-                    return True
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                if _root(node.func.value) == receiver and (node.func.attr in MUTATORS or isinstance(node.func.value, ast.Name)):
-                    return True
-        return False
+        if receiver is None:
+            return False
+        if next(fields_written(stmts, receiver), None) is not None:
+            return True
+        return any(
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and isinstance(n.func.value, ast.Name)
+            and n.func.value.id == receiver
+            for stmt in stmts
+            for n in ast.walk(stmt)
+        )
 
     def _has_effect(self, scope: Scope, call: ast.Call) -> bool:
         func = call.func
@@ -781,7 +786,29 @@ def _is_fresh(value: ast.expr) -> bool:
     return False
 
 
-def _root(node: ast.expr) -> str | None:
+def fields_written(stmts: list[ast.stmt], receiver: str) -> Iterator[str]:
+    """Each field of ``receiver`` that ``stmts`` assign, delete from or change in place, as ``self.x[k].append(v)`` does."""
+    for stmt in stmts:
+        for node in ast.walk(stmt):
+            if isinstance(node, (ast.Assign, ast.Delete)):
+                targets = node.targets
+            elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+                targets = [node.target]
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in MUTATORS:
+                targets = [node.func.value]
+            else:
+                continue
+            for t in targets:
+                for part in ast.walk(t) if isinstance(t, (ast.Tuple, ast.List)) else (t,):
+                    field = _field(part, receiver)
+                    if field is not None:
+                        yield field
+
+
+def _field(node: ast.AST, receiver: str) -> str | None:
+    """``x`` for ``receiver.x``, ``receiver.x[k]`` or ``receiver.x.y``; else None."""
     while isinstance(node, (ast.Subscript, ast.Attribute)):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == receiver:
+            return node.attr
         node = node.value
-    return node.id if isinstance(node, ast.Name) else None
+    return None
