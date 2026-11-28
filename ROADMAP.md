@@ -1,12 +1,14 @@
 # Roadmap
 
-0.2.0 is the declarations as they came from Manyan. The releases below come
+0.2.0 is the declarations as they came from Manyan. The fixes below come
 from a review of that code and of the prototype checker built on it
 ([soasme/manyan@41a7aac](https://github.com/soasme/manyan/tree/41a7aac/temporal)).
 The rule behind them: a checker never reports PASS for a check it did not
-make, and the API gives it nothing to guess.
+make, and the API gives it nothing to guess. All of them go into 0.3.0.
 
-## 0.3.0: a checker can be held to the spec
+## 0.3.0
+
+### A checker can be held to the spec
 
 [docs/checker.md](docs/checker.md) says what a checker must do. This release
 makes it testable.
@@ -42,7 +44,7 @@ makes it testable.
   fails on purpose. The function contracts in `contracts.py` get a `Model`
   with explicit domains (checker.md §6).
 
-## 0.4.0: declarations stay off the type
+### Declarations stay off the type
 
 - **Clause attributes are type members.** `init: Annotated[bool, Init(...)]`
   in a `Protocol` makes `init` a protocol member. A class with the right state
@@ -71,7 +73,7 @@ makes it testable.
   refactor. Find a key a type checker can see, or at least keep checker.md §6's
   rule that unknown keys are errors.
 
-## 0.5.0: docs match what is checked
+### Docs match what is checked
 
 - `semantics.md`:
   - Refinement (§9) lists the obligations of checker.md §5.3, abstract
@@ -87,7 +89,7 @@ makes it testable.
 ## 1.0.0
 
 The API is frozen once a checker passes the 0.3.0 suite on every example and
-0.4.0's changes have been used for a release.
+its API changes have been used for a release.
 
 ## The Manyan checker (a separate package)
 
