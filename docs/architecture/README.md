@@ -33,7 +33,8 @@ import, the one back edge allowed ([ADR 0003](adr/0003-builders-and-scanner.md))
 | Layer | Module | Owns |
 |---|---|---|
 | runtime | `temporal_typing/__init__.py` | The declarations users import. Imports nothing of the front-end. |
-| IR | `frontend/ir.py` | The public data a checker reads: `Spec`, `Model`, `TypeRef`, `Diagnostic`, and `Code`, the diagnostic codes. No dependencies. |
+| IR | `frontend/ir.py` | The public data a checker reads: `Spec`, `Model`, `TypeRef`, `Diagnostic`, and `Code`, the diagnostic codes. A `TypeRef` checks its own arity when made ([ADR 0005](adr/0005-types-whole.md)). No dependencies. |
+| syntax | `frontend/_syntax.py` | Facts of Python syntax alone: a function's receiver, parameters and arity; docstrings, `...` bodies, string annotations. |
 | vocabulary | `frontend/_vocab.py` | What each library name is (role, clause, method clause, primitive, model) and the level of each clause and primitive. The one table the front-end reads names from. |
 | reporting | `frontend/_report.py` | `Report` (diagnostics, each once, by unit) and `Unsupported`, the exception that becomes a diagnostic. |
 | names | `frontend/_names.py` | Names a module reads and never binds, by Python's own scope analysis. |
@@ -53,11 +54,11 @@ calls (**enforced**: no module-level mutable state in `frontend/`).
 
 | State | Owner | Written by |
 |---|---|---|
-| Diagnostics, units, unit dependencies | `Report` | `Report.add`, `Report.unit` |
-| Modules by path and name, bindings | `Loader` | `Loader.load_path`, `Loader.bind` |
+| Diagnostics, units (`(kind, file, name)`), unit dependencies | `Report` | `Report.add`, `Report.unit` |
+| Modules by file and by name, bindings | `Loader` | `Loader.load_path`, `Loader.bind` |
 | Parsed type aliases | `Types` | `Types` |
 | Evaluated module-level values | `Values` | `Values` |
-| Functions already checked | `Checker` | `Checker.function` |
+| Functions already checked; every `Scope` | `Checker` | `Checker.function`, `Checker.predicate`, `Checker.body` |
 | Raw classes, MROs, built specs, contracts, models | `Scanner` | `Scanner` |
 
 ## Single sources of truth
@@ -68,8 +69,8 @@ calls (**enforced**: no module-level mutable state in `frontend/`).
 | Diagnostic codes | `ir.Code` | every `Report.add` call (mypy), checker.md §9's table and the conformance fixtures (**enforced**) |
 | A clause's or primitive's level | `_vocab` | `_spec`, `_subset` |
 | `Model`'s fields | `temporal_typing.Model` | `_vocab.MODEL_FIELDS` (**enforced**) |
-| Methods that change a value in place | `_vocab.MUTATORS` | `_subset`, `_spec` |
-| Where a declaration is | `Location` | no `path` field beside it |
+| Methods that change a value in place | `_subset.MUTATORS` | `_subset.fields_written`, which `_spec` reads frames from |
+| Where a declaration is | `Location` | the front-end reads `location.path` only; `Spec.path` and its like are kept for callers (pending decision P2) |
 
 ## Decisions
 
