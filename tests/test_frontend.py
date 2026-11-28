@@ -1,0 +1,256 @@
+"""What the front-end gives a checker: specifications, frames, domains and models, resolved."""
+
+from __future__ import annotations
+
+import ast
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+from temporal_typing.frontend import Contract, Model, ModelValueRef, Program, Spec, SymmetrySet, TypeRef, load
+
+ROOT = Path(__file__).resolve().parent.parent
+EXAMPLES = load([ROOT / "examples"])
+
+
+def read(source: str) -> Program:
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "case.py"
+        path.write_text(HEAD + textwrap.dedent(source), encoding="utf-8")
+        return load([path])
+
+
+def spec(program: Program, name: str) -> Spec:
+    return next(s for s in program.specs if s.name == name)
+
+
+def model(program: Program, name: str) -> Model:
+    return next(m for m in program.models if m.name == name)
+
+
+HEAD = """
+from dataclasses import dataclass, field, replace
+from enum import Enum
+from typing import Annotated, Literal, Optional, Protocol
+from temporal_typing import (
+    Action, ActionInvariant, Constant, Ensures, Ghost, Init, Invariant, Model, ModelValue, Modifies,
+    Property, Pure, Refines, Requires, State, Symmetry, Where, eventually, prime, spec,
+)
+"""
+
+
+class Examples(unittest.TestCase):
+    def test_every_example_reads_clean(self) -> None:
+        self.assertEqual(EXAMPLES.diagnostics, ())
+        self.assertEqual(len(EXAMPLES.models), 11)
+        for m in EXAMPLES.models:
+            self.assertIsNotNone(m.spec)
+            self.assertEqual(EXAMPLES.errors_of(m), ())
+
+    def test_die_hard_frames_from_predicates_and_from_bodies(self) -> None:
+        declared, coded = spec(EXAMPLES, "DieHardSpec"), spec(EXAMPLES, "DieHard")
+        self.assertTrue(declared.is_protocol)
+        self.assertFalse(coded.is_protocol)
+        for s in (declared, coded):
+            self.assertEqual(s.actions["fill_small"].frame, ("small",))
+            self.assertEqual(s.actions["pour_small_to_big"].frame, ("small", "big"))
+        self.assertTrue(all(a.body is None and a.predicate is not None for a in declared.actions.values()))
+        self.assertTrue(all(a.body is not None for a in coded.actions.values()))
+
+    def test_bank_account_model(self) -> None:
+        m = model(EXAMPLES, "small_account_model")
+        self.assertEqual(dict(m.domains), {"deposit.amount": (1, 2, 3), "withdraw.amount": (1, 2, 3)})
+        self.assertEqual(m.invariants, ("within_limit", "ledger_matches_balance", "ledger_append_only"))
+        self.assertIsNotNone(m.state_constraint)
+        s = spec(EXAMPLES, "BankAccount")
+        self.assertEqual(s.actions["deposit"].frame, ("balance", "ledger"))
+        self.assertEqual(s.variables["ledger"].role, "ghost")
+        self.assertTrue(s.operators["available"].is_property)
+
+    def test_model_values_and_symmetry(self) -> None:
+        mutex = model(EXAMPLES, "mutex_model")
+        procs = mutex.constants["procs"]
+        assert isinstance(procs, frozenset)
+        self.assertNotIsInstance(procs, SymmetrySet)
+        self.assertTrue(all(isinstance(v, ModelValueRef) for v in procs))
+        self.assertEqual({v.name for v in procs}, {"p1", "p2", "p3"})
+        self.assertEqual({v.sort for v in procs}, {"mutex.Proc"})
+        self.assertEqual(mutex.domains["acquire.p"], tuple(sorted(procs, key=repr)))
+        self.assertEqual(model(EXAMPLES, "safety_model").symmetry, ("rms",))
+        self.assertIsInstance(model(EXAMPLES, "safety_model").constants["rms"], SymmetrySet)
+        self.assertEqual(model(EXAMPLES, "two_phase_model").symmetry, ())
+
+    def test_refinement_mapping_maps_a_shared_constant_by_name(self) -> None:
+        (r,) = spec(EXAMPLES, "RingBuffer").refinements.values()
+        self.assertEqual(r.target, "bounded_queue.BoundedQueue")
+        self.assertEqual(ast.unparse(r.mapping["capacity"]), "self.capacity")
+        self.assertIn("self.buf", ast.unparse(r.mapping["items"]))
+
+    def test_contracts(self) -> None:
+        m = model(EXAMPLES, "search_model")
+        self.assertIsInstance(m.spec, Contract)
+        self.assertEqual(set(m.domains), {"xs", "target"})
+        self.assertEqual(m.domains["target"], tuple(range(-2, 8)))
+        self.assertEqual(m.actions, ())
+
+
+class Frames(unittest.TestCase):
+    PROGRAM = read(
+        """
+        @spec()
+        @dataclass
+        class F:
+            a: State[int] = 0
+            b: State[int] = 0
+            log: Ghost[tuple[int, ...]] = ()
+
+            def direct(self) -> Annotated[None, Action()]:
+                self.a = 1
+
+            def through_helper(self) -> Annotated[None, Action()]:
+                self._reset()
+
+            def _reset(self) -> None:
+                self.b = 0
+
+            def through_action(self) -> Annotated[None, Action()]:
+                self.direct()
+
+            def framed(self) -> Annotated[None, Action(), Modifies("b")]:
+                self.a = 2
+
+            def ghost(self) -> Annotated[None, Action(lambda s: prime(s.log) == s.log + (s.a,))]:
+                self.a += 1
+
+            def declared(self) -> Annotated[None, Action(lambda s: prime(s.b) == s.a)]: ...
+
+            def via_operator(self) -> Annotated[None, Action(lambda s: prime(s.total()) == 0)]: ...
+
+            def nothing(self) -> Annotated[None, Action()]:
+                pass
+
+            def total(self) -> Pure[int]:
+                return self.a + self.b
+
+        m = Model(F)
+        """
+    )
+
+    def test_frames(self) -> None:
+        self.assertEqual(self.PROGRAM.diagnostics, ())
+        actions = spec(self.PROGRAM, "F").actions
+        frames = {name: a.frame for name, a in actions.items()}
+        self.assertEqual(
+            frames,
+            {
+                "direct": ("a",),
+                "through_helper": ("b",),
+                "through_action": ("a",),
+                "framed": ("b",),
+                "ghost": ("a", "log"),
+                "declared": ("b",),
+                "via_operator": ("a", "b", "log"),
+                "nothing": (),
+            },
+        )
+        self.assertEqual(actions["framed"].modifies, ("b",))
+        self.assertIsNone(actions["direct"].modifies)
+
+
+class Inheritance(unittest.TestCase):
+    PROGRAM = read(
+        """
+        @spec(init=Init(lambda s: s.n == 0), small=Invariant(lambda s: s.n < s.cap))
+        class Base(Protocol):
+            cap: Constant[int]
+            n: State[int]
+
+            def inc(self, k: int) -> Annotated[None, Requires(lambda s, k: k > 0), Action(lambda s, k: prime(s.n) == s.n + k)]: ...
+
+        @spec(grows=ActionInvariant(lambda s: prime(s.n) >= s.n))
+        @dataclass
+        class Child(Base):
+            cap: Constant[int] = 3
+            n: State[int] = 0
+
+            def inc(self, k: int) -> Annotated[None, Ensures(lambda s, k, result: prime(s.n) > s.n)]:
+                self.n += k
+
+        child = Model(Child, domains={int: [1, 2]})
+        """
+    )
+
+    def test_an_override_keeps_the_base_clauses(self) -> None:
+        self.assertEqual(self.PROGRAM.diagnostics, ())
+        child = spec(self.PROGRAM, "Child")
+        inc = child.actions["inc"]
+        self.assertEqual(len(inc.requires), 1)
+        self.assertEqual(len(inc.ensures), 1)
+        self.assertIsNotNone(inc.predicate)
+        self.assertIsNotNone(inc.body)
+        self.assertEqual(list(child.clauses), ["init", "small", "grows"])
+        self.assertTrue(child.constants["cap"].has_default)
+        self.assertEqual(child.constants["cap"].default, 3)
+        m = model(self.PROGRAM, "child")
+        self.assertEqual(dict(m.constants), {"cap": 3})
+        self.assertEqual(m.invariants, ("small", "grows"))
+
+
+class Domains(unittest.TestCase):
+    PROGRAM = read(
+        """
+        class Proc(ModelValue):
+            pass
+
+        class Color(Enum):
+            RED = 1
+            BLUE = 2
+
+        Small = Annotated[int, Where(lambda n: 0 <= n < 3)]
+        Big = Annotated[int, Where(lambda n: n > 100)]
+        PROCS = frozenset({Proc("p2"), Proc("p1")})
+
+        @spec()
+        @dataclass
+        class D:
+            n: State[int] = 0
+
+            def a(self, small: Small, big: Big, plain: int) -> Annotated[None, Action()]:
+                self.n = small
+
+            def b(self, who: Optional[Proc], flag: bool, c: Color, mode: Literal["x", "y"]) -> Annotated[None, Action()]:
+                self.n = 0
+
+        m = Model(D, domains={Small: range(3), int: [7, 7, 8], Proc: PROCS})
+        only_b = replace(m, actions=["b"])
+        """
+    )
+
+    def test_lookup_order(self) -> None:
+        self.assertEqual(self.PROGRAM.errors, ())
+        d = model(self.PROGRAM, "m").domains
+        self.assertEqual(d["a.small"], (0, 1, 2))  # its alias, as written
+        self.assertEqual(d["a.big"], (7, 8))  # the type under its Where, duplicates once
+        self.assertEqual(d["a.plain"], (7, 8))
+        self.assertEqual(d["b.who"], (ModelValueRef("case.Proc", "p1"), ModelValueRef("case.Proc", "p2"), None))
+        self.assertEqual(d["b.flag"], (False, True))
+        self.assertEqual(d["b.c"], (ModelValueRef("case.Color", "RED"), ModelValueRef("case.Color", "BLUE")))
+        self.assertEqual(d["b.mode"], ("x", "y"))
+
+    def test_a_replaced_model_narrows_its_domains(self) -> None:
+        narrowed = model(self.PROGRAM, "only_b")
+        self.assertEqual(narrowed.actions, ("b",))
+        self.assertEqual({k.split(".")[0] for k in narrowed.domains}, {"b"})
+        self.assertEqual(self.PROGRAM.warnings, ())
+
+    def test_types_keep_their_where(self) -> None:
+        a = spec(self.PROGRAM, "D").actions["a"]
+        small = a.params[0].type
+        self.assertEqual(small.bare(), TypeRef("int"))
+        self.assertEqual(len(small.wheres), 1)
+        self.assertEqual(small.aliases[0], "case.Small")
+
+
+if __name__ == "__main__":
+    unittest.main()
