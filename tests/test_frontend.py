@@ -253,6 +253,29 @@ class Domains(unittest.TestCase):
         self.assertEqual(small.aliases[0], "case.Small")
 
 
+class Identity(unittest.TestCase):
+    """Two files of one module name are two modules: each predicate is read in its own."""
+
+    def test_two_files_of_one_name(self) -> None:
+        sources = {
+            "a": "LIMIT = 3\n\n@spec(small=Invariant(lambda s: s.n < LIMIT))",
+            "b": "def bound(n: int) -> bool:\n    return n < 5\n\n@spec(small=Invariant(lambda s: bound(s.n)))",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for where, head in sources.items():
+                (Path(tmp) / where).mkdir()
+                body = f"{head}\n@dataclass\nclass C:\n    n: State[int] = 0\n\n    def inc(self) -> Annotated[None, Action()]:\n        self.n += 1\n\nm = Model(C)\n"
+                (Path(tmp) / where / "spec.py").write_text(HEAD + body, encoding="utf-8")
+                paths.append(Path(tmp) / where / "spec.py")
+            for order in (paths, paths[::-1]):
+                program = load(order)
+                self.assertEqual(program.diagnostics, ())
+                self.assertEqual(len(program.models), 2)
+                for m in program.models:
+                    self.assertEqual(program.diagnostics_of(m), ())
+
+
 @unittest.skipIf(sys.version_info < (3, 15), "unpacking in a comprehension is Python 3.15's")
 class Unpacking(unittest.TestCase):
     PROGRAM = read(

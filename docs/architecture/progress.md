@@ -85,3 +85,14 @@ when a front-end module keeps a mutable table at module level (the ten that
 did are `frozenset` and `MappingProxyType` now). A planted import of `_scan`
 in `_values` fails it. ADRs 0002 to 0004 record the decisions so far.
 Oracle: 0 of 3,031 fingerprints change.
+
+## 7. A definition is known by its file, not its module name
+
+- Found while reviewing `Loader.by_name`: loading two files with one module
+  name (`a/spec.py`, `b/spec.py`) read one's predicates in the other's
+  namespace, put the errors on the other's lines, and gave both models one
+  unit. Now a report unit is `(kind, file, name)` (`Def.unit`), and a
+  predicate's module is `Loader.module_at(p.location)`.
+- `test_frontend.Identity` loads both orders; it fails on the code before.
+- What qualified names mean for such files is a pending decision (P1).
+- Oracle: 0 of 3,031 fingerprints change (each input is loaded alone).

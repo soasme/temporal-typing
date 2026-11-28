@@ -21,7 +21,7 @@ from types import MappingProxyType
 import temporal_typing
 
 from ._names import undefined
-from ._report import TOO_DEEP, Report
+from ._report import TOO_DEEP, Report, Unit
 from .ir import Location
 
 LIBRARY = "temporal_typing"
@@ -70,6 +70,10 @@ class Def:
     @property
     def qualname(self) -> str:
         return f"{self.module.name}.{self.name}"
+
+    def unit(self, kind: str) -> Unit:
+        """The report's unit for this definition: by its file, which two modules of one name do not share."""
+        return (kind, self.module.display, self.name)
 
 
 @dataclass(frozen=True)
@@ -134,6 +138,7 @@ class Loader:
         self.report = report
         self.by_path: dict[Path, Module] = {}
         self.by_name: dict[str, Module] = {}
+        self.by_display: dict[str, Module] = {}
         self.cwd = Path.cwd()
 
     # -- finding ----------------------------------------------------------
@@ -189,6 +194,7 @@ class Loader:
         module = Module(name, path, display, tree, package)
         self.by_path[path] = module
         self.by_name.setdefault(name, module)
+        self.by_display[display] = module
         self.bind(module)
         try:
             for node, message in undefined(tree, source, display):
@@ -196,6 +202,10 @@ class Loader:
         except RecursionError:
             self.report.add(Location(display, 1, 1), "unsupported", TOO_DEEP)
         return module
+
+    def module_at(self, location: Location) -> Module:
+        """The module a location is in."""
+        return self.by_display[location.path]
 
     def load_name(self, name: str) -> Module | None:
         if name in self.by_name:

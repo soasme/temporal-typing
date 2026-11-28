@@ -67,7 +67,7 @@ class Scanner:
     # -- classes ----------------------------------------------------------
 
     def raw_class(self, d: Def) -> RawClass | None:
-        with self.report.unit(f"class:{d.qualname}", d.module.at(d.node)):
+        with self.report.unit(d.unit("class"), d.module.at(d.node)):
             return self._raw_class(d)
         return self.raw.get(id(d.node)) or RawClass(d)  # what was read before reading it failed
 
@@ -192,7 +192,7 @@ class Scanner:
             self.building.discard(key)
 
     def spec(self, d: Def) -> ir.Spec | None:
-        with self.report.unit(f"class:{d.qualname}", d.module.at(d.node)):
+        with self.report.unit(d.unit("class"), d.module.at(d.node)):
             return self._spec(d)
         return None
 
@@ -208,7 +208,7 @@ class Scanner:
     # -- contracts --------------------------------------------------------
 
     def contract(self, d: Def) -> ir.Contract | None:
-        with self.report.unit(f"def:{d.qualname}", d.module.at(d.node)):
+        with self.report.unit(d.unit("def"), d.module.at(d.node)):
             return self._contract(d)
         return None
 
@@ -245,9 +245,9 @@ class Scanner:
         assert found is not None
         build = ModelBuild(self, d, *found)
         built = None
-        with self.report.unit(f"model:{d.qualname}", d.module.at(d.node)):
+        with self.report.unit(d.unit("model"), d.module.at(d.node)):
             built = build.build()
-            if built is None and not self.report.errors_in(f"model:{d.qualname}"):
+            if built is None and not self.report.errors_in(d.unit("model")):
                 build.error(d.node, "bad-model", "the specification of this model cannot be read")
         # A model is never left out: one that cannot be read is there to be refused.
         self.models.append(built or build.model(None, {}, {}, (), (), (), None, None, True, (), ()))

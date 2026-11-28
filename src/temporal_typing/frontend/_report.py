@@ -10,6 +10,9 @@ from .ir import WARNINGS, Code, Diagnostic, Location
 
 TOO_DEEP = "nested too deeply for the front-end to read"
 
+Unit = tuple[str, str, str]
+"""A unit: its kind (``class``, ``def`` or ``model``), the file it is in, and its name there."""
+
 
 class Unsupported(Exception):
     """A construct the front-end will not give a meaning to; the message says which."""
@@ -32,12 +35,12 @@ class Report:
 
     def __init__(self) -> None:
         self.items: dict[tuple[Location, str, str], Diagnostic] = {}
-        self.units: dict[Diagnostic, set[str | None]] = {}
-        self.depends: dict[str, set[str]] = {}
-        self.stack: list[str] = []
+        self.units: dict[Diagnostic, set[Unit | None]] = {}
+        self.depends: dict[Unit, set[Unit]] = {}
+        self.stack: list[Unit] = []
 
     @contextmanager
-    def unit(self, key: str, at: Location) -> Iterator[None]:
+    def unit(self, key: Unit, at: Location) -> Iterator[None]:
         """Read the unit ``key``; one too deeply nested to read is refused, at ``at``, and the rest go on."""
         if self.stack:
             self.depends.setdefault(self.stack[-1], set()).add(key)
@@ -55,14 +58,14 @@ class Report:
             self.items[key] = Diagnostic(location, code, message, "warning" if code in WARNINGS else "error")
         self.units.setdefault(self.items[key], set()).add(self.stack[-1] if self.stack else None)
 
-    def errors_in(self, key: str) -> bool:
+    def errors_in(self, key: Unit) -> bool:
         """Whether an error was found in what ``key`` reads."""
         reach = self.reach(key)
         return any(d.severity == "error" and units & reach for d, units in self.units.items())
 
-    def reach(self, key: str) -> set[str]:
+    def reach(self, key: Unit) -> set[Unit]:
         """``key`` and every unit it reads, directly or not."""
-        out: set[str] = set()
+        out: set[Unit] = set()
         stack = [key]
         while stack:
             k = stack.pop()

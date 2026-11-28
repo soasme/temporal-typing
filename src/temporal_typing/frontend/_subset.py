@@ -176,7 +176,7 @@ class Checker:
         expr = self.predicate_expr(p)
         if expr is not None:
             receiver = p.params[0] if state else None
-            scope = Scope(self.loader.by_name[p.module], label, limit, members, receiver, dict(names or {}), fairness)
+            scope = Scope(self.loader.module_at(p.location), label, limit, members, receiver, dict(names or {}), fairness)
             self._expr(scope, expr, facts=None)
 
     def wheres(self, t: TypeRef, label: str) -> None:
@@ -583,7 +583,7 @@ class Checker:
 
     def function(self, d: Def) -> None:
         """Check a module-level function's body, once: a contract's, or one a predicate or body calls."""
-        with self.report.unit(f"def:{d.qualname}", d.module.at(d.node)):
+        with self.report.unit(d.unit("def"), d.module.at(d.node)):
             fn = d.node
             assert isinstance(fn, ast.FunctionDef)
             if id(fn) not in self.checked_functions:

@@ -70,7 +70,7 @@ class Program:
         and those outside any of these (a syntax error, an import) in the
         files it is read from. An error elsewhere leaves the model checked.
         """
-        reach = self.report.reach(f"model:{model.qualname}")
+        reach = self.report.reach(("model", model.location.path, model.name))
         sources = set(model.sources)
 
         def mine(d: Diagnostic) -> bool:

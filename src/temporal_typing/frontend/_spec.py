@@ -365,7 +365,7 @@ class SpecBuild:
         expr = self.s.checker.predicate_expr(p)
         if expr is None:
             return out
-        module = self.s.loader.by_name[p.module]
+        module = self.s.loader.module_at(p.location)
         for node in ast.walk(expr):
             if isinstance(node, ast.Call):
                 b = self.s.loader.resolve(module, node.func)
