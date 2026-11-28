@@ -33,6 +33,33 @@ has the details.
   as tests: their code runs, their models load with no errors, and their
   transcripts are what the front-end prints.
 
+## 0.4.0
+
+Done. The front-end's architecture, made one way to do each thing and held
+there by tests ([docs/architecture](docs/architecture/README.md)). The
+public API is unchanged; what a user sees change is more exact diagnostics.
+
+- **Each fact has one home.** The library's names are one table checked
+  against `temporal_typing.__all__`; diagnostic codes are a type, and a
+  code's severity follows from it; Python syntax facts (a function's
+  receiver, parameters, arity) are read one way.
+- **The checker checks.** Every predicate, `Where`, body and called function
+  goes through one `Checker` interface, which builds its own scopes;
+  `_shared.py` and the scanner's reach into the checker are gone.
+- **The architecture is tested.** A module importing from a layer below it,
+  module-level mutable state, or a CLI reaching past the public API fails
+  `make check`.
+- **Bugs the inventory found.** Two files of one module name are read as two
+  modules; a type with an unreadable part is unread rather than a smaller
+  type; sorting, `del` or changing nested state in a public method is
+  `unannotated-mutator`; keyword-only parameters no longer count toward a
+  method's arity; a parameter whose type is an error no longer gives an
+  `unknown-name` at every use.
+- **Pending for the maintainer**:
+  [docs/architecture/backlog.md](docs/architecture/backlog.md) P1
+  (qualified names of two such files) and P2 (`Spec.path` beside
+  `location.path`).
+
 ## Later
 
 Known limits, none of which makes a checker report PASS for something it did
