@@ -2,6 +2,7 @@
 
 ## 0.3.0
 
+* Python 3.15's unpacking in a comprehension, {**d for d in ds} and [*x for x in xs], is read as Python reads it; CI tests 3.15
 * docs/benchmark.md re-measured for 0.3.0
 * checker.md: every model gets a verdict, and the front-end reads any input in bounded time
 * Tests pin what the front-end gives a checker: frames, inherited clauses, domain lookup, values and refinements

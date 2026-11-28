@@ -172,10 +172,7 @@ class Checker:
         if isinstance(node, ast.IfExp):
             return self._exprs(scope, [node.test, node.body, node.orelse], facts)
         if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
-            level = CONSTANT
-            for e in node.elts:
-                level = max(level, self._expr(scope, e.value if isinstance(e, ast.Starred) else e, facts))
-            return level
+            return self._exprs(scope, [unstar(e) for e in node.elts], facts)
         if isinstance(node, ast.Dict):
             return self._exprs(scope, [*(k for k in node.keys if k is not None), *node.values], facts)
         if isinstance(node, ast.Subscript):
@@ -199,7 +196,7 @@ class Checker:
             self.error(scope, node, "unsupported", "f-strings are not supported")
             return CONSTANT
         if isinstance(node, ast.Starred):
-            self.error(scope, node, "unsupported", "* is supported inside a tuple, list or set display only")
+            self.error(scope, node, "unsupported", "* is supported inside a tuple, list or set, or a comprehension, only")
             return CONSTANT
         self.error(scope, node, "unsupported", f"{type(node).__name__.lower()} expressions are not supported")
         return CONSTANT
@@ -290,10 +287,10 @@ class Checker:
                 for name in self._targets(scope, gen.target):
                     scope.names[name] = it
                 level = max(level, self._exprs(scope, gen.ifs, facts))
-            if isinstance(node, ast.DictComp):
-                level = max(level, self._exprs(scope, [node.key, node.value], facts))
-            else:
-                level = max(level, self._expr(scope, node.elt, facts))
+            if isinstance(node, ast.DictComp):  # from Python 3.15, value is None for {**d for ...}
+                level = max(level, self._exprs(scope, [e for e in (node.key, node.value) if e is not None], facts))
+            else:  # and elt Starred for [*x for ...]
+                level = max(level, self._expr(scope, unstar(node.elt), facts))
         finally:
             scope.names = saved
         return level
@@ -737,6 +734,11 @@ def drop_docstring(stmts: list[ast.stmt]) -> list[ast.stmt]:
     ):
         return stmts[1:]
     return stmts
+
+
+def unstar(e: ast.expr) -> ast.expr:
+    """What ``*e`` unpacks, or ``e``."""
+    return e.value if isinstance(e, ast.Starred) else e
 
 
 def is_ellipsis_body(stmts: list[ast.stmt]) -> bool:

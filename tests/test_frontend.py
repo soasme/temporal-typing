@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -250,6 +251,32 @@ class Domains(unittest.TestCase):
         self.assertEqual(small.bare(), TypeRef("int"))
         self.assertEqual(len(small.wheres), 1)
         self.assertEqual(small.aliases[0], "case.Small")
+
+
+@unittest.skipIf(sys.version_info < (3, 15), "unpacking in a comprehension is Python 3.15's")
+class Unpacking(unittest.TestCase):
+    PROGRAM = read(
+        """
+        PAIRS = ((1, 2), (3,))
+        MAPS = ({1: "a"}, {2: "b"})
+
+        @spec(seen=Invariant(lambda s: s.n in {*p for p in PAIRS}))
+        @dataclass
+        class U:
+            n: State[int] = 1
+            names: State[dict[int, str]] = field(default_factory=dict)
+
+            def step(self, k: int) -> Annotated[None, Action()]:
+                self.n = [*p for p in PAIRS][k]
+                self.names = {**m for m in MAPS}
+
+        m = Model(U, constants={}, domains={int: [*p for p in PAIRS]})
+        """
+    )
+
+    def test_values_and_bodies(self) -> None:
+        self.assertEqual(self.PROGRAM.diagnostics, ())
+        self.assertEqual(model(self.PROGRAM, "m").domains["step.k"], (1, 2, 3))
 
 
 if __name__ == "__main__":

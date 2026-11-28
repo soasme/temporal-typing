@@ -147,13 +147,7 @@ class Values:
         if isinstance(node, ast.Dict):
             items: dict[object, object] = {}
             for k, v in zip(node.keys, node.values, strict=True):
-                if k is None:
-                    inner = self._eval(module, v, env)
-                    if not isinstance(inner, FunctionValue):
-                        raise Unsupported(v, "** takes a dict")
-                    items.update(inner.items)
-                else:
-                    items[_hashable(k, self._eval(module, k, env))] = self._eval(module, v, env)
+                self._entry(module, k, v, env, items)
             return FunctionValue(tuple(items.items()))
         if isinstance(node, ast.UnaryOp):
             operand = self._eval(module, node.operand, env)
@@ -184,6 +178,20 @@ class Values:
                     raise Unsupported(part, "an f-string here takes no conversion or format")
             return "".join(out)
         raise Unsupported(node, f"{ast.unparse(node)!r} is not a value a model can hold")
+
+    def _entry(
+        self, module: Module, k: ast.expr | None, v: ast.expr | None, env: dict[str, Value], into: dict[object, object]
+    ) -> None:
+        """Add ``k: v`` to ``into``, or, with ``k`` or ``v`` None, the dict the other one gives, as ``**`` does."""
+        if k is None or v is None:
+            unpacked = v if k is None else k
+            assert unpacked is not None
+            inner = self._eval(module, unpacked, env)
+            if not isinstance(inner, FunctionValue):
+                raise Unsupported(unpacked, "** takes a dict")
+            into.update(inner.items)
+        else:
+            into[_hashable(k, self._eval(module, k, env))] = self._eval(module, v, env)
 
     def _items(self, module: Module, elts: list[ast.expr], env: dict[str, Value]) -> list[Value]:
         out: list[Value] = []
@@ -306,9 +314,9 @@ class Values:
                 raise Unsupported(node, "too many values")
             if i == len(node.generators):
                 if isinstance(node, ast.DictComp):
-                    pairs[_hashable(node.key, self._eval(module, node.key, scope))] = self._eval(module, node.value, scope)
+                    self._entry(module, node.key, node.value, scope, pairs)  # value is None for {**d for ...}
                 else:
-                    results.append(_hashable(node.elt, self._eval(module, node.elt, scope)))
+                    results.extend(self._items(module, [node.elt], scope))  # elt is Starred for [*x for ...]
                 return
             gen = node.generators[i]
             if gen.is_async:
