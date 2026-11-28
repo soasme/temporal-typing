@@ -362,7 +362,9 @@ for model in program.models:
 `load` gives a `Program`: its `specs`, `contracts`, `models` and
 `diagnostics`. Each model carries its specification or contract, already
 merged along the MRO, with frames inferred, constants bound and domains
-resolved to tuples of values keyed by `"action.param"`.
+resolved to tuples of values keyed by `"action.param"`. A `TypeRef` is
+whole: a `seq` or `set` has one type argument, a `dict` two, a union two or
+more, and a type with a part that cannot be read is no type, with an error.
 `Program.diagnostics_of(model)` and `errors_of(model)` give the diagnostics
 of what the model reads (§1). Every `Model(...)` the files hold is in
 `models`, so each gets a verdict: one whose specification cannot be read has
