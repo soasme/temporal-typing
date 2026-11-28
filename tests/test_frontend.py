@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 from temporal_typing.frontend import Contract, Model, ModelValueRef, Program, Spec, SymmetrySet, TypeRef, load
+from temporal_typing.frontend._load import TYPING_EXTENSIONS
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = load([ROOT / "examples"])
@@ -271,6 +272,17 @@ class Types(unittest.TestCase):
     def test_every_type_reads_back_as_written(self) -> None:
         for t in spec(EXAMPLES, "TwoPhaseCommit").variables.values():
             self.assertTrue(str(t.type))
+
+
+class TypingExtensions(unittest.TestCase):
+    """typing_extensions is not a dependency: its names are vendored, and held to the installed module."""
+
+    def test_the_vendored_names_are_the_installed_ones(self) -> None:
+        try:
+            import typing_extensions
+        except ImportError:
+            self.skipTest("typing_extensions is not installed")
+        self.assertEqual(sorted(TYPING_EXTENSIONS), sorted(typing_extensions.__all__))
 
 
 class Identity(unittest.TestCase):
