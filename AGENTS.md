@@ -43,5 +43,13 @@ by the task and do not require repeated confirmation.
 * Before a release, run `make fuzz` and re-measure `docs/benchmark.md` with
   `make bench` at the release commit and commit the report. Stop at any
   regression against the last report and report it instead of releasing.
+* `tests/reference.py` checks a model by running it in CPython; each PASS
+  and FAIL the suite states must agree with it (`tests/test_reference.py`).
+  A verdict it disagrees with is the suite's mistake, or semantics.md's.
+* `make tla` (Java needed) checks `tests/tla/Semantics.tla`, the verdict
+  semantics.md §5 and §9 give, against the reference's search and the
+  reference itself, and that each planted bug is found. A change to how
+  the reference or semantics.md reads a verdict changes the model, with a
+  mutant in `tests/tla/check.py` that breaks it. Run it before a release.
 * The package has no runtime dependencies. Development tools live in the
   `dev` dependency group.
