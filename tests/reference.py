@@ -24,13 +24,14 @@ import linecache
 import signal
 import sys
 import traceback
+import types
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from temporal_typing import ModelValue
 from temporal_typing.frontend import load
-from temporal_typing.frontend.ir import FunctionValue, ModelValueRef
+from temporal_typing.frontend.ir import Contract, FunctionValue, ModelValueRef, Spec
 
 BODY_SECONDS = 2
 MAX_STATES = 20000
@@ -96,7 +97,7 @@ def key(v: Any) -> Any:
 # -- loading ----------------------------------------------------------------
 
 
-def import_file(path: Path) -> Any:
+def import_file(path: Path) -> types.ModuleType:
     name = f"_reference_{abs(hash(str(path)))}"
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
@@ -143,15 +144,19 @@ class Primes(ast.NodeTransformer):
             a, b = (self.visit(x) for x in node.args)
             return ast.BoolOp(ast.Or(), [ast.UnaryOp(ast.Not(), a), b])
         if self.is_call(node, "unchanged"):
-            eqs = [
-                ast.Compare(self.post(self.var(a)), [ast.Eq()], [ast.Attribute(ast.Name(self.state, ast.Load()), self.var(a), ast.Load())])
+            eqs: list[ast.expr] = [
+                ast.Compare(
+                    self.post(self.var(a)), [ast.Eq()], [ast.Attribute(ast.Name(self.state, ast.Load()), self.var(a), ast.Load())]
+                )
                 for a in node.args
             ]
             return ast.BoolOp(ast.And(), eqs) if len(eqs) > 1 else eqs[0]
         for name in ("enabled", "always", "eventually", "leads_to", "weak_fairness", "strong_fairness", "choose"):
             if self.is_call(node, name):
                 raise Skip(f"{name} in a predicate")
-        return self.generic_visit(node)
+        out = self.generic_visit(node)
+        assert isinstance(out, ast.expr)
+        return out
 
 
 class Program:
@@ -278,14 +283,16 @@ class Checker:
         m = p.model
         self.m = m
         spec = m.spec
+        assert isinstance(spec, Spec)
         if m.properties:
             raise Skip("properties")
         if m.symmetry:
             raise Skip("symmetry")
         self.spec = spec
-        self.cls = getattr(p.module, spec.name, None)
-        if self.cls is None:
+        cls = getattr(p.module, spec.name, None)
+        if cls is None:
             raise Skip(f"class {spec.name} not at module level")
+        self.cls: Any = cls
         if spec.refinements:
             raise Skip("refinement")
         if any(c.kind == "Fairness" for c in spec.clauses.values()):
@@ -344,7 +351,7 @@ class Checker:
                 candidates[v] = [self.default(v, f)]
             else:
                 candidates[v] = init_candidates(self, clauses, v)
-        states = [{}]
+        states: list[dict[str, Any]] = [{}]
         for v in self.vars:
             states = [dict(s, **{v: x}) for s in states for x in candidates[v]]
         out = []
@@ -515,10 +522,17 @@ def init_candidates(c: Checker, clauses: list[Any], var: str) -> list[Any]:
             if not (isinstance(e, ast.Compare) and len(e.ops) == 1):
                 continue
             left = e.left
-            if not (isinstance(left, ast.Attribute) and left.attr == var and isinstance(left.value, ast.Name) and left.value.id == state):
+            if not (
+                isinstance(left, ast.Attribute)
+                and left.attr == var
+                and isinstance(left.value, ast.Name)
+                and left.value.id == state
+            ):
                 continue
-            if any(isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == state and n.attr in c.vars
-                   for n in ast.walk(e.comparators[0])):
+            if any(
+                isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == state and n.attr in c.vars
+                for n in ast.walk(e.comparators[0])
+            ):
                 continue
             lam = ast.fix_missing_locations(ast.Expression(ast.Lambda(node.args, e.comparators[0])))
             f = eval(compile(lam, "<init>", "eval"), c.p.globals(clause.predicate.module))
@@ -557,13 +571,16 @@ def ghosts(c: Checker, a: Any, pre: Any, post: Any, names: dict[str, Any]) -> No
         left = e.left
         if not (isinstance(left, ast.Call) and getattr(left.func, "id", getattr(left.func, "attr", "")) == "prime"):
             continue
-        g = left.args[0].attr if isinstance(left.args[0], ast.Attribute) else None
-        f = c.spec.variables.get(g) if g else None
+        if not isinstance(left.args[0], ast.Attribute):
+            continue
+        g = left.args[0].attr
+        f = c.spec.variables.get(g)
         if f is None or f.role != "ghost" or g not in a.frame:
             continue
         if key(getattr(post, g)) != key(getattr(pre, g)):
             continue  # the body wrote it
         lam = ast.Expression(Primes(state).visit(ast.Lambda(copy.deepcopy(node.args), copy.deepcopy(e.comparators[0]))))
+        assert isinstance(lam.body, ast.Lambda)
         lam.body.args.args.append(ast.arg("__post__"))
         lam = ast.fix_missing_locations(lam)
         f = eval(compile(lam, "<ghost>", "eval"), c.p.globals(a.predicate.module))
@@ -572,6 +589,7 @@ def ghosts(c: Checker, a: Any, pre: Any, post: Any, names: dict[str, Any]) -> No
 
 def check_contract(p: Program) -> Result:
     m, f = p.model, p.model.spec
+    assert isinstance(f, Contract)
     fn = getattr(p.module, f.name)
     tuples: list[dict[str, Any]] = [{}]
     for param in f.params:
@@ -608,8 +626,6 @@ def check(path: Path, model: str) -> Result:
     p = Program(path, model)
     if p.error:
         return Result("ERROR", p.error)
-    from temporal_typing.frontend.ir import Contract
-
     if isinstance(p.model.spec, Contract):
         return check_contract(p)
     return Checker(p).check()

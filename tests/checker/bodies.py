@@ -60,6 +60,6 @@ class Mutated:
 
 
 asserted = Model(Asserted)
-guarded = Model(Guarded)
+guarded = Model(Guarded, check_deadlock=False)  # at n == cap no step is enabled
 indexed = Model(Indexed, check_deadlock=False)
 mutated = Model(Mutated)
