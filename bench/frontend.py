@@ -102,7 +102,7 @@ def cases(tmp: Path) -> list[tuple[str, str, Callable[[], object], int]]:
         )
 
     return [
-        ("examples", "examples/: 7 files, 11 models", check([ROOT / "examples"]), 20),
+        ("examples", "examples/: 8 files, 12 models", check([ROOT / "examples"]), 20),
         ("big", f"one specification: 40 variables, 200 actions ({lines} lines)", check([big]), 5),
         ("many", f"{n_many} files of examples copied 30 times", check([many]), 3),
         ("import", "python -c 'import temporal_typing'", import_time, 10),

@@ -46,7 +46,7 @@ class TestEveryExample(unittest.TestCase):
         names = sorted(p.stem for p in EXAMPLES.glob("*.py"))
         self.assertEqual(
             names,
-            ["bank_account", "bounded_queue", "contracts", "die_hard", "mutex", "semaphore", "two_phase_commit"],
+            ["bank_account", "bounded_queue", "contracts", "die_hard", "hour_clock", "mutex", "semaphore", "two_phase_commit"],
         )
         for name in names:
             module = load(name)

@@ -45,7 +45,7 @@ from temporal_typing import (
 class Examples(unittest.TestCase):
     def test_every_example_reads_clean(self) -> None:
         self.assertEqual(EXAMPLES.diagnostics, ())
-        self.assertEqual(len(EXAMPLES.models), 11)
+        self.assertEqual(len(EXAMPLES.models), 12)
         for m in EXAMPLES.models:
             self.assertIsNotNone(m.spec)
             self.assertEqual(EXAMPLES.errors_of(m), ())

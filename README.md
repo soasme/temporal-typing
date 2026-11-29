@@ -1,65 +1,80 @@
 # temporal-typing
 
+[![PyPI](https://img.shields.io/pypi/v/temporal-typing)](https://pypi.org/project/temporal-typing/)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/temporal-typing/)
+[![Tests](https://github.com/soasme/temporal-typing/actions/workflows/test.yml/badge.svg)](https://github.com/soasme/temporal-typing/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+**Behavioural specifications for Python, written as type annotations.**
+
 `typing` says what values a program takes and gives. `temporal-typing` says
 how its state may change: invariants, actions, contracts, fairness, temporal
-properties and refinement, in the semantics of TLA⁺, written as ordinary
-Python annotations.
+properties and refinement, with the semantics of
+[TLA⁺](https://lamport.azurewebsites.net/tla/tla.html). The specification
+sits on the code it specifies, so the two cannot drift apart unnoticed.
+
+- **Plain Python.** A specified class runs as it did, at no cost, and
+  `mypy --strict` and Pyright check it as any other class.
+- **TLA⁺ semantics.** Every declaration has a meaning in TLA⁺
+  ([docs/semantics.md](docs/semantics.md)), so a model checker can check it.
+- **No dependencies.** Python 3.10 or later, and nothing else.
+
+## Installation
 
 ```sh
 pip install temporal-typing
 ```
 
+## Quick start
+
+The first specification in Leslie Lamport's *Specifying Systems* is a clock
+that shows only the hour:
+
+```tla
+VARIABLE hr
+HCini == hr \in (1 .. 12)
+HCnxt == hr' = IF hr # 12 THEN hr + 1 ELSE 1
+HC    == HCini /\ [][HCnxt]_hr
+```
+
+The same clock in Python:
+
 ```python
 from dataclasses import dataclass
 from typing import Annotated
 
-from temporal_typing import Action, Invariant, Model, Requires, State, Where, prime, spec
-
-Positive = Annotated[int, Where(lambda x: x > 0)]
+from temporal_typing import Action, Init, Invariant, Model, State, prime, spec
 
 
-@spec(non_negative=Invariant(lambda s: s.balance >= 0))
+@spec(
+    init=Init(lambda s: s.hr in range(1, 13)),
+    type_ok=Invariant(lambda s: s.hr in range(1, 13)),
+)
 @dataclass
-class Account:
-    balance: State[int] = 0
+class HourClock:
+    hr: State[int]
 
-    def deposit(self, amount: Positive) -> Annotated[
-        None,
-        Action(lambda s, amount: prime(s.balance) == s.balance + amount),
-    ]:
-        self.balance += amount
-
-    def withdraw(self, amount: Positive) -> Annotated[
-        None,
-        Requires(lambda s, amount: amount <= s.balance),
-        Action(lambda s, amount: prime(s.balance) == s.balance - amount),
-    ]:
-        self.balance -= amount
+    def tick(self) -> Annotated[None, Action(lambda s: prime(s.hr) == (s.hr + 1 if s.hr != 12 else 1))]:
+        self.hr = self.hr + 1 if self.hr != 12 else 1
 
 
-model = Model(Account, domains={Positive: range(1, 4)}, state_constraint=lambda s: s.balance < 10)
+model = Model(HourClock)
 ```
 
-`Account` is still ordinary Python: it runs with no checking and no cost,
-and `mypy --strict` and Pyright check it as any other class. A checker reads
-the same source and checks that:
+`hr` is the state, `init` is `HCini`, and `tick`'s `Action` is `HCnxt`:
+`prime(s.hr)` is `hr'`. A checker reads this source and checks that
+`type_ok` holds in every state the clock can reach, and that the body of
+`tick` does what its `Action` says.
 
-- `non_negative` holds in every state `deposit` and `withdraw` can reach;
-- each method body does what its `Action` says, so the code and its
-  specification cannot drift apart unnoticed.
+`temporal-typing` declares and does not check, just as `typing` leaves
+checking to mypy. Its front-end, shared by every checker, reads the
+declarations without running them and rejects what no checker could check:
 
-`temporal-typing` declares and does not check, as `typing` leaves checking to
-mypy. [docs/checker.md](docs/checker.md) specifies what a checker must do,
-and `temporal_typing.frontend` does the part every checker shares: it reads
-the declarations from source, without running it, and rejects what no
-checker could check. Try it on your own files:
-
-```sh
-python -m temporal_typing examples/
 ```
-
-A checker built on [Manyan](https://github.com/soasme/manyan) is planned as a
-package of its own.
+$ python -m temporal_typing examples/hour_clock.py
+examples/hour_clock.py:31: hour_clock_model: HourClock; 1 action; invariants type_ok
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+```
 
 ## The declarations
 
@@ -71,31 +86,35 @@ package of its own.
 | Primitives | `prime`, `unchanged`, `enabled`, `implies`, `choose`, `always`, `eventually`, `leads_to`, `weak_fairness`, `strong_fairness` |
 | Models | `Model`, `ModelValue`, `Symmetry` |
 
+## Status
+
+Alpha. The declarations and the front-end (`temporal_typing.frontend`) are
+complete and tested against a conformance suite. A model checker built on
+[Manyan](https://github.com/soasme/manyan) is planned as a package of its own;
+[docs/checker.md](docs/checker.md) specifies what any checker must do. The
+API may change before 1.0 ([ROADMAP.md](ROADMAP.md)).
+
 ## Documentation
 
-- [Guide](docs/guide.md): the tour.
+- [Guide](docs/guide.md): a tour of the declarations.
 - [Semantics](docs/semantics.md): what each declaration means in TLA⁺.
 - [Checker specification](docs/checker.md): what a checker must accept, reject, check and report.
-- [Examples](examples/): DieHard, a bank account, a ring buffer refining a
-  queue, mutual exclusion, a semaphore, two-phase commit, function contracts.
-  Each says the verdict a checker owes it.
-- [Roadmap](ROADMAP.md) and [changes](CHANGELOG.md).
+- [Examples](examples/): the hour clock, DieHard, a bank account, a ring
+  buffer refining a queue, mutual exclusion, a semaphore, two-phase commit
+  and function contracts, each with the verdict a checker owes it.
+- [Changelog](CHANGELOG.md).
 
-## Development
+## Contributing
+
+Issues and pull requests are welcome. The tools come in the `dev` dependency
+group:
 
 ```sh
 make check   # tests, the conformance suite, mypy, pyright, ruff
-make fuzz    # the front-end against generated and mutated specifications
-make bench   # docs/benchmark.md
-```
-
-Releasing:
-
-```sh
-scripts/bumpversion.py minor      # preview
-scripts/bumpversion.py minor -y   # commit, tag, push; GitHub Actions publishes to PyPI
+make fuzz    # the front-end against mutated specifications
+make bench   # re-measure docs/benchmark.md
 ```
 
 ## License
 
-MIT; see [LICENSE](LICENSE).
+[MIT](LICENSE)
