@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+* docs/benchmark.md measured at 0.6.0
+* TLA+ models of the verdict semantics.md gives, checked against tests/reference.py, with planted bugs
+* bodies.py::guarded is checked with check_deadlock=False: at n == cap no step is enabled
+* A reference checker runs each model's code in CPython, and checks the suite's verdicts against it
+* README in the usual open-source shape, its example Lamport's hour clock, which examples/ now holds
+* typing_extensions has no_type_check_decorator below Python 3.15 only, as its own __all__ does
+
 ## 0.5.0
 
 * docs/benchmark.md measured at 0.5.0
