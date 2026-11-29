@@ -9,8 +9,8 @@ Measured with Python 3.14.2 on Darwin arm64.
 
 | Case | What is read | Time |
 |---|---|---|
-| `examples` | examples/: 7 files, 11 models | 10.6 ms |
-| `big` | one specification: 40 variables, 200 actions (1692 lines) | 47.8 ms |
-| `many` | 211 files of examples copied 30 times | 343.4 ms |
-| `import` | python -c 'import temporal_typing' | 40.6 ms |
-| `import-frontend` | python -c 'import temporal_typing.frontend' | 51.0 ms |
+| `examples` | examples/: 8 files, 12 models | 11.2 ms |
+| `big` | one specification: 40 variables, 200 actions (1692 lines) | 48.2 ms |
+| `many` | 241 files of examples copied 30 times | 374.5 ms |
+| `import` | python -c 'import temporal_typing' | 42.0 ms |
+| `import-frontend` | python -c 'import temporal_typing.frontend' | 52.4 ms |
