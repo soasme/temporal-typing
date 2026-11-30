@@ -194,42 +194,37 @@ def build_pages(version: str) -> list[dict[str, object]]:
             "section": "Get Started",
             "tab": "get-started",
             "slug": "",
-            "title": "Welcome to Temporal Typing",
+            "title": "temporal-typing",
             "description": "Behavioural specifications for Python, written as type annotations with the semantics of TLA+.",
             "keywords": "temporal-typing tla+ formal verification python typing specification tanny manyan",
             "body": f"""
-<div class="hero-banner">
-  <div class="hero-eyebrow">temporal-typing {html.escape(version)} &middot; Python 3.10+ &middot; Zero dependencies</div>
-  <p class="hero-lead"><strong>Behavioural specifications for Python, written as type annotations.</strong>
-  <code>typing</code> says what <em>values</em> a program takes and gives; <code>temporal-typing</code>
-  says how its <em>state may change</em> — invariants, actions, conformance, contracts, fairness,
-  temporal properties, and refinement, with the semantics of
-  <a href="https://lamport.azurewebsites.net/tla/tla.html" target="_blank" rel="noopener">TLA⁺</a>.</p>
-  <div class="hero-cta">
-    <a class="cta-btn primary" href="{{ROOT}}get-started/quickstart/">Quick Start &rarr;</a>
-    <a class="cta-btn secondary" href="{{ROOT}}tour/welcome/1.html">Interactive Tour (WASM) &nearr;</a>
-    <a class="cta-btn ghost" href="{{ROOT}}api/roles/">API Reference</a>
-  </div>
-</div>
+<p class="lead"><strong>Behavioural specifications for Python, written as type annotations.</strong>
+<code>typing</code> says what values a program takes and gives. <code>temporal-typing</code>
+says how its state may change: invariants, actions, contracts, fairness, temporal properties,
+and refinement, with the semantics of
+<a href="https://lamport.azurewebsites.net/tla/tla.html" target="_blank" rel="noopener">TLA⁺</a>.</p>
 
-<div class="feature-grid">
-  <div class="feature-card">
-    <h3>Plain Python, Zero Cost</h3>
-    <p>Declarations are passive. A specified class runs as ordinary Python with zero runtime overhead, and <code>mypy --strict</code> and Pyright check it like any other class.</p>
-  </div>
-  <div class="feature-card">
-    <h3>Spec &amp; Code Stay in Sync</h3>
-    <p>Give an action both a predicate and a Python body, and a checker verifies conformance in every reachable state — preventing silent spec-to-code drift.</p>
-  </div>
-  <div class="feature-card">
-    <h3>Exact TLA⁺ Semantics</h3>
-    <p>Every declaration maps directly to TLA⁺ (<code>Init &and; &#9633;[Next]<sub>vars</sub> &and; Fairness</code>), checked by <a href="https://github.com/soasme/tanny" target="_blank" rel="noopener">Tanny</a> and <a href="https://github.com/soasme/manyan" target="_blank" rel="noopener">Manyan</a> with Python-level counterexamples.</p>
-  </div>
-  <div class="feature-card">
-    <h3>Shared Front-End</h3>
-    <p>Zero runtime dependencies. <code>python -m temporal_typing</code> parses and validates declarations statically without importing or executing your code.</p>
-  </div>
-</div>
+<ul class="plain-points">
+  <li><strong>Plain Python.</strong> Declarations are passive: a specified class runs at zero cost, and <code>mypy --strict</code> and Pyright check it like any other class.</li>
+  <li><strong>TLA⁺ semantics.</strong> Every declaration has a formal meaning in TLA⁺, checked by <a href="https://github.com/soasme/tanny" target="_blank" rel="noopener">Tanny</a> and <a href="https://github.com/soasme/manyan" target="_blank" rel="noopener">Manyan</a>.</li>
+  <li><strong>No dependencies.</strong> Python 3.10 or later, and nothing else.</li>
+</ul>
+
+<p class="quick-links">
+  <a href="{{ROOT}}get-started/quickstart/">Quick Start &rarr;</a> &middot;
+  <a href="{{ROOT}}tour/welcome/1.html">Interactive Tour (WASM) &rarr;</a> &middot;
+  <a href="{{ROOT}}api/roles/">API Reference</a> &middot;
+  <a href="{{ROOT}}examples/">Examples</a>
+</p>
+
+<h2 id="install">Installation</h2>
+{
+                _code(
+                    "bash",
+                    '''pip install temporal-typing
+uv tool install tanny   # model checker (optional, no JVM)''',
+                )
+            }
 
 <h2 id="at-a-glance">At a Glance</h2>
 <p>The first specification in Leslie Lamport's <em>Specifying Systems</em> is an hour clock showing only the hour from 1 to 12:</p>
