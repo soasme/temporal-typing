@@ -21,6 +21,7 @@ frontend:
 
 fuzz:
 	$(PY) fuzz/mutate.py --rounds 3000 --seed 1 --execute
+	$(PY) fuzz/values.py --rounds 20000 --seed 1
 
 bench:
 	$(PY) bench/frontend.py --write

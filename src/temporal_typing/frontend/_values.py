@@ -2,12 +2,16 @@
 
 A value is computed from source, never by running it: the evaluator knows
 literals, the collections, arithmetic, comprehensions and the few builtins a
-model needs, and nothing else.
+model needs, and nothing else. It computes with Python's own values, a list
+a list and a set a set, so what Python rejects (a list in a set, a list
+added to a tuple) it refuses; ``evaluate`` then gives the value a checker
+reads: a tuple, frozenset or FunctionValue.
 """
 
 from __future__ import annotations
 
 import ast
+from typing import TypeGuard
 
 from ._load import Builtin, Def, Lib, Loader, Module, Unresolved
 from ._report import Unsupported
@@ -15,6 +19,8 @@ from ._types import class_kind, enum_members
 from .ir import FunctionValue, ModelValueRef, SymmetrySet, Value
 
 MAX_VALUES = 1_000_000
+MAX_INT = 10**4300 - 1  # the largest int Python prints
+COLLECTIONS = (tuple, list, range, set, frozenset, dict)
 
 
 # ---------------------------------------------------------------------------
@@ -29,10 +35,8 @@ class Values:
         self.active: set[int] = set()
         self.sizes: dict[int, tuple[Value, int]] = {}
 
-    def evaluate(self, module: Module, node: ast.expr, env: dict[str, Value] | None = None) -> Value:
-        env = env or {}
-        value = self._eval(module, node, env)
-        return value
+    def evaluate(self, module: Module, node: ast.expr) -> Value:
+        return _freeze(self._eval(module, node, {}))
 
     def _name(self, module: Module, node: ast.expr, env: dict[str, Value]) -> Value:
         assert isinstance(node, (ast.Name, ast.Attribute))
@@ -67,18 +71,25 @@ class Values:
 
     def _eval(self, module: Module, node: ast.expr, env: dict[str, Value]) -> Value:
         value = self._compute(module, node, env)
-        if isinstance(value, (tuple, frozenset, FunctionValue)) and self.size(value) > MAX_VALUES:
+        if isinstance(value, COLLECTIONS) and self.size(value) > MAX_VALUES:
             raise Unsupported(node, f"this value holds more than {MAX_VALUES:,} values, more than a model can check")
+        if _is_int(value) and abs(value) > MAX_INT:  # type: ignore[arg-type]
+            raise Unsupported(node, "this int has more digits than Python prints")
         return value
 
     def size(self, value: Value) -> int:
         """How many values ``value`` holds, counting shared parts each time they occur, as a checker would."""
-        if not isinstance(value, (tuple, frozenset, FunctionValue)):
+        if isinstance(value, range):
+            try:
+                return 1 + len(value)
+            except OverflowError:  # more than a C ssize_t holds
+                return MAX_VALUES + 1
+        if not isinstance(value, COLLECTIONS):
             return 1
         known = self.sizes.get(id(value))
         if known is not None and known[0] is value:
             return known[1]
-        parts = [v for pair in value.items for v in pair] if isinstance(value, FunctionValue) else value
+        parts = [v for pair in value.items() for v in pair] if isinstance(value, dict) else value
         total = 1
         for part in parts:
             total += self.size(part)
@@ -96,15 +107,17 @@ class Values:
             if isinstance(node, ast.Name) and node.id in ("True", "False", "None"):
                 return {"True": True, "False": False, "None": None}[node.id]
             return self._name(module, node, env)
-        if isinstance(node, ast.Tuple) or isinstance(node, ast.List):
+        if isinstance(node, ast.Tuple):
             return tuple(self._items(module, node.elts, env))
+        if isinstance(node, ast.List):
+            return self._items(module, node.elts, env)
         if isinstance(node, ast.Set):
-            return frozenset(self._items(module, node.elts, env))
+            return _set(node, set, self._items(module, node.elts, env))
         if isinstance(node, ast.Dict):
-            items: dict[object, object] = {}
+            items: dict[Value, Value] = {}
             for k, v in zip(node.keys, node.values, strict=True):
                 self._entry(module, k, v, env, items)
-            return FunctionValue(tuple(items.items()))
+            return items
         if isinstance(node, ast.UnaryOp):
             operand = self._eval(module, node.operand, env)
             if isinstance(node.op, ast.USub) and _is_int(operand):
@@ -136,16 +149,16 @@ class Values:
         raise Unsupported(node, f"{ast.unparse(node)!r} is not a value a model can hold")
 
     def _entry(
-        self, module: Module, k: ast.expr | None, v: ast.expr | None, env: dict[str, Value], into: dict[object, object]
+        self, module: Module, k: ast.expr | None, v: ast.expr | None, env: dict[str, Value], into: dict[Value, Value]
     ) -> None:
         """Add ``k: v`` to ``into``, or, with ``k`` or ``v`` None, the dict the other one gives, as ``**`` does."""
         if k is None or v is None:
             unpacked = v if k is None else k
             assert unpacked is not None
             inner = self._eval(module, unpacked, env)
-            if not isinstance(inner, FunctionValue):
+            if not isinstance(inner, dict):
                 raise Unsupported(unpacked, "** takes a dict")
-            into.update(inner.items)
+            into.update(inner)
         else:
             into[_hashable(k, self._eval(module, k, env))] = self._eval(module, v, env)
 
@@ -155,7 +168,7 @@ class Values:
             if isinstance(e, ast.Starred):
                 out.extend(_iterate(e, self._eval(module, e.value, env)))
             else:
-                out.append(_hashable(e, self._eval(module, e, env)))
+                out.append(self._eval(module, e, env))
         return out
 
     def _binop(self, module: Module, node: ast.BinOp, env: dict[str, Value]) -> Value:
@@ -178,7 +191,7 @@ class Values:
                 if y < 0 or y > 64:
                     raise Unsupported(node, "a power here takes an exponent from 0 to 64")
                 return x**y
-        if isinstance(a, frozenset) and isinstance(b, frozenset) and not isinstance(a, SymmetrySet):
+        if _is_set(a) and _is_set(b):
             if isinstance(op, ast.BitOr):
                 return a | b
             if isinstance(op, ast.BitAnd):
@@ -187,13 +200,13 @@ class Values:
                 return a - b
             if isinstance(op, ast.BitXor):
                 return a ^ b
-        if isinstance(a, tuple) and isinstance(b, tuple) and isinstance(op, ast.Add):
-            return a + b
-        if isinstance(a, str) and isinstance(b, str) and isinstance(op, ast.Add):
-            return a + b
-        if isinstance(op, ast.Mult) and ((isinstance(a, tuple) and _is_int(b)) or (_is_int(a) and isinstance(b, tuple))):
-            seq, n = (a, b) if isinstance(a, tuple) else (b, a)
-            assert isinstance(seq, tuple) and isinstance(n, int)
+        if isinstance(a, (tuple, list, str)) and type(a) is type(b) and isinstance(op, ast.Add):
+            return a + b  # type: ignore[operator]
+        if isinstance(op, ast.Mult) and (
+            (isinstance(a, (tuple, list)) and _is_int(b)) or (_is_int(a) and isinstance(b, (tuple, list)))
+        ):
+            seq, n = (a, b) if isinstance(a, (tuple, list)) else (b, a)
+            assert isinstance(seq, (tuple, list)) and isinstance(n, int)
             if n * len(seq) > MAX_VALUES:
                 raise Unsupported(node, "too many values")
             return seq * n
@@ -213,24 +226,21 @@ class Values:
                     raise Unsupported(node, "range() takes one to three ints")
                 if len(args) == 3 and args[2] == 0:
                     raise Unsupported(node, "range() takes a non-zero step")
-                r = range(*(int(a) for a in args if isinstance(a, int)))
-                if len(r) > MAX_VALUES:
-                    raise Unsupported(node, "too many values")
-                return tuple(r)
+                return range(*(int(a) for a in args if isinstance(a, int)))
             if name in ("frozenset", "set", "tuple", "list", "sorted"):
                 if len(args) > 1:
                     raise Unsupported(node, f"{name}() takes at most one argument")
                 items = _iterate(node, args[0]) if args else []
                 if name in ("frozenset", "set"):
-                    return frozenset(_hashable(node, v) for v in items)
+                    return _set(node, frozenset if name == "frozenset" else set, items)
                 if name == "sorted":
                     try:
-                        return tuple(sorted(items))  # type: ignore[type-var]
+                        return sorted(items)  # type: ignore[type-var]
                     except TypeError:
                         raise Unsupported(node, "sorted() here takes values of one ordered type") from None
-                return tuple(items)
+                return tuple(items) if name == "tuple" else items
             if name == "dict" and not args:
-                return FunctionValue(())
+                return {}
             if name in ("len", "abs") and len(args) != 1 or name == "sum" and len(args) > 1:
                 raise Unsupported(node, f"{name}() here takes one argument")
             if name == "len":
@@ -263,7 +273,7 @@ class Values:
     def _comprehension(self, module: Module, node: ast.expr, env: dict[str, Value]) -> Value:
         assert isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp))
         results: list[Value] = []
-        pairs: dict[object, object] = {}
+        pairs: dict[Value, Value] = {}
 
         def loop(i: int, scope: dict[str, Value]) -> None:
             if len(results) + len(pairs) > MAX_VALUES:
@@ -285,10 +295,10 @@ class Values:
 
         loop(0, dict(env))
         if isinstance(node, ast.DictComp):
-            return FunctionValue(tuple(pairs.items()))
+            return pairs
         if isinstance(node, ast.SetComp):
-            return frozenset(results)
-        return tuple(results)
+            return _set(node, set, results)
+        return results if isinstance(node, ast.ListComp) else tuple(results)
 
 
 def _is_int(v: object) -> bool:
@@ -296,10 +306,8 @@ def _is_int(v: object) -> bool:
 
 
 def _truth(node: ast.AST, v: object) -> bool:
-    if isinstance(v, (bool, int, str, tuple, frozenset)) or v is None:
+    if isinstance(v, (bool, int, str, *COLLECTIONS)) or v is None:
         return bool(v)
-    if isinstance(v, FunctionValue):
-        return bool(v.items)
     raise Unsupported(node, f"{v!r} has no truth value here")
 
 
@@ -311,16 +319,19 @@ def _hashable(node: ast.AST, v: Value) -> Value:
     return v
 
 
+def _is_set(v: object) -> TypeGuard[set[Value] | frozenset[Value]]:
+    return isinstance(v, (set, frozenset)) and not isinstance(v, SymmetrySet)
+
+
+def _set(node: ast.AST, kind: type[set[Value]] | type[frozenset[Value]], items: list[Value]) -> Value:
+    return kind(_hashable(node, v) for v in items)
+
+
 def _iterate(node: ast.AST, v: Value) -> list[Value]:
-    if isinstance(v, (tuple, str)):
+    if isinstance(v, (tuple, list, str, range, dict)):
         return list(v)
-    if isinstance(v, frozenset):
-        try:
-            return sorted(v, key=repr)
-        except TypeError:  # pragma: no cover - repr always sorts
-            return list(v)
-    if isinstance(v, FunctionValue):
-        return [k for k, _ in v.items]
+    if isinstance(v, (set, frozenset)):
+        return sorted(v, key=repr)
     raise Unsupported(node, f"{v!r} is not a collection")
 
 
@@ -329,9 +340,20 @@ def _bind(target: ast.expr, value: Value, env: dict[str, Value]) -> None:
         env[target.id] = value
         return
     if isinstance(target, (ast.Tuple, ast.List)):
-        if not isinstance(value, tuple) or len(value) != len(target.elts):
+        if not isinstance(value, (tuple, list)) or len(value) != len(target.elts):
             raise Unsupported(target, f"cannot unpack {value!r} into {ast.unparse(target)}")
         for t, v in zip(target.elts, value, strict=True):
             _bind(t, v, env)
         return
     raise Unsupported(target, f"cannot bind {ast.unparse(target)}")
+
+
+def _freeze(v: Value) -> Value:
+    """``v`` as a checker reads it: a list, tuple or range a tuple, a set a frozenset, a dict a FunctionValue."""
+    if isinstance(v, (tuple, list, range)):
+        return tuple(_freeze(x) for x in v)
+    if _is_set(v):
+        return frozenset(_freeze(x) for x in v)
+    if isinstance(v, dict):
+        return FunctionValue(tuple((_freeze(k), _freeze(x)) for k, x in v.items()))
+    return v
