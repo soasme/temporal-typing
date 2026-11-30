@@ -42,3 +42,23 @@ def scaled(by=lambda m: m * 2) -> int:
 
 
 shifted = m + 1  # E: unknown-name
+
+
+def handles() -> int:
+    try:
+        return 1
+    except ValueError as err:
+        return len(str(err))
+
+
+def matches(v: int) -> int:
+    match v:
+        case [first, *others]:
+            return len(others) + first
+        case {"k": _, **extra}:
+            return len(extra)
+        case _:
+            return v
+
+
+caught = err  # E: unknown-name
