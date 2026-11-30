@@ -79,6 +79,27 @@ class Python(unittest.TestCase):
         self.same("R = 10 - 3\nS = range(R)\n[R, len(S)]", [7, 7])
 
 
+class Unordered(unittest.TestCase):
+    """What a set gives in no order is Python's."""
+
+    def test_each(self) -> None:
+        for source, expected in (
+            ("sorted({10, 9})", [9, 10]),
+            ("frozenset({2, 1})", frozenset({1, 2})),
+            ("set({2, 1})", {1, 2}),
+            ("len({2, 1})", 2),
+            ("sum({2, 1})", 3),
+            ("max({2, 1})", 2),
+            ("min({2, 1})", 1),
+            ("{*{1, 2}, 3}", {1, 2, 3}),
+            ("{x * 2 for x in {1, 2}}", {2, 4}),
+            ("{x: 0 for x in {2, 1}}", {1: 0, 2: 0}),
+            ("{x % 2: 0 for x in (1, 3)}", {1: 0}),
+        ):
+            got = value(source)
+            self.assertEqual(fuzz.exact(fuzz.expected(got)), fuzz.exact(fuzz.expected(expected)), source)
+
+
 class Refusals(unittest.TestCase):
     """Where Python raises, or a value is too large for a checker, the evaluator refuses, at the line."""
 
@@ -88,6 +109,20 @@ class Refusals(unittest.TestCase):
         self.assertIn(message, str(caught.exception))
         self.assertEqual(caught.exception.code, code)
         self.assertEqual(getattr(caught.exception.node, "lineno", None), line)
+
+    def test_a_sets_order(self) -> None:
+        # Python's is its hashes', for a str another in each run
+        for source in (
+            "tuple({10, 9})",
+            "list(frozenset({3}))",
+            "[x for x in {10, 9}]",
+            "(*{10, 9},)",
+            "[*{1}]",
+            "tuple(x for x in {1})",
+            "[y for x in (1,) for y in {x}]",
+            "{x % 2: x for x in {1, 3}}",
+        ):
+            self.refused(source, "a set's order is its hashes'")
 
     def test_what_python_cannot_hash(self) -> None:
         self.refused("{[1]}", "cannot be a set element")

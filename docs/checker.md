@@ -147,6 +147,13 @@ addition:
   collection where the backend wants a boolean.
 - **`and` / `or`** give one of their operands. Where the operands are not
   booleans (`a or 7`), a checker encodes that or rejects it.
+- **A set's order.** Python iterates a set in the order of its hashes,
+  for a `str` another in each run. Where that order is seen, a checker MUST
+  reject: a set into a `tuple` or `list`, a list comprehension or generator
+  over a set, `*` of a set in a sequence's display, a `for` loop over a set,
+  a dict comprehension over a set that may give a key twice. Where it is
+  not (`sorted`, `len`, `sum`, `min`, `max`, `all`, `any`, `set`,
+  `frozenset`, `in`, a set comprehension), it is Python's.
 - `is` and `is not` compare with `None`, `True` or `False` only.
 - `/`, `@`, `<<`, `>>`, `~`, `:=`, f-strings, lambdas outside `choose`,
   floats, and calls to anything not named here are `unsupported`.

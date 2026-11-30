@@ -110,7 +110,7 @@ class Values:
         if isinstance(node, ast.List):
             return self._items(module, node.elts, env)
         if isinstance(node, ast.Set):
-            return _set(node, set, self._items(module, node.elts, env))
+            return _set(node, set, self._items(module, node.elts, env, ordered=False))
         if isinstance(node, ast.Dict):
             items: dict[Value, Value] = {}
             for k, v in zip(node.keys, node.values, strict=True):
@@ -160,11 +160,11 @@ class Values:
         else:
             into[_hashable(k, self._eval(module, k, env))] = self._eval(module, v, env)
 
-    def _items(self, module: Module, elts: list[ast.expr], env: dict[str, Value]) -> list[Value]:
+    def _items(self, module: Module, elts: list[ast.expr], env: dict[str, Value], ordered: bool = True) -> list[Value]:
         out: list[Value] = []
         for e in elts:
             if isinstance(e, ast.Starred):
-                out.extend(_iterate(e, self._eval(module, e.value, env)))
+                out.extend(_iterate(e, self._eval(module, e.value, env), ordered))
             else:
                 out.append(self._eval(module, e, env))
         return out
@@ -228,7 +228,7 @@ class Values:
             if name in ("frozenset", "set", "tuple", "list", "sorted"):
                 if len(args) > 1:
                     raise Unsupported(node, f"{name}() takes at most one argument")
-                items = _iterate(node, args[0]) if args else []
+                items = _iterate(node, args[0], name not in ("frozenset", "set", "sorted")) if args else []
                 if name in ("frozenset", "set"):
                     return _set(node, frozenset if name == "frozenset" else set, items)
                 if name == "sorted":
@@ -242,9 +242,9 @@ class Values:
             if name in ("len", "abs") and len(args) != 1 or name == "sum" and len(args) > 1:
                 raise Unsupported(node, f"{name}() here takes one argument")
             if name == "len":
-                return len(_iterate(node, args[0]))
+                return len(_iterate(node, args[0], False))
             if name in ("min", "max", "sum", "abs") and args:
-                numbers = [args[0]] if name == "abs" else _iterate(node, args[0]) if len(args) == 1 else args
+                numbers = [args[0]] if name == "abs" else _iterate(node, args[0], False) if len(args) == 1 else args
                 if not all(_is_int(v) for v in numbers):
                     raise Unsupported(node, f"{name}() here takes ints")
                 ints = [v for v in numbers if isinstance(v, int)]
@@ -256,7 +256,7 @@ class Values:
                     raise Unsupported(node, f"{name}() of nothing has no value")
                 return min(ints) if name == "min" else max(ints)
         if isinstance(binding, Lib) and binding.name == "Symmetry":
-            items = _iterate(node, args[0]) if args else []
+            items = _iterate(node, args[0], False) if args else []
             if len(args) > 1 or not all(isinstance(v, ModelValueRef) for v in items):
                 raise Unsupported(node, "Symmetry holds model values", "bad-domain")
             return SymmetrySet(items)  # type: ignore[arg-type]
@@ -272,18 +272,27 @@ class Values:
         assert isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp))
         results: list[Value] = []
         pairs: dict[Value, Value] = {}
+        ordered = isinstance(node, (ast.ListComp, ast.GeneratorExp))
+        over_set = False  # a dict's then has no order to keep the last of a key given twice
 
         def loop(i: int, scope: dict[str, Value]) -> None:
+            nonlocal over_set
             if len(results) + len(pairs) > MAX_VALUES:
                 raise Unsupported(node, "too many values")
             if i == len(node.generators):
                 if isinstance(node, ast.DictComp):
-                    self._entry(module, node.key, node.value, scope, pairs)  # value is None for {**d for ...}
+                    entry: dict[Value, Value] = {}
+                    self._entry(module, node.key, node.value, scope, entry)  # value is None for {**d for ...}
+                    if over_set and any(k in pairs for k in entry):
+                        raise Unsupported(node, "a set's order is its hashes': this dict gives a key twice")
+                    pairs.update(entry)
                 else:
-                    results.extend(self._items(module, [node.elt], scope))  # elt is Starred for [*x for ...]
+                    results.extend(self._items(module, [node.elt], scope, ordered))  # elt is Starred for [*x for ...]
                 return
             gen = node.generators[i]  # never async: Python allows that only in an async def
-            for item in _iterate(gen.iter, self._eval(module, gen.iter, scope)):
+            items = self._eval(module, gen.iter, scope)
+            over_set = over_set or _is_set(items)
+            for item in _iterate(gen.iter, items, ordered):
                 inner = dict(scope)
                 _bind(gen.target, item, inner)
                 if all(_truth(c, self._eval(module, c, inner)) for c in gen.ifs):
@@ -323,10 +332,14 @@ def _set(node: ast.AST, kind: type[set[Value]] | type[frozenset[Value]], items: 
     return kind(_hashable(node, v) for v in items)
 
 
-def _iterate(node: ast.AST, v: Value) -> list[Value]:
+def _iterate(node: ast.AST, v: Value, ordered: bool = True) -> list[Value]:
+    """The items of ``v``. A set's are in the order of Python's hashes, which
+    for a str changes from run to run: refused where that order is seen."""
     if isinstance(v, (tuple, list, str, range, dict)):
         return list(v)
     if isinstance(v, (set, frozenset)):
+        if ordered:
+            raise Unsupported(node, "a set's order is its hashes': sorted(...) gives one")
         return sorted(v, key=repr)
     raise Unsupported(node, f"{v!r} is not a collection")
 

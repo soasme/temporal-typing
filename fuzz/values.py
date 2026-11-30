@@ -4,8 +4,8 @@ Each round writes a module of random constant definitions, in the grammar
 the front-end's evaluator claims, and compares what it gives each name with
 what CPython's ``exec`` gives. The evaluator must either refuse a name (a
 diagnostic) or give exactly Python's value; where Python raises, it must
-refuse. A set is never iterated into an order, which Python leaves to the
-hash.
+refuse. A set iterated into an order must be refused: its order is
+Python's hashes', for ints this process's own, and the evaluator's is not.
 
     python fuzz/values.py --rounds 20000 --seed 1
 """
@@ -104,7 +104,9 @@ class Gen:
         return ", ".join(out)
 
     def ordered(self, d: int) -> str:
-        """Something to iterate in order: a sequence, a small range, a str or a dict."""
+        """Something to iterate in order: a sequence, a small range, a str or a dict; now and then a set."""
+        if self.rng.random() < 0.1:
+            return self.expr("set", d)
         return self.one(lambda: self.expr("seq", d), self.small_range, lambda: self.expr("str", d), lambda: self.expr("dict", d))
 
     def iterable(self, d: int) -> str:
