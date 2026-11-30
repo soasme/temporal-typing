@@ -64,12 +64,9 @@ class Annotation:
     classvar: bool = False
 
     @property
-    def field_role(self) -> FieldRole | None:
-        """The role this annotation gives a field: Constant, State or Ghost, if any."""
-        for r in self.roles:
-            if r != "pure":
-                return r
-        return None
+    def field_role(self) -> FieldRole:
+        """The role this annotation gives a field, which is read for having one: Constant, State or Ghost."""
+        return next(r for r in self.roles if r != "pure")
 
 
 SIMPLE = frozenset({"int", "bool", "str"})
@@ -246,8 +243,6 @@ class Types:
                 return Annotation(TypeRef(binding.name))  # type: ignore[arg-type]
             if binding.name in SEQS | SETS | DICTS:
                 return Annotation(self._container(module, node, binding.name, args))
-            if binding.name == "None":
-                return Annotation(TypeRef("none"))
             raise Unsupported(node, f"{binding.name} has no meaning a checker can give it")
         if isinstance(binding, Def):
             if isinstance(binding.node, ast.ClassDef):

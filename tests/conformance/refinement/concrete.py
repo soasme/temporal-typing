@@ -20,6 +20,9 @@ class Votes:
     def refines_tally(self) -> Refines[Tally]:
         return Refines(total=self.yes + self.no)
 
+    def quoted(self) -> "Refines[Tally]":
+        return Refines(total=self.no + self.yes)
+
     def forgets_total(self) -> Refines[Tally]:  # E: missing-mapping
         return Refines()
 

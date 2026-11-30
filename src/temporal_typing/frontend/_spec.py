@@ -97,7 +97,6 @@ class SpecBuild:
                 self.clauses[name] = ir.Clause(kind, name, p)  # type: ignore[arg-type]
         for name, (stmt, a) in raw.fields.items():
             role = a.field_role
-            assert role is not None  # a field is read for its role
             previous = self.members.kind(name)
             if previous is not None and previous != role:
                 s.error(module, stmt, "role-conflict", f"{name} is {previous} in a base and {role} here")
