@@ -1,7 +1,7 @@
 """Specification classes: roles, initial values, methods and inheritance."""
 
 from dataclasses import dataclass, field
-from typing import Annotated, ClassVar, Protocol
+from typing import Annotated, ClassVar, Protocol, TypeVar
 
 from temporal_typing import (
     Action,
@@ -212,3 +212,18 @@ class Interface(Protocol):
 @dataclass
 class Implemented(Interface):
     n: State[int] = 0
+
+
+T = TypeVar("T")
+
+
+class Holding(Protocol[T]):
+    items: State[tuple[T, ...]]  # a generic Protocol's too
+
+    def put(self) -> Annotated[None, Action(lambda s: prime(s.items) == s.items)]: ...
+
+
+@spec()
+@dataclass
+class Held(Holding[int]):
+    items: State[tuple[int, ...]] = ()
