@@ -61,8 +61,8 @@ MUTANTS = [
     (
         "reference.py",
         "a state the constraint excludes is explored",
-        "if not self.in_model(post) or not self.step_in_model(obj, post):",
-        "if not self.step_in_model(obj, post):",
+        "kept = self.in_model(post) and self.step_in_model(obj, post)",
+        "kept = self.step_in_model(obj, post)",
     ),
     (
         "reference.py",

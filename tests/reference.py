@@ -458,14 +458,20 @@ class Checker:
             return Result("FAIL", bad[0][0], bad[0][1], first={(k, n, 0) for k, n in bad})
         # As TLC does: a state or step the constraints exclude is checked, but
         # neither counted nor explored; a state whose every step they exclude
-        # is not deadlocked.
+        # is not deadlocked. They are evaluated on every step, one into a seen
+        # state too, and one that fails is a runtime error.
         seen: dict[Any, int] = {}
         frontier = []
         events: set[tuple[str, str, int]] = set()
         for obj in self.init_states():
             events |= {(kind, name, 1) for kind, name in self.violated(obj)}
             k = self.state_key(obj)
-            if not self.in_model(obj) or k in seen:
+            try:
+                kept = self.in_model(obj)
+            except Failed:
+                events.add(("runtime", "", 1))
+                continue
+            if not kept or k in seen:
                 continue
             seen[k] = 0
             frontier.append(obj)
@@ -485,10 +491,15 @@ class Checker:
                 for _label, post in steps:
                     events |= {(k, n, depth + 1) for k, n in self.action_violated(obj, post)}
                     k = self.state_key(post)
+                    try:
+                        kept = self.in_model(post) and self.step_in_model(obj, post)
+                    except Failed:
+                        events.add(("runtime", "", depth + 1))
+                        kept = False
                     if k in seen:
                         continue
                     events |= {(kind, name, depth + 1) for kind, name in self.violated(post)}
-                    if not self.in_model(post) or not self.step_in_model(obj, post):
+                    if not kept:
                         continue
                     seen[k] = depth
                     if len(seen) > MAX_STATES:
