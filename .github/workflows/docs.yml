@@ -6,6 +6,11 @@ on:
     paths:
       - "docs/**"
       - "examples/**"
+      - "scripts/build_docs.py"
+      - "scripts/_docs_content.py"
+      - "CHANGELOG.md"
+      - "ROADMAP.md"
+      - "pyproject.toml"
       - "Makefile"
       - ".github/workflows/docs.yml"
   workflow_dispatch:

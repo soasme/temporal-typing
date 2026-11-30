@@ -56,13 +56,7 @@ DOCS_DOMAIN := temporal-typing.julin.ai
 DOCS_REMOTE ?= $(shell git remote get-url origin)
 
 build-docs:
-	rm -rf $(DOCS_DIR) && mkdir -p $(DOCS_DIR)
-	cp -R docs/. $(DOCS_DIR)/
-	cp -R examples $(DOCS_DIR)/examples
-	rm -rf $(DOCS_DIR)/examples/__pycache__
-	printf '%s\n' "$(DOCS_DOMAIN)" > $(DOCS_DIR)/CNAME
-	printf '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=tour/"><title>A Tour of Temporal Typing</title><script>location.replace("tour/");</script><p><a href="tour/">A Tour of Temporal Typing</a></p>\n' > $(DOCS_DIR)/index.html
-	touch $(DOCS_DIR)/.nojekyll
+	python3 scripts/build_docs.py $(DOCS_DIR)
 
 deploy-docs: build-docs
 	@sha=$$(git rev-parse --short HEAD); \
