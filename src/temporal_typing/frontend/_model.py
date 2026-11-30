@@ -354,7 +354,7 @@ class ModelBuild:
         if k == "sort":
             return isinstance(v, ir.ModelValueRef) and v.sort == t.name
         if k in ("literal", "enum"):
-            return v in t.values
+            return any(type(x) is type(v) and x == v for x in t.values)
         if k == "seq":
             return isinstance(v, tuple) and all(self.fits(x, t.args[0]) for x in v)
         if k == "tuple":

@@ -334,7 +334,8 @@ class Types:
                     raise Unsupported(a, "Literal takes ints, strs, bools and None")
             if not values:
                 raise Unsupported(node, "Literal takes at least one value")
-            return Annotation(TypeRef("literal", values=tuple(dict.fromkeys(values))))
+            unique = {(type(v), v): v for v in values}  # Literal[1, True] is two values, as in typing
+            return Annotation(TypeRef("literal", values=tuple(unique.values())))
         if name in SEQS | SETS | DICTS:
             return Annotation(self._container(module, node, name, args))
         if name in ("Protocol", "Generic"):

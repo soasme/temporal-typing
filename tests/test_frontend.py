@@ -269,6 +269,23 @@ class Types(unittest.TestCase):
         self.assertEqual(sorted(d.code for d in program.diagnostics), ["unknown-name"] * 3)
         self.assertEqual(spec(program, "C").variables, {})
 
+    def test_a_literal_keeps_a_bool_and_an_int_of_one_value_apart(self) -> None:
+        program = read("""
+            @spec()
+            @dataclass
+            class L:
+                c: Constant[Literal[1, 2]]
+                n: State[int] = 0
+
+                def put(self, k: Literal[0, False, 1, True]) -> Annotated[None, Action()]:
+                    self.n = k
+
+            m = Model(L, constants={"c": True})
+        """)
+        self.assertEqual([d.code for d in program.diagnostics], ["bad-domain"])
+        values = model(program, "m").domains["put.k"]
+        self.assertEqual([(type(v), v) for v in values], [(int, 0), (bool, False), (int, 1), (bool, True)])
+
     def test_every_type_reads_back_as_written(self) -> None:
         for t in spec(EXAMPLES, "TwoPhaseCommit").variables.values():
             self.assertTrue(str(t.type))
