@@ -445,6 +445,9 @@ class SpecBuild:
     def method_body(self, module: Module, fn: ast.FunctionDef, label: str, *, writes: bool) -> BodyFacts:
         """Check a method's body: its first parameter the state, the others bound."""
         state = receiver(fn)
+        if state is None:
+            self.s.error(module, fn, "unsupported", f"{label} takes self")
+            return BodyFacts()
         names = [n for n in param_names(fn) if n != state]
         return self.s.checker.body(module, fn.body, label, self.members, state, names, writes=writes)
 

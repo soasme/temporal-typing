@@ -166,6 +166,8 @@ class Scanner:
                     raw.fields[stmt.target.id] = (stmt, a)
             elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 if isinstance(stmt, ast.AsyncFunctionDef):
+                    if stmt.returns is not None and self.types.mentions_library(module, stmt.returns):
+                        self.error(module, stmt, "unsupported", f"{stmt.name} is async; an action or operator is a plain def")
                     continue
                 refines = self.types.refines_target(module, stmt) is not None
                 ours = stmt.returns is not None and not refines and self.types.mentions_library(module, stmt.returns)

@@ -88,7 +88,7 @@ class Roles:
     def scaled(self, k: int, *, by: int = 2) -> Pure[int]:
         return k * by
 
-    def keywords_only(*, k: int) -> Pure[int]:
+    def keywords_only(*, k: int) -> Pure[int]:  # E: unsupported
         return k * 2
 
     @staticmethod

@@ -65,7 +65,7 @@ def receiver(fn: ast.FunctionDef) -> str | None:
 
 def arity(fn: ast.FunctionDef, *, method: bool) -> tuple[int, int]:
     """How many arguments a call gives by position, at least and at most; a method's receiver is not one."""
-    most = len(positional(fn)) - (1 if method else 0)
+    most = max(len(positional(fn)) - (1 if method else 0), 0)
     return max(most - len(fn.args.defaults), 0), most
 
 

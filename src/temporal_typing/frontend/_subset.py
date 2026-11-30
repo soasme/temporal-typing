@@ -151,9 +151,6 @@ class Checker:
                 want = ", ".join(sorted(allowed)) or "nothing else"
                 self.report.add(p.location, "bad-binding", f"{label}: the parameter {name!r} binds nothing; it may take {want}")
                 ok = False
-        if len(set(p.params)) != len(p.params):
-            self.report.add(p.location, "bad-binding", f"{label} names a parameter twice")
-            ok = False
         return ok
 
     def predicate_expr(self, p: Predicate) -> ast.expr | None:
@@ -286,9 +283,6 @@ class Checker:
         if isinstance(node, ast.JoinedStr):
             self.error(scope, node, "unsupported", "f-strings are not supported")
             return Level.CONSTANT
-        if isinstance(node, ast.Starred):
-            self.error(scope, node, "unsupported", "* is supported inside a tuple, list or set, or a comprehension, only")
-            return Level.CONSTANT
         self.error(scope, node, "unsupported", f"{type(node).__name__.lower()} expressions are not supported")
         return Level.CONSTANT
 
@@ -298,8 +292,6 @@ class Checker:
             if level >= Level.ACTION:
                 return self._raise_to(scope, node, level)
             return level
-        if node.id in ("True", "False", "None"):
-            return Level.CONSTANT
         if node.id == scope.receiver:
             self.error(scope, node, "unsupported", f"{node.id} is the state; use its fields, as in {node.id}.x")
             return Level.STATE
@@ -370,9 +362,7 @@ class Checker:
         saved = dict(scope.names)
         level = Level.CONSTANT
         try:
-            for gen in node.generators:
-                if gen.is_async:
-                    self.error(scope, gen, "unsupported", "async comprehensions are not supported")
+            for gen in node.generators:  # never async: an async def is not read
                 it = self._expr(scope, gen.iter, facts)
                 level = max(level, it)
                 for name in self._targets(scope, gen.target):
@@ -724,8 +714,7 @@ class Checker:
     def _writes_in(self, stmts: list[ast.stmt], scope: Scope) -> bool:
         """Whether ``stmts`` may change the state: by writing a field, or by calling a method of the state."""
         receiver = scope.receiver
-        if receiver is None:
-            return False
+        assert receiver is not None  # a body that writes is a method's, which takes self
         if next(fields_written(stmts, receiver), None) is not None:
             return True
         return any(
@@ -765,11 +754,9 @@ class Checker:
                 return
             self.error(scope, target, "unsupported", f"assigning {ast.unparse(target)}: only the state's own fields are assigned")
             return
-        if isinstance(target, ast.Subscript):
-            self._mutation(scope, target.value, target, facts)
-            self._expr(scope, target.slice, facts)
-            return
-        self.error(scope, target, "unsupported", f"cannot assign {ast.unparse(target)}")
+        assert isinstance(target, ast.Subscript)  # what else Python assigns to
+        self._mutation(scope, target.value, target, facts)
+        self._expr(scope, target.slice, facts)
 
     def _write(self, scope: Scope, node: ast.AST, name: str, facts: BodyFacts) -> None:
         assert scope.members is not None
@@ -806,15 +793,13 @@ class Checker:
             state = scope.locals.get(root.id)
             if state == "fresh":
                 return Level.CONSTANT
-            if state in ("alias", "param"):
+            if state in ("alias", "param") or root.id in scope.names:  # a comprehension's variable is an alias too
                 self.error(
                     scope,
                     node,
                     "unsupported",
                     f"{root.id} may be shared with the state or a caller; change a copy, as in {root.id} = list({root.id})",
                 )
-                return Level.CONSTANT
-            if root.id in scope.names:
                 return Level.CONSTANT
             self.error(scope, root, "unknown-name", f"{root.id!r} is not defined")
             return Level.CONSTANT
