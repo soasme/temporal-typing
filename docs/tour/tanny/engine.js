@@ -1,49 +1,37 @@
-// One run of manyan in this thread: a fresh instance of the module on files in memory.
+// One run of tanny's command line in this thread: a fresh instance of the
+// module, on files in memory, its standard output read back.
 
-import createManyan from "./manyan.mjs";
+import createTanny from "./tanny.mjs";
 
-const RESULT = "/result.json";
-
-export async function runManyan(module, args, files) {
-  let at = 0;
-  const output = [];
-  const m = await createManyan({
+export async function runTanny(module, args, files) {
+  const out = [];
+  const err = [];
+  const t = await createTanny({
     noInitialRun: true,
     instantiateWasm: (imports, done) => {
       WebAssembly.instantiate(module, imports).then((i) => done(i, module));
       return {};
     },
-    preRun: [
-      (m) =>
-        m.FS.init(
-          () => (at < 0 ? null : null),
-          (c) => output.push(c),
-          (c) => output.push(c),
-        ),
-    ],
+    print: (line) => out.push(line),
+    printErr: (line) => err.push(line),
   });
-  m.FS.mkdir("/work");
-  for (const [path, data] of Object.entries(files)) {
+  t.FS.mkdir("/work");
+  for (const [path, text] of Object.entries(files)) {
     const parts = path.split("/");
     for (let i = 1; i < parts.length; i++) {
       const dir = "/work/" + parts.slice(0, i).join("/");
-      if (!m.FS.analyzePath(dir).exists) m.FS.mkdir(dir);
+      if (!t.FS.analyzePath(dir).exists) t.FS.mkdir(dir);
     }
-    m.FS.writeFile("/work/" + path, data);
+    t.FS.writeFile("/work/" + path, text);
   }
-  m.FS.chdir("/work");
+  t.FS.chdir("/work");
   let status;
   try {
-    status = m.callMain(["-result", RESULT, ...args]);
+    status = t.callMain(args);
   } catch (e) {
-    if (e instanceof RangeError) {
-      throw new Error("manyan: the thread's stack ran out");
-    }
+    if (e instanceof RangeError) throw new Error("tanny: the thread's stack ran out");
     if (e?.name !== "ExitStatus") throw e;
     status = e.status;
   }
-  const text = m.FS.analyzePath(RESULT).exists ? m.FS.readFile(RESULT, { encoding: "utf8" }) : "";
-  const result = text ? JSON.parse(text) : null;
-  const outText = new TextDecoder().decode(new Uint8Array(output.map((c) => c & 255)));
-  return { status, output: outText, result };
+  return { status, stdout: out.join("\n"), stderr: err.join("\n") };
 }

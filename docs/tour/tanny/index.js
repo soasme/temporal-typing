@@ -1,61 +1,27 @@
-// tanny compiled to WebAssembly: Rust front-end + TLA+ translator (`tanny_wasm.wasm`)
-// paired with Manyan (`manyan.wasm`) running in a Web Worker.
+// tanny in WebAssembly: its command line, Manyan linked in, run in a worker
+// on Python files in memory. The verdicts are `tanny check --json`'s.
 
 const node = typeof process === "object" && process.versions?.node;
 const NodeWorker = node ? (await import("node:worker_threads")).Worker : null;
 const WORKER = new URL("./worker.js", import.meta.url);
-const STACK_MB = 64;
+const STACK_MB = 64; // Manyan recurses as deep as the values it checks
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+let compiled;
 
-let tannyPromise;
-let manyanPromise;
-
-async function readWasmBytes(url) {
-  if (node) {
-    const { readFile } = await import("node:fs/promises");
-    return readFile(url);
-  }
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`failed to load ${url}: HTTP ${res.status}`);
-  return res.arrayBuffer();
-}
-
-function loadTanny() {
-  tannyPromise ??= (async () => {
-    const bytes = await readWasmBytes(new URL("./tanny_wasm.wasm", import.meta.url));
-    const { instance } = await WebAssembly.instantiate(bytes, {});
-    return instance.exports;
+async function load() {
+  compiled ??= (async () => {
+    const url = new URL("./tanny.wasm", import.meta.url);
+    if (node) return WebAssembly.compile(await (await import("node:fs/promises")).readFile(url));
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`failed to load ${url}: HTTP ${res.status}`);
+    return WebAssembly.compile(await res.arrayBuffer()); // whatever type the server gives it
   })();
-  return tannyPromise;
+  return compiled;
 }
 
-function loadManyan() {
-  manyanPromise ??= (async () => {
-    const bytes = await readWasmBytes(new URL("./manyan.wasm", import.meta.url));
-    return WebAssembly.compile(bytes);
-  })();
-  return manyanPromise;
-}
-
-async function callTanny(fnName, payload) {
-  const wasm = await loadTanny();
-  const inputBytes = encoder.encode(JSON.stringify(payload));
-  const inPtr = wasm.alloc(inputBytes.length);
-  try {
-    new Uint8Array(wasm.memory.buffer, inPtr, inputBytes.length).set(inputBytes);
-    const outPtr = wasm[fnName](inPtr, inputBytes.length);
-    const outLen = wasm.output_len();
-    const outBytes = new Uint8Array(wasm.memory.buffer, outPtr, outLen);
-    return JSON.parse(decoder.decode(outBytes));
-  } finally {
-    wasm.dealloc(inPtr, inputBytes.length);
-  }
-}
-
-async function runManyanWorker(args, files, signal) {
-  const module = await loadManyan();
+/** Run `tanny ...args` on `files` ({path: text}) in a worker of its own. */
+export async function run(args, files, { signal } = {}) {
+  const module = await load();
   signal?.throwIfAborted();
   const worker = node
     ? new NodeWorker(WORKER, { resourceLimits: { stackSizeMb: STACK_MB } })
@@ -66,7 +32,7 @@ async function runManyanWorker(args, files, signal) {
       signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
       on("message", (r) => (r.error ? reject(new Error(r.error)) : resolve(r)));
       on("error", (e) => reject(e instanceof Error ? e : new Error(e.message ?? String(e))));
-      if (node) worker.on("exit", (code) => reject(new Error(`manyan worker exited with ${code}`)));
+      if (node) worker.on("exit", (code) => reject(new Error(`tanny's worker exited with ${code}`)));
       worker.postMessage({ module, args, files });
     });
   } finally {
@@ -74,57 +40,33 @@ async function runManyanWorker(args, files, signal) {
   }
 }
 
-/**
- * Translate a Python `temporal-typing` file to TLA+ modules and `.cfg`.
- */
-export async function translate(source, { file = "lesson.py" } = {}) {
-  return callTanny("translate", { file, source });
+async function json(args, files, options) {
+  const r = await run(args, files, options);
+  try {
+    return JSON.parse(r.stdout);
+  } catch {
+    throw new Error(`tanny ${args[0]} (status ${r.status}): ${r.stderr || r.stdout}`);
+  }
 }
 
 /**
- * Check every `Model` in a Python `temporal-typing` source string using
- * `tanny` + `manyan.wasm`.
+ * The TLA+ of each Model in a Python file, as `tanny translate --json`:
+ * `{unread_errors, models: [{model, error, modules, cfg, files}]}`.
+ */
+export async function translate(source, { file = "lesson.py", signal } = {}) {
+  const t = await json(["translate", "--json", file], { [file]: source }, { signal });
+  const models = t.models.map((m) =>
+    m.error ? m : { ...m, files: { "Py.tla": t.prelude, ...Object.fromEntries(m.modules.map(([n, s]) => [`${n}.tla`, s])), "Main.cfg": m.cfg } },
+  );
+  return { unread_errors: t.unread, models };
+}
+
+/**
+ * A verdict for each Model in a Python file, as `tanny check --json`, with
+ * the file's translation: `{unread_errors, diagnostics, models, verdicts}`.
  */
 export async function check(source, { file = "lesson.py", signal } = {}) {
-  const translated = await translate(source, { file });
-  const verdicts = [];
-
-  for (const m of translated.models) {
-    if (m.error) {
-      const v = {
-        file: m.file,
-        model: m.model,
-        verdict: "ERROR",
-        kind: m.error.code,
-        name: null,
-        detail: m.error.detail,
-        distinct: null,
-        warnings: m.warnings,
-        trace: [],
-        line: `ERROR ${m.file}::${m.model}  ${m.error.code}: ${m.error.detail}`,
-      };
-      verdicts.push(v);
-      continue;
-    }
-
-    const args = [];
-    if (!m.check_deadlock) args.push("-deadlock");
-    args.push("-config", "Main.cfg", "Main.tla");
-
-    const run = await runManyanWorker(args, m.files, signal);
-    const v = await callTanny("judge", {
-      meta: m.meta,
-      status: run.status,
-      result: run.result,
-      output: run.output,
-    });
-    verdicts.push(v);
-  }
-
-  return {
-    diagnostics: translated.diagnostics,
-    unread_errors: translated.unread_errors,
-    models: translated.models,
-    verdicts,
-  };
+  const translated = await translate(source, { file, signal });
+  const c = await json(["check", "--json", file], { [file]: source }, { signal });
+  return { ...translated, diagnostics: c.diagnostics, verdicts: c.verdicts };
 }
