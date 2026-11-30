@@ -1,7 +1,7 @@
 # make check: everything a release needs except the benchmark.
 PY := uv run --quiet python
 
-.PHONY: check test typecheck lint frontend fuzz bench bench-check tla
+.PHONY: check test typecheck lint frontend coverage fuzz bench bench-check tla
 
 check: test typecheck lint frontend
 
@@ -18,6 +18,11 @@ lint:
 
 frontend:
 	$(PY) -m temporal_typing -q examples
+
+# the branch coverage of the tests, with the lines and branches they miss
+coverage:
+	uv run --quiet coverage run -m unittest discover -s tests
+	uv run --quiet coverage report -m --skip-covered
 
 fuzz:
 	$(PY) fuzz/mutate.py --rounds 3000 --seed 1 --execute

@@ -26,6 +26,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "coverage>=7.16.2",
     "mypy>=2.4.1",
     "pyright>=1.1.414",
     "ruff>=0.17.6",
@@ -48,3 +49,7 @@ exclude = ["tests/conformance/", "tests/checker/"]
 [tool.pyright]
 include = ["src"]
 pythonVersion = "3.10"
+
+[tool.coverage.run]
+branch = true
+source = ["src/temporal_typing"]
