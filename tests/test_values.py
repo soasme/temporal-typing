@@ -10,7 +10,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from temporal_typing.frontend import load
+from temporal_typing.frontend import ModelValueRef, SymmetrySet, load
 from temporal_typing.frontend._load import Loader
 from temporal_typing.frontend._report import Report, Unsupported
 from temporal_typing.frontend._values import Values
@@ -82,10 +82,11 @@ class Python(unittest.TestCase):
 class Refusals(unittest.TestCase):
     """Where Python raises, or a value is too large for a checker, the evaluator refuses, at the line."""
 
-    def refused(self, source: str, message: str, line: int = 1) -> None:
+    def refused(self, source: str, message: str, line: int = 1, code: str = "unsupported") -> None:
         with self.assertRaises(Unsupported) as caught:
             value(source)
         self.assertIn(message, str(caught.exception))
+        self.assertEqual(caught.exception.code, code)
         self.assertEqual(getattr(caught.exception.node, "lineno", None), line)
 
     def test_what_python_cannot_hash(self) -> None:
@@ -113,6 +114,70 @@ class Refusals(unittest.TestCase):
         nines = value("((10**64)**64 * (10**64)**3 * 10**11 - 1) * 10 + 9")  # 4,300 nines, the most it holds
         self.assertEqual(str(nines), "9" * 4300)
         self.refused("((10**64)**64 * (10**64)**3 * 10**11 - 1) * 10 + 10", "more digits than Python prints")
+
+    def test_what_a_model_cannot_hold(self) -> None:
+        for source, message in [
+            ("-'a'", "\"-'a'\" has no value a model can hold"),
+            ("~1", "'~1' has no value a model can hold"),
+            ("1 << 2", "'1 << 2' has no value a model can hold"),
+            ("{1} * {2}", "'{1} * {2}' has no value a model can hold"),
+            ("1 if True else 2", "'1 if True else 2' is not a value a model can hold"),
+            ("1.5", "a float is not a value a model can hold"),
+            ("f'{None}'", "an f-string here formats only ints and strs"),
+            ("f'{1!r}'", "an f-string here takes no conversion or format"),
+            ("f'{1:3}'", "an f-string here takes no conversion or format"),
+            ("{**[1]}", "** takes a dict"),
+            ("[1] * 1_000_001", "too many values"),
+            ("[x for x in range(1000) for y in range(1001)]", "too many values"),
+            ("len(5)", "5 is not a collection"),
+            ("[a for a, b in [1]]", "cannot unpack 1 into (a, b)"),
+            ("[a for a, b in [(1, 2, 3)]]", "cannot unpack (1, 2, 3) into (a, b)"),
+            ("[1 for x[0] in [1]]", "cannot bind x[0]"),
+            ("range(stop=3)", "range() here takes no keyword arguments"),
+            ("range(*[3])", "a call here takes no *args"),
+            ("range()", "range() takes one to three ints"),
+            ("range('a')", "range() takes one to three ints"),
+            ("range(1, 2, 0)", "range() takes a non-zero step"),
+            ("set([1], [2])", "set() takes at most one argument"),
+            ("sorted([1, 'a'])", "sorted() here takes values of one ordered type"),
+            ("len()", "len() here takes one argument"),
+            ("abs(1, 2)", "abs() here takes one argument"),
+            ("sum([1], 2)", "sum() here takes one argument"),
+            ("sum(['a'])", "sum() here takes ints"),
+            ("min()", "min() is not a value a model can hold"),
+            ("max([])", "max() of nothing has no value"),
+            ("dict([(1, 2)])", "dict() is not a value a model can hold"),
+            ("print(1)", "print() is not a value a model can hold"),
+            ("2 ** 65", "a power here takes an exponent from 0 to 64"),
+            ("2 ** -1", "a power here takes an exponent from 0 to 64"),
+            ("1 // 0", "division by zero"),
+            ("1 % 0", "division by zero"),
+        ]:
+            with self.subTest(source):
+                self.refused(source, message)
+
+    def test_names(self) -> None:
+        self.refused("A = (B,)\nB = (A,)\nA", "A is defined in terms of itself", line=2)
+        self.refused("def f(): ...\nf", "f is not a value a model can hold", line=2)
+        self.refused(
+            "from nowhere import X\nX", "nowhere.X is imported from a module no search root holds", 2, "unresolved-import"
+        )
+        self.refused("import enum\nclass E(enum.Enum):\n    A = 1\nE.B", "E has no member 'B'", 4, "unknown-name")
+        self.refused("class P: ...\nP('a')", "P() is not a value a model can hold", line=2)
+        self.refused("class P: ...\nP.x", "'P.x' is not defined", 2, "unknown-name")
+        self.refused("nowhere", "'nowhere' is not defined", 1, "unknown-name")
+        self.refused("A = (1,) * 600_000\n(A, A)", "this value holds more than 1,000,000 values", line=2)
+
+    def test_model_values(self) -> None:
+        head = "from enum import Enum\nfrom temporal_typing import ModelValue, Symmetry\n"
+        head += "class Color(Enum):\n    RED = 1\nclass Proc(ModelValue): ...\n"
+        self.assertEqual(value(head + "Color.RED"), ModelValueRef("case.Color", "RED"))
+        self.assertEqual(value(head + "Symmetry({Proc('p')})"), SymmetrySet([ModelValueRef("case.Proc", "p")]))
+        self.refused(head + "Proc(1)", "Proc() takes one name, an identifier string", line=6)
+        self.refused(head + "Proc('a b')", "Proc() takes one name, an identifier string", line=6)
+        self.refused(head + "Symmetry([1])", "Symmetry holds model values", 6, "bad-domain")
+        self.refused(head + "Symmetry([Proc('p')], 2)", "Symmetry holds model values", 6, "bad-domain")
+        self.refused(head + "not Proc('p')", "has no truth value here", line=6)
 
     def test_a_huge_domain_is_a_diagnostic(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

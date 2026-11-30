@@ -104,8 +104,6 @@ class Values:
                 return node.value
             raise Unsupported(node, f"a {type(node.value).__name__} is not a value a model can hold")
         if isinstance(node, (ast.Name, ast.Attribute)):
-            if isinstance(node, ast.Name) and node.id in ("True", "False", "None"):
-                return {"True": True, "False": False, "None": None}[node.id]
             return self._name(module, node, env)
         if isinstance(node, ast.Tuple):
             return tuple(self._items(module, node.elts, env))
@@ -284,9 +282,7 @@ class Values:
                 else:
                     results.extend(self._items(module, [node.elt], scope))  # elt is Starred for [*x for ...]
                 return
-            gen = node.generators[i]
-            if gen.is_async:
-                raise Unsupported(gen, "async comprehensions are not supported")
+            gen = node.generators[i]  # never async: Python allows that only in an async def
             for item in _iterate(gen.iter, self._eval(module, gen.iter, scope)):
                 inner = dict(scope)
                 _bind(gen.target, item, inner)
