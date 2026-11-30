@@ -88,10 +88,13 @@ class Gen:
     def kind_str(self, d: int, leaf: bool) -> str:
         if leaf:
             return self.pick(*STRS)
-        return self.one(
-            lambda: f"({self.expr('str', d)} + {self.expr('str', d)})",
-            lambda: f"f'<{{{self.expr('int', d)}}}{{{self.expr('str', d)}}}>'",
-        )
+
+        def concat() -> str:
+            return f"({self.expr('str', d)} + {self.expr('str', d)})"
+
+        if sys.version_info < (3, 12):  # an f-string holds no quote of its own before 3.12
+            return concat()
+        return self.one(concat, lambda: f"f'<{{{self.expr('int', d)}}}{{{self.expr('str', d)}}}>'")
 
     def element(self, d: int) -> str:
         return self.pick(*ATOMS) if self.rng.random() < 0.4 else self.expr("any", d)
