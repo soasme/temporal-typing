@@ -44,7 +44,7 @@ def undefined(tree: ast.Module, source: str, filename: str) -> list[tuple[ast.Na
         if name not in bound and name not in handled and not hasattr(builtins, name) and name not in MODULE_NAMES
     }
     if missing:  # rare: only now is the tree walked
-        own = {id(n) for n, _ in _loop_reads(tree)}
+        own = {id(n) for n in _local_reads(tree)}
         reads = [
             n
             for n in ast.walk(tree)
@@ -58,14 +58,46 @@ def undefined(tree: ast.Module, source: str, filename: str) -> list[tuple[ast.Na
     return out + _before_binding(tree, bound)
 
 
-def _loop_reads(tree: ast.Module) -> Iterator[tuple[ast.Name, str]]:
-    """Each read in a comprehension, but in its first iterator, with each variable of that comprehension."""
-    for comp in ast.walk(tree):
-        if isinstance(comp, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
-            names = {n.id for g in comp.generators for n in ast.walk(g.target) if isinstance(n, ast.Name)}
-            for node in _reads_except(comp, comp.generators[0].iter):
-                if node.id in names:
-                    yield node, node.id
+def _local_reads(node: ast.AST, local: frozenset[str] = frozenset()) -> Iterator[ast.Name]:
+    """Reads of a name a function, lambda or comprehension around them binds: none of them the module's."""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        args = node.args
+        params = {a.arg for a in [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg] if a}
+        body: list[ast.AST] = list(node.body) if isinstance(node.body, list) else [node.body]
+        declared = {n for b in body for g in ast.walk(b) if isinstance(g, ast.Global) for n in g.names}
+        stores = {n.id for b in body for n in _scope_nodes(b) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+        stores |= {b.name for b in body if isinstance(b, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+        inner = (local | params | stores) - declared
+        for b in body:
+            yield from _local_reads(b, inner)
+        return
+    if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+        yield from _local_reads(node.generators[0].iter, local)
+        inner = local | {n.id for g in node.generators for n in ast.walk(g.target) if isinstance(n, ast.Name)}
+        for child in ast.iter_child_nodes(node):
+            if child is not node.generators[0]:
+                yield from _local_reads(child, inner)
+        first = node.generators[0]
+        for part in [first.target, *first.ifs]:
+            yield from _local_reads(part, inner)
+        return
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in local:
+        yield node
+    for child in ast.iter_child_nodes(node):
+        yield from _local_reads(child, local)
+
+
+def _scope_nodes(node: ast.AST) -> Iterator[ast.AST]:
+    """The nodes of one scope: not those of functions, lambdas, classes or comprehensions in it."""
+    yield node
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+        return
+    for child in ast.iter_child_nodes(node):
+        if not isinstance(child, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            yield from _scope_nodes(child)
+        else:
+            yield from (n for n in ast.walk(child) if isinstance(n, ast.NamedExpr))
+            yield from _scope_nodes(child.generators[0].iter)
 
 
 def _assigned_global(table: symtable.SymbolTable) -> Iterator[str]:

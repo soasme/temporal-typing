@@ -28,3 +28,10 @@ def make() -> None:
     class Inner:
         steps = [step for _ in range(2)]
         lost = [gone for _ in range(2)]  # E: unknown-name
+
+
+def doubled(n: int) -> int:
+    return n * 2
+
+
+halved = n // 2  # E: unknown-name
