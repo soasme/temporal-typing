@@ -89,9 +89,12 @@ examples/hour_clock.py:31: hour_clock_model: HourClock; 1 action; invariants typ
 ## Status
 
 Alpha. The declarations and the front-end (`temporal_typing.frontend`) are
-complete and tested against a conformance suite. A model checker built on
-[Manyan](https://github.com/soasme/manyan) is planned as a package of its own;
-[docs/checker.md](docs/checker.md) specifies what any checker must do. The
+complete and tested against a conformance suite. 
+
+[Tanny](https://github.com/soasme/tanny) is a model checker for checking
+Temporal Typing annotations. It's built on top of [Manyan](https://github.com/soasme/manyan).
+
+See [docs/checker.md](docs/checker.md) specifies what any checker must do. The
 API may change before 1.0 ([ROADMAP.md](ROADMAP.md)).
 
 ## Documentation
