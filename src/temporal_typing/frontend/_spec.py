@@ -69,7 +69,8 @@ class SpecBuild:
         actions, operators = self.check_methods()
         refinements = self.check_refinements()
         self.check_clauses()
-        self.check_init()
+        if not is_protocol:  # an interface: what implements it gives the initial values
+            self.check_init()
         return ir.Spec(
             name=d.name,
             qualname=d.qualname,

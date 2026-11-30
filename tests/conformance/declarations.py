@@ -200,3 +200,15 @@ class RoleAsDecorator:
 @spec()  # E: misplaced-clause
 def spec_on_a_function() -> None:
     pass
+
+
+class Interface(Protocol):
+    n: State[int]  # no default: what implements it gives one
+
+    def inc(self) -> Annotated[None, Action(lambda s: prime(s.n) == s.n + 1)]: ...
+
+
+@spec()
+@dataclass
+class Implemented(Interface):
+    n: State[int] = 0

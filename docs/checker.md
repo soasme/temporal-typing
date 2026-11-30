@@ -326,7 +326,7 @@ terms. These are all of them:
 | `level-error` | An expression above its clause's level ([semantics.md §2](semantics.md)): `prime` in an `Invariant`, a variable in an `Assume`, `eventually` in an `Ensures` |
 | `misplaced-clause` | A clause where it does not belong: a class clause on a method or as an attribute, `Requires` on a method without `Action`, an action called in a predicate, `weak_fairness` outside `Fairness`, `Refines` outside a refinement method, `Action(...)` outside `Annotated`, `@dataclass(slots=True)` above `@spec`, which makes a class `@spec` did not see; a library name other than `@spec` of a class used as a decorator |
 | `duplicate-clause` | Two clauses, two `Action`s or two `Modifies` with one name; a clause named as a member; `@spec` applied twice; a name given twice in a `Model` or `Modifies` |
-| `no-init` | A variable has no initial value |
+| `no-init` | A variable has no initial value; of a `Protocol`, its implementations give one |
 | `no-actions` | A model has no action |
 | `no-transition` | An action has neither a body nor a predicate |
 | `missing-type` | A parameter has no annotation |
