@@ -15,6 +15,14 @@ from _docs_content import build_pages
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = ROOT / "build" / "site"
 DOMAIN = "temporal-typing.julin.ai"
+SITE_URL = f"https://{DOMAIN}"
+OG_IMAGE_URL = f"{SITE_URL}/assets/og.png"
+
+LOGO_SVG = """<svg class="brand-mark" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+  <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
+  <polygon points="12,6.2 17.8,12 12,17.8 6.2,12" stroke="var(--accent)" stroke-width="1.9" stroke-linejoin="miter"/>
+  <circle cx="12" cy="12" r="1.5" fill="var(--accent)"/>
+</svg>"""
 
 GITHUB_SVG = """<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
   <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
@@ -358,7 +366,7 @@ a:hover { color: var(--accent-hover); text-decoration: underline; }
 }
 .brand {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   color: var(--fg);
   font-weight: 700;
@@ -366,6 +374,7 @@ a:hover { color: var(--accent-hover); text-decoration: underline; }
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
+.brand-mark { flex-shrink: 0; }
 .brand:hover { color: var(--fg); text-decoration: none; }
 .version-tag {
   font-family: var(--font-mono);
@@ -946,6 +955,55 @@ def render_page(
     nav_links.append(f'<a href="{rel_root}tour/welcome/1.html">Tour</a>')
 
     page_title = "temporal-typing — Behavioural Specifications for Python" if not slug else f"{title} — temporal-typing"
+    canonical_url = f"{SITE_URL}/" if not slug else f"{SITE_URL}/{slug}/"
+    og_type = "website" if not slug else "article"
+    if not slug:
+        json_ld = {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "WebSite",
+                    "name": "temporal-typing",
+                    "url": f"{SITE_URL}/",
+                    "description": desc,
+                },
+                {
+                    "@type": "SoftwareSourceCode",
+                    "name": "temporal-typing",
+                    "description": desc,
+                    "url": f"{SITE_URL}/",
+                    "codeRepository": "https://github.com/soasme/temporal-typing",
+                    "programmingLanguage": "Python",
+                    "license": "https://opensource.org/licenses/MIT",
+                    "version": version,
+                    "author": {"@type": "Person", "name": "Ju Lin"},
+                },
+            ],
+        }
+    else:
+        json_ld = {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "TechArticle",
+                    "headline": title,
+                    "description": desc,
+                    "url": canonical_url,
+                    "image": OG_IMAGE_URL,
+                    "author": {"@type": "Person", "name": "Ju Lin"},
+                    "publisher": {"@type": "Organization", "name": "temporal-typing", "url": f"{SITE_URL}/"},
+                },
+                {
+                    "@type": "BreadcrumbList",
+                    "itemListElement": [
+                        {"@type": "ListItem", "position": 1, "name": "Home", "item": f"{SITE_URL}/"},
+                        {"@type": "ListItem", "position": 2, "name": section},
+                        {"@type": "ListItem", "position": 3, "name": title, "item": canonical_url},
+                    ],
+                },
+            ],
+        }
+    json_ld_str = json.dumps(json_ld, ensure_ascii=False).replace("</", "<\\/")
 
     html_doc = f"""<!DOCTYPE html>
 <html lang="en">
@@ -954,6 +1012,26 @@ def render_page(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(page_title)}</title>
 <meta name="description" content="{html.escape(desc)}">
+<link rel="canonical" href="{html.escape(canonical_url)}">
+<link rel="icon" type="image/svg+xml" href="{rel_root}assets/logo.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="{rel_root}assets/apple-touch-icon.png">
+<link rel="manifest" href="{rel_root}manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="{og_type}">
+<meta property="og:site_name" content="temporal-typing">
+<meta property="og:title" content="{html.escape(page_title)}">
+<meta property="og:description" content="{html.escape(desc)}">
+<meta property="og:url" content="{html.escape(canonical_url)}">
+<meta property="og:image" content="{OG_IMAGE_URL}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="temporal-typing: behavioural specifications for Python, written as type annotations">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{html.escape(page_title)}">
+<meta name="twitter:description" content="{html.escape(desc)}">
+<meta name="twitter:image" content="{OG_IMAGE_URL}">
+<script type="application/ld+json">{json_ld_str}</script>
 <script>(function(){{try{{var t=localStorage.getItem("tt-docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}}catch(_){{}}}})();</script>
 <link rel="stylesheet" href="{rel_root}assets/docs.css">
 </head>
@@ -962,7 +1040,7 @@ def render_page(
   <div class="header-inner">
     <div class="header-left">
       <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
-      <a class="brand" href="{rel_root}index.html"><span>temporal-typing</span><span class="version-tag">{html.escape(version)}</span></a>
+      <a class="brand" href="{rel_root}index.html">{LOGO_SVG}<span>temporal-typing</span><span class="version-tag">{html.escape(version)}</span></a>
       <nav class="top-nav" aria-label="Primary navigation">
         {"".join(nav_links)}
       </nav>
@@ -1043,7 +1121,7 @@ def verify_links(out_dir: Path) -> None:
         txt = html_file.read_text(encoding="utf-8")
         for m in href_re.finditer(txt):
             href = m.group(1)
-            if href.startswith(("http://", "https://", "#", "mailto:")):
+            if href.startswith(("http://", "https://", "#", "mailto:", "data:")):
                 continue
             target = href.split("#", 1)[0]
             if not target:
@@ -1126,12 +1204,83 @@ def build(out_dir: Path) -> None:
     )
     (assets / "search-index.json").write_text(json.dumps(search_index), encoding="utf-8")
 
-    # GitHub Pages markers
+    # GitHub Pages, icons & SEO discovery files
     (out_dir / "CNAME").write_text(f"{DOMAIN}\n", encoding="utf-8")
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
+    shutil.copy2(ROOT / "docs" / "assets" / "logo.svg", out_dir / "favicon.svg")
+
+    (out_dir / "robots.txt").write_text(
+        f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n",
+        encoding="utf-8",
+    )
+
+    manifest = {
+        "name": "temporal-typing",
+        "short_name": "temporal-typing",
+        "description": "Behavioural specifications for Python, written as type annotations with the semantics of TLA+.",
+        "start_url": "/",
+        "display": "browser",
+        "background_color": "#ffffff",
+        "theme_color": "#0e7490",
+        "icons": [
+            {"src": "/assets/logo.svg", "sizes": "any", "type": "image/svg+xml"},
+            {"src": "/assets/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"},
+        ],
+    }
+    (out_dir / "manifest.webmanifest").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+    # sitemap.xml (docs pages + tour pages)
+    sitemap_urls: list[tuple[str, str]] = []
+    for page in pages:
+        s = str(page["slug"])
+        url = f"{SITE_URL}/" if not s else f"{SITE_URL}/{s}/"
+        prio = "1.0" if not s else ("0.9" if s.startswith(("get-started/", "concepts/")) else "0.8")
+        sitemap_urls.append((url, prio))
+    for tour_html in sorted((out_dir / "tour").rglob("*.html")):
+        rel = tour_html.relative_to(out_dir).as_posix()
+        url = f"{SITE_URL}/tour/" if rel == "tour/index.html" else f"{SITE_URL}/{rel}"
+        sitemap_urls.append((url, "0.7"))
+    url_xml = "\n".join(f"  <url><loc>{html.escape(u)}</loc><priority>{prio}</priority></url>" for u, prio in sitemap_urls)
+    (out_dir / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{url_xml}\n"
+        "</urlset>\n",
+        encoding="utf-8",
+    )
+
+    # llms.txt (LLM-friendly documentation index)
+    llms_lines = [
+        "# temporal-typing",
+        "",
+        "> Behavioural specifications for Python, written as type annotations with the semantics of TLA+.",
+        "",
+        "## Documentation",
+    ]
+    for page in pages:
+        s = str(page["slug"])
+        url = f"{SITE_URL}/" if not s else f"{SITE_URL}/{s}/"
+        llms_lines.append(f"- [{page['title']}]({url}): {page['description']}")
+    llms_lines.extend(
+        [
+            "",
+            "## Interactive Tour",
+            f"- [A Tour of Temporal Typing]({SITE_URL}/tour/): 25 interactive lessons running real tanny + Manyan in WebAssembly.",
+            "",
+            "## Raw Markdown Reference",
+            f"- [Guide]({SITE_URL}/guide.md)",
+            f"- [Semantics]({SITE_URL}/semantics.md)",
+            f"- [Checker Specification]({SITE_URL}/checker.md)",
+            f"- [Benchmarks]({SITE_URL}/benchmark.md)",
+            "",
+        ]
+    )
+    (out_dir / "llms.txt").write_text("\n".join(llms_lines), encoding="utf-8")
 
     verify_links(out_dir)
-    print(f"Built {len(pages)} documentation pages + tour into {out_dir} ({len(search_index)} search entries)")
+    print(
+        f"Built {len(pages)} documentation pages + tour into {out_dir} ({len(search_index)} search entries, {len(sitemap_urls)} sitemap URLs)"
+    )
 
 
 if __name__ == "__main__":
