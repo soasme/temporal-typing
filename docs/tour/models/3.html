@@ -352,6 +352,7 @@ kbd {
   font-family: var(--font-mono);
   font-size: 13.5px;
   line-height: 1.55;
+  white-space: pre;
   color: #94a3b8;
   background: #f8fafc;
   border-right: 1px solid var(--border);
@@ -847,7 +848,6 @@ kbd {
       <div class="toolbar">
         <div class="toolbar-left">
           <button class="btn btn-primary" id="btn-check" type="button" title="Run tanny model checker (Shift+Enter)">Check <span class="btn-shortcut">&#8679;&#8629;</span></button>
-          <button class="btn" id="btn-translate" type="button" title="Translate current Python code to TLA+ with tanny">Translate to TLA&#8314;</button>
           <button class="btn" id="btn-reset" type="button" title="Reset code to original">Reset</button>
           
           
@@ -862,7 +862,7 @@ kbd {
 
       <div class="output-wrap" id="output-wrap">
         <div class="output-scroll" id="output-scroll">
-          <div class="output-placeholder">Click <strong>Check</strong> (or press <kbd>Shift</kbd>+<kbd>Enter</kbd>) to model-check this specification with <strong>tanny</strong> in your browser, or click <strong>Translate to TLA&#8314;</strong> to inspect the generated TLA&#8314; and <code>.cfg</code>.</div>
+          <div class="output-placeholder">Click <strong>Check</strong> (or press <kbd>Shift</kbd>+<kbd>Enter</kbd>) to model-check this specification with <strong>tanny</strong>, or switch to the <strong>TLA&#8314;</strong> tab to view the translated TLA&#8314;.</div>
         </div>
         <div class="tla-pane" id="tla-pane"><pre>---- MODULE Cluster ----
 CONSTANT nodes
@@ -952,7 +952,6 @@ Next == \E n \in nodes : Join(n)
   const outEl = document.getElementById("output-scroll");
   const tlaEl = document.getElementById("tla-pane");
   const btnCheck = document.getElementById("btn-check");
-  const btnTranslate = document.getElementById("btn-translate");
   const btnReset = document.getElementById("btn-reset");
   const btnHint = document.getElementById("btn-hint");
   const btnSolution = document.getElementById("btn-solution");
@@ -2771,7 +2770,7 @@ Next == \E n \in nodes : Join(n)
       }
       htmlOut += '</div>';
     }
-    htmlOut += '<div class="output-footer"><span class="engine-pill">tanny · wasm + Manyan</span>Checked in-browser with WebAssembly. Click <strong>Translate to TLA&#8314;</strong> to inspect the generated TLA&#8314;.</div>';
+    htmlOut += '<div class="output-footer">Checked with tanny.</div>';
     outEl.innerHTML = htmlOut;
   }
 
@@ -2969,12 +2968,11 @@ Next == \E n \in nodes : Join(n)
       htmlOut += '</div>';
     }
 
-    htmlOut += '<div class="output-footer"><span class="engine-pill">offline js</span>Check finished in-browser.</div>';
+    htmlOut += '<div class="output-footer">Checked offline.</div>';
     outEl.innerHTML = htmlOut;
   }
 
   btnCheck.addEventListener("click", runCheck);
-  if (btnTranslate) btnTranslate.addEventListener("click", runTranslate);
   btnReset.addEventListener("click", function() {
     editor.value = CFG.code;
     hintVisible = false;

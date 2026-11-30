@@ -489,7 +489,7 @@ PASS counter.py::counter_model  6 states''',
 
 <h2 id="inspect-tla">4. Inspect the Generated TLA⁺</h2>
 {_code("bash", '''$ tanny translate counter.py counter_model''')}
-<p><code>tanny translate</code> prints the exact <code>Main.tla</code> module and <code>Main.cfg</code> passed to Manyan. You can also try this live in your browser with the <strong>Translate to TLA⁺</strong> button in the <a href="{{ROOT}}tour/welcome/1.html">Interactive Tour</a>.</p>
+<p><code>tanny translate</code> prints the exact <code>Main.tla</code> module and <code>Main.cfg</code> passed to Manyan. You can also inspect this live in your browser using the <strong>TLA⁺</strong> tab in the <a href="{{ROOT}}tour/welcome/1.html">Interactive Tour</a>.</p>
 
 <h2 id="catch-a-bug">5. Catch Code/Spec Drift</h2>
 <p>Suppose someone later changes <code>self.x += 1</code> to <code>self.x += 2</code> in <code>increment</code> without updating the specification. Running <code>tanny check counter.py</code> immediately catches the mismatch:</p>
