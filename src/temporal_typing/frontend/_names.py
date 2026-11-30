@@ -32,8 +32,11 @@ def undefined(tree: ast.Module, source: str, filename: str) -> list[tuple[ast.Na
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # it parses again, and warns again
         table = symtable.symtable(source, filename, "exec")
-    bound = {s.get_name() for s in table.get_symbols() if s.is_assigned() or s.is_imported()} | set(_assigned_global(table))
-    out = list(_class_comprehensions(tree, bound))
+    # since 3.12 a module's comprehension shares its table, and its variables may show as the module's
+    loops = {n.id for g in _module_generators(tree.body) for n in ast.walk(g.target) if isinstance(n, ast.Name)}
+    bound = {s.get_name() for s in table.get_symbols() if s.is_assigned() or s.is_imported()} - loops
+    bound |= set(_module_binds(tree.body)) | set(_assigned_global(table))
+    out = list(_class_comprehensions(tree, bound, dict(_free_in_classes(table))))
     handled = {node.id for node, _ in out}
     missing = {
         name
@@ -41,13 +44,28 @@ def undefined(tree: ast.Module, source: str, filename: str) -> list[tuple[ast.Na
         if name not in bound and name not in handled and not hasattr(builtins, name) and name not in MODULE_NAMES
     }
     if missing:  # rare: only now is the tree walked
-        reads = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in missing]
+        own = {id(n) for n, _ in _loop_reads(tree)}
+        reads = [
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in missing and id(n) not in own
+        ]
         seen: set[str] = set()
         for node in sorted(reads, key=lambda n: (n.lineno, n.col_offset)):
             if node.id not in seen:
                 seen.add(node.id)
                 out.append((node, f"{node.id!r} is not defined"))
     return out + _before_binding(tree, bound)
+
+
+def _loop_reads(tree: ast.Module) -> Iterator[tuple[ast.Name, str]]:
+    """Each read in a comprehension, but in its first iterator, with each variable of that comprehension."""
+    for comp in ast.walk(tree):
+        if isinstance(comp, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            names = {n.id for g in comp.generators for n in ast.walk(g.target) if isinstance(n, ast.Name)}
+            for node in _reads_except(comp, comp.generators[0].iter):
+                if node.id in names:
+                    yield node, node.id
 
 
 def _assigned_global(table: symtable.SymbolTable) -> Iterator[str]:
@@ -69,18 +87,65 @@ def _top(body: list[ast.stmt]) -> Iterator[ast.stmt]:
             yield from _top(stmt.body + [s for h in stmt.handlers for s in h.body] + stmt.orelse + stmt.finalbody)
 
 
-def _globals_read(table: symtable.SymbolTable) -> Iterator[str]:
+def _globals_read(table: symtable.SymbolTable, in_class: frozenset[str] = frozenset()) -> Iterator[str]:
     """Names read anywhere that resolve to the module's scope.
 
     A comprehension in a class body is left to ``_class_comprehensions``:
     symtable gives it a scope of its own before Python 3.12 and none after.
+    An annotation scope in a class, one with ``__classdict__``, reads the
+    class's names (``in_class``) before the module's.
     """
+    names = {s.get_name() for s in table.get_symbols()}
+    seen = in_class if "__classdict__" in names else frozenset()
     for s in table.get_symbols():
-        if s.is_referenced() and (table.get_type() == "module" or s.is_global()):
+        if s.is_referenced() and (table.get_type() == "module" or s.is_global()) and s.get_name() not in seen:
             yield s.get_name()
+    local = frozenset(s.get_name() for s in table.get_symbols() if s.is_assigned() or s.is_imported())
     for child in table.get_children():
         if not (table.get_type() == "class" and child.get_name() in COMPREHENSIONS):
-            yield from _globals_read(child)
+            yield from _globals_read(child, local if table.get_type() == "class" else in_class)
+
+
+def _free_in_classes(table: symtable.SymbolTable) -> Iterator[tuple[int, frozenset[str]]]:
+    """Each class, by its line, with the names it reads from a function around it."""
+    for child in table.get_children():
+        if child.get_type() == "class":
+            yield child.get_lineno(), frozenset(s.get_name() for s in child.get_symbols() if s.is_free())
+        yield from _free_in_classes(child)
+
+
+def _module_scope(body: list[ast.stmt]) -> Iterator[ast.AST]:
+    """The nodes that run in the module's scope: not in functions, lambdas or class bodies, nor comprehensions."""
+    stack: list[ast.AST] = list(body)
+    while stack:
+        node = stack.pop()
+        yield node
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            stack += [*node.decorator_list, *node.args.defaults, *(d for d in node.args.kw_defaults if d is not None)]
+        elif isinstance(node, ast.ClassDef):
+            stack += [*node.decorator_list, *node.bases, *(k.value for k in node.keywords)]
+        elif isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            stack.append(node.generators[0].iter)
+        elif not isinstance(node, ast.Lambda):
+            stack.extend(ast.iter_child_nodes(node))
+
+
+def _module_generators(body: list[ast.stmt]) -> Iterator[ast.comprehension]:
+    """The generators of the module's comprehensions, nested ones too."""
+    for node in _module_scope(body):
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            yield from _generators(node)
+
+
+def _module_binds(body: list[ast.stmt]) -> Iterator[str]:
+    """Names the module's own statements bind, and a walrus in its comprehensions binds for it."""
+    for node in _module_scope(body):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            yield node.id
+        elif isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            for n in ast.walk(node):
+                if isinstance(n, ast.NamedExpr) and isinstance(n.target, ast.Name):
+                    yield n.target.id
 
 
 def _classes(body: list[ast.stmt]) -> Iterator[ast.ClassDef]:
@@ -96,8 +161,9 @@ def _classes(body: list[ast.stmt]) -> Iterator[ast.ClassDef]:
             yield from _classes(part.body)
 
 
-def _class_comprehensions(tree: ast.Module, bound: set[str]) -> Iterator[tuple[ast.Name, str]]:
-    """A comprehension in a class body sees the module's names, not the class's, but in its first iterator."""
+def _class_comprehensions(tree: ast.Module, bound: set[str], free: dict[int, frozenset[str]]) -> Iterator[tuple[ast.Name, str]]:
+    """A comprehension in a class body sees the module's names and a function's around the class, not the
+    class's, but in its first iterator."""
     for cls in _classes(tree.body):
         comps = list(_comprehensions_in(cls.body))
         if not comps:
@@ -108,7 +174,8 @@ def _class_comprehensions(tree: ast.Module, bound: set[str]) -> Iterator[tuple[a
             targets = {n.id for g in _generators(comp) for n in ast.walk(g.target) if isinstance(n, ast.Name)}
             for node in _reads_except(comp, comp.generators[0].iter):
                 name = node.id
-                if name in targets or name in bound or hasattr(builtins, name) or name in MODULE_NAMES:
+                outer = free.get(cls.lineno, frozenset())
+                if name in targets or name in bound or name in outer or hasattr(builtins, name) or name in MODULE_NAMES:
                     continue
                 why = ": a comprehension in a class body does not see the class's names" if name in local else ""
                 yield node, f"{name!r} is not defined{why}"
