@@ -1,4 +1,4 @@
-"""What is refused is still known: a field whose type has no meaning is still a variable a method writes and a
+"""What is refused is still known: a field whose type has no meaning or does not read is still a variable a method writes and a
 constant a model binds, and an action without a transition is still the action an override overrides."""
 
 from dataclasses import dataclass
@@ -16,6 +16,7 @@ class Plain:
 class Opaque:
     x: State[Plain] = 0  # E: unsupported
     k: Constant[Plain]  # E: unsupported
+    d: State[dict] = None  # E: unsupported
     n: State[int] = 0
 
     def go(self) -> Annotated[None, Action()]:
@@ -23,6 +24,9 @@ class Opaque:
 
     def touch(self) -> None:  # W: unannotated-mutator
         self.x = 1
+
+    def clear(self) -> None:  # W: unannotated-mutator
+        self.d = None
 
 
 unbound = Model(Opaque)  # E: unbound-constant

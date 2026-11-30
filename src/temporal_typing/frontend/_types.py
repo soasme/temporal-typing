@@ -230,7 +230,7 @@ class Types:
             if binding.name in ROLES:
                 if args is None or len(args) != 1:
                     raise Unsupported(node, f"{binding.name} takes one type: {binding.name}[T]")
-                inner = self._annotation(module, args[0])
+                inner = self.annotation(module, args[0])  # a type not read is reported; the role still holds
                 inner.roles.insert(0, ROLES[binding.name])
                 return inner
             if binding.name == "Refines":
