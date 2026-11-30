@@ -579,15 +579,75 @@ kbd {
   display: none;
   flex: 1;
   overflow: auto;
-  padding: 14px 16px;
+  padding: 12px 16px 16px;
   background: #f8fafc;
 }
 .tla-pane pre {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.55;
   color: #0f172a;
+}
+.tla-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+}
+.tla-bar-left, .tla-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tla-pill {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: #ffffff;
+  color: var(--text);
+  cursor: pointer;
+}
+.tla-pill.active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent-hover);
+}
+.tla-section-head {
+  margin: 12px 0 6px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.tla-section-head:first-of-type { margin-top: 2px; }
+.tla-code-block {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+.engine-pill {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-muted);
+  color: var(--text-muted);
+  margin-right: 6px;
 }
 .output-footer {
   margin-top: 12px;
@@ -782,7 +842,8 @@ defaulting to all state and ghost variables.</p>
 
       <div class="toolbar">
         <div class="toolbar-left">
-          <button class="btn btn-primary" id="btn-check" type="button" title="Run front-end &amp; check model (Shift+Enter)">Check <span class="btn-shortcut">&#8679;&#8629;</span></button>
+          <button class="btn btn-primary" id="btn-check" type="button" title="Run tanny model checker (Shift+Enter)">Check <span class="btn-shortcut">&#8679;&#8629;</span></button>
+          <button class="btn" id="btn-translate" type="button" title="Translate current Python code to TLA+ with tanny">Translate to TLA&#8314;</button>
           <button class="btn" id="btn-reset" type="button" title="Reset code to original">Reset</button>
           
           
@@ -797,7 +858,7 @@ defaulting to all state and ghost variables.</p>
 
       <div class="output-wrap" id="output-wrap">
         <div class="output-scroll" id="output-scroll">
-          <div class="output-placeholder">Click <strong>Check</strong> (or press <kbd>Shift</kbd>+<kbd>Enter</kbd>) to run the front-end and check this specification. Switch to <strong>TLA&#8314;</strong> to view its TLA&#8314; meaning.</div>
+          <div class="output-placeholder">Click <strong>Check</strong> (or press <kbd>Shift</kbd>+<kbd>Enter</kbd>) to model-check this specification with <strong>tanny</strong> in your browser, or click <strong>Translate to TLA&#8314;</strong> to inspect the generated TLA&#8314; and <code>.cfg</code>.</div>
         </div>
         <div class="tla-pane" id="tla-pane"><pre>---- MODULE FairSemaphore ----
 EXTENDS Integers
@@ -879,7 +940,7 @@ Progress == (available = 0) ~&gt; (available &gt; 0)
   </div>
 </aside>
 
-<script>window.TOUR_CONFIG = {"module": "temporal", "num": 3, "title": "Weak Fairness", "code": "from typing import Annotated\n\nfrom temporal_typing import (\n    Action,\n    Assume,\n    Constant,\n    Fairness,\n    Init,\n    Invariant,\n    Model,\n    Property,\n    Requires,\n    State,\n    leads_to,\n    prime,\n    spec,\n    weak_fairness,\n)\n\n\n@spec(\n    positive_capacity=Assume(lambda s: s.capacity > 0),\n    init=Init(lambda s: s.available == s.capacity),\n    bounded=Invariant(lambda s: 0 <= s.available <= s.capacity),\n    fair=Fairness(lambda s: weak_fairness(s.release())),\n    progress=Property(lambda s: leads_to(s.available == 0, s.available > 0)),\n)\nclass FairSemaphore:\n    capacity: Constant[int]\n    available: State[int]\n\n    def acquire(self) -> Annotated[\n        None,\n        Requires(lambda s: s.available > 0),\n        Action(lambda s: prime(s.available) == s.available - 1),\n    ]:\n        self.available -= 1\n\n    def release(self) -> Annotated[\n        None,\n        Requires(lambda s: s.available < s.capacity),\n        Action(lambda s: prime(s.available) == s.available + 1),\n    ]:\n        self.available += 1\n\n\nfair_model = Model(FairSemaphore, constants={\"capacity\": 2})\n", "hint": null, "solution": null, "checker": {"mode": "semaphore_temporal", "model": "fair_model"}, "prevUrl": "2.html", "nextUrl": "4.html"};</script>
+<script>window.TOUR_CONFIG = {"module": "temporal", "num": 3, "title": "Weak Fairness", "code": "from typing import Annotated\n\nfrom temporal_typing import (\n    Action,\n    Assume,\n    Constant,\n    Fairness,\n    Init,\n    Invariant,\n    Model,\n    Property,\n    Requires,\n    State,\n    leads_to,\n    prime,\n    spec,\n    weak_fairness,\n)\n\n\n@spec(\n    positive_capacity=Assume(lambda s: s.capacity > 0),\n    init=Init(lambda s: s.available == s.capacity),\n    bounded=Invariant(lambda s: 0 <= s.available <= s.capacity),\n    fair=Fairness(lambda s: weak_fairness(s.release())),\n    progress=Property(lambda s: leads_to(s.available == 0, s.available > 0)),\n)\nclass FairSemaphore:\n    capacity: Constant[int]\n    available: State[int]\n\n    def acquire(self) -> Annotated[\n        None,\n        Requires(lambda s: s.available > 0),\n        Action(lambda s: prime(s.available) == s.available - 1),\n    ]:\n        self.available -= 1\n\n    def release(self) -> Annotated[\n        None,\n        Requires(lambda s: s.available < s.capacity),\n        Action(lambda s: prime(s.available) == s.available + 1),\n    ]:\n        self.available += 1\n\n\nfair_model = Model(FairSemaphore, constants={\"capacity\": 2})\n", "tla": "---- MODULE FairSemaphore ----\nEXTENDS Integers\nCONSTANT capacity\nVARIABLE available\n\nASSUME capacity > 0\nInit == available = capacity\nAcquire == available > 0 /\\ available' = available - 1\nRelease == available < capacity /\\ available' = available + 1\nNext == Acquire \\/ Release\nSpec == Init /\\ [][Next]_available /\\ WF_available(Release)\n\nProgress == (available = 0) ~> (available > 0)\n====", "hint": null, "solution": null, "checker": {"mode": "semaphore_temporal", "model": "fair_model"}, "prevUrl": "2.html", "nextUrl": "4.html"};</script>
 <script>
 (function() {
   const CFG = window.TOUR_CONFIG;
@@ -890,6 +951,7 @@ Progress == (available = 0) ~&gt; (available &gt; 0)
   const outEl = document.getElementById("output-scroll");
   const tlaEl = document.getElementById("tla-pane");
   const btnCheck = document.getElementById("btn-check");
+  const btnTranslate = document.getElementById("btn-translate");
   const btnReset = document.getElementById("btn-reset");
   const btnHint = document.getElementById("btn-hint");
   const btnSolution = document.getElementById("btn-solution");
@@ -1008,7 +1070,7 @@ Progress == (available = 0) ~&gt; (available &gt; 0)
     tlaEl.style.display = isOut ? "none" : "block";
   }
   tabOutput.addEventListener("click", () => showTab("output"));
-  tabTla.addEventListener("click", () => showTab("tla"));
+  tabTla.addEventListener("click", () => runTranslate());
 
   function setToc(open) {
     tocDrawer.classList.toggle("open", open);
@@ -2644,8 +2706,193 @@ Progress == (available = 0) ~&gt; (available &gt; 0)
     return out;
   }
 
-  // --- Main Check Dispatcher & Renderer ---
-  function runCheck() {
+  // --- Main Check Dispatcher & Renderer (Real tanny WASM + offline JS fallback) ---
+  let tannyModPromise = null;
+  let activeAbort = null;
+  let lastTlaData = null;
+  let selectedModelIdx = 0;
+  let showPrelude = false;
+
+  function canUseWasm() {
+    try {
+      return typeof window !== "undefined" && window.location && window.location.protocol !== "file:";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function loadTannyWasm() {
+    if (!canUseWasm()) return Promise.resolve(null);
+    if (!tannyModPromise) {
+      tannyModPromise = import("../tanny/index.js").catch(() => null);
+    }
+    return tannyModPromise;
+  }
+
+  function renderTannyCheckResult(res) {
+    let htmlOut = "";
+    if (hintVisible && CFG.hint) {
+      htmlOut += '<div class="hint-box"><strong>Hint:</strong> ' + escHtml(CFG.hint) + '</div>';
+    }
+    htmlOut += '<div class="fe-line">$ tanny check lesson.py</div>';
+    for (const u of (res.unread_errors || [])) {
+      htmlOut += '<div class="diag-line error">' + escHtml(u) + '</div>';
+    }
+    if (!res.verdicts.length && !(res.unread_errors && res.unread_errors.length)) {
+      htmlOut += '<div class="verdict-card err"><div class="verdict-head"><span class="badge err">ERROR</span><span>No Model(...) declaration found in file.</span></div></div>';
+    }
+    for (const v of res.verdicts) {
+      const cls = v.verdict === "PASS" ? "pass" : (v.verdict === "FAIL" ? "fail" : "err");
+      const what = [v.kind, v.name].filter(Boolean).join(" ");
+      const headText = escHtml(v.model) + (what ? " — " + escHtml(what) : "");
+      htmlOut += '<div class="verdict-card ' + cls + '">';
+      htmlOut += '<div class="verdict-head"><span class="badge ' + cls + '">' + escHtml(v.verdict) + '</span><span>' + headText + '</span>';
+      if (v.warnings && v.warnings.length) {
+        htmlOut += '<span class="badge warn">warns ' + escHtml(v.warnings.join(", ")) + '</span>';
+      }
+      htmlOut += '</div>';
+      if (v.detail) htmlOut += '<div class="verdict-detail">' + escHtml(v.detail) + '</div>';
+      if (v.trace && v.trace.length) {
+        htmlOut += '<div class="trace-box">';
+        for (const line of v.trace) {
+          if (line.startsWith("back to state ")) {
+            htmlOut += '<div class="trace-loop">&#8635; ' + escHtml(line) + '</div>';
+          } else {
+            const colon = line.indexOf(":");
+            if (colon !== -1) {
+              htmlOut += '<div class="trace-step"><span class="trace-act">' + escHtml(line.slice(0, colon)) + '</span>: <span class="trace-state">' + escHtml(line.slice(colon + 1).trim()) + '</span></div>';
+            } else {
+              htmlOut += '<div class="trace-step">' + escHtml(line) + '</div>';
+            }
+          }
+        }
+        htmlOut += '</div>';
+      }
+      htmlOut += '</div>';
+    }
+    htmlOut += '<div class="output-footer"><span class="engine-pill">tanny · wasm + Manyan</span>Checked in-browser with WebAssembly. Click <strong>Translate to TLA&#8314;</strong> to inspect the generated TLA&#8314;.</div>';
+    outEl.innerHTML = htmlOut;
+  }
+
+  function renderTlaInspector() {
+    if (!lastTlaData) {
+      tlaEl.innerHTML = '<div class="tla-bar"><div class="tla-bar-left"><span class="engine-pill">offline reference</span><span>Open via HTTP/HTTPS for live <code>tanny translate</code> on edited code.</span></div></div><div class="tla-code-block"><pre>' + escHtml(CFG.tla || "") + '</pre></div>';
+      return;
+    }
+    const { diagnostics, unread_errors, models } = lastTlaData;
+    if (unread_errors && unread_errors.length) {
+      let h = '<div class="tla-bar"><div class="tla-bar-left"><span class="engine-pill">tanny translate · wasm</span><span>Cannot translate: syntax/front-end error</span></div></div>';
+      for (const e of unread_errors) h += '<div class="diag-line error">' + escHtml(e) + '</div>';
+      tlaEl.innerHTML = h;
+      return;
+    }
+    if (!models || !models.length) {
+      tlaEl.innerHTML = '<div class="tla-bar"><div class="tla-bar-left"><span class="engine-pill">tanny translate · wasm</span><span>No Model(...) found to translate.</span></div></div>';
+      return;
+    }
+    if (selectedModelIdx >= models.length) selectedModelIdx = 0;
+    const m = models[selectedModelIdx];
+
+    let h = '<div class="tla-bar"><div class="tla-bar-left"><span class="engine-pill">tanny translate · wasm</span>';
+    models.forEach((mod, i) => {
+      h += '<button type="button" class="tla-pill' + (i === selectedModelIdx ? ' active' : '') + '" data-tla-model="' + i + '">' + escHtml(mod.model) + '</button>';
+    });
+    h += '</div><div class="tla-bar-right">';
+    if (!m.error) {
+      h += '<button type="button" class="tla-pill' + (showPrelude ? ' active' : '') + '" id="btn-tla-prelude">' + (showPrelude ? 'Hide Py.tla' : 'Show Py.tla') + '</button>';
+      h += '<button type="button" class="tla-pill" id="btn-tla-copy">Copy TLA&#8314;</button>';
+    }
+    h += '</div></div>';
+
+    if (m.error) {
+      h += '<div class="diag-line error">' + escHtml(m.model) + ': ' + escHtml(m.error.code) + ': ' + escHtml(m.error.detail) + '</div>';
+      tlaEl.innerHTML = h;
+    } else {
+      let copyText = "";
+      for (const [modName, modSrc] of m.modules) {
+        h += '<div class="tla-section-head">' + escHtml(modName) + '.tla</div>';
+        h += '<div class="tla-code-block"><pre>' + escHtml(modSrc) + '</pre></div>';
+        copyText += "\\* " + modName + ".tla\n" + modSrc + "\n\n";
+      }
+      h += '<div class="tla-section-head">Main.cfg</div>';
+      h += '<div class="tla-code-block"><pre>' + escHtml(m.cfg) + '</pre></div>';
+      copyText += "\\* Main.cfg\n" + m.cfg + "\n";
+      if (showPrelude && m.files && m.files["Py.tla"]) {
+        h += '<div class="tla-section-head">Py.tla (Python semantics prelude)</div>';
+        h += '<div class="tla-code-block"><pre>' + escHtml(m.files["Py.tla"]) + '</pre></div>';
+      }
+      tlaEl.innerHTML = h;
+      const copyBtn = document.getElementById("btn-tla-copy");
+      if (copyBtn && navigator.clipboard) {
+        copyBtn.addEventListener("click", () => {
+          navigator.clipboard.writeText(copyText).then(() => {
+            copyBtn.textContent = "Copied!";
+            setTimeout(() => { copyBtn.textContent = "Copy TLA⁺"; }, 1200);
+          });
+        });
+      }
+      const preBtn = document.getElementById("btn-tla-prelude");
+      if (preBtn) {
+        preBtn.addEventListener("click", () => {
+          showPrelude = !showPrelude;
+          renderTlaInspector();
+        });
+      }
+    }
+    tlaEl.querySelectorAll("[data-tla-model]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedModelIdx = Number(btn.getAttribute("data-tla-model"));
+        renderTlaInspector();
+      });
+    });
+  }
+
+  async function runTranslate() {
+    showTab("tla");
+    const tanny = await loadTannyWasm();
+    if (!tanny) {
+      lastTlaData = null;
+      renderTlaInspector();
+      return;
+    }
+    tlaEl.innerHTML = '<div class="output-placeholder">Translating Python to TLA&#8314; with tanny (WASM)&hellip;</div>';
+    try {
+      lastTlaData = await tanny.translate(editor.value, { file: "lesson.py" });
+      renderTlaInspector();
+    } catch (err) {
+      lastTlaData = null;
+      tlaEl.innerHTML = '<div class="diag-line error">tanny translate failed: ' + escHtml(err.message || err) + '</div>';
+    }
+  }
+
+  async function runCheck() {
+    showTab("output");
+    if (activeAbort) {
+      activeAbort.abort();
+      activeAbort = null;
+    }
+    const tanny = await loadTannyWasm();
+    if (!tanny) {
+      runCheckFallback();
+      return;
+    }
+    const ac = new AbortController();
+    activeAbort = ac;
+    outEl.innerHTML = '<div class="fe-line">$ tanny check lesson.py</div><div class="output-placeholder">Running tanny + Manyan (WebAssembly)&hellip;</div>';
+    try {
+      const res = await tanny.check(editor.value, { file: "lesson.py", signal: ac.signal });
+      if (ac.signal.aborted) return;
+      lastTlaData = { diagnostics: res.diagnostics, unread_errors: res.unread_errors, models: res.models };
+      renderTannyCheckResult(res);
+    } catch (err) {
+      if (ac.signal.aborted) return;
+      runCheckFallback();
+    } finally {
+      if (activeAbort === ac) activeAbort = null;
+    }
+  }
+
+  function runCheckFallback() {
     showTab("output");
     const src = editor.value;
     const fe = runFrontend(src);
@@ -2721,11 +2968,12 @@ Progress == (available = 0) ~&gt; (available &gt; 0)
       htmlOut += '</div>';
     }
 
-    htmlOut += '<div class="output-footer">Check finished in-browser.</div>';
+    htmlOut += '<div class="output-footer"><span class="engine-pill">offline js</span>Check finished in-browser.</div>';
     outEl.innerHTML = htmlOut;
   }
 
   btnCheck.addEventListener("click", runCheck);
+  if (btnTranslate) btnTranslate.addEventListener("click", runTranslate);
   btnReset.addEventListener("click", function() {
     editor.value = CFG.code;
     hintVisible = false;
