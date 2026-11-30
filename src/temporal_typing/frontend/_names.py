@@ -70,6 +70,13 @@ def _local_reads(node: ast.AST, local: frozenset[str] = frozenset()) -> Iterator
         inner = (local | params | stores) - declared
         for b in body:
             yield from _local_reads(b, inner)
+        outside = [*args.defaults, *args.kw_defaults]  # run where the function is written, annotations too
+        if not isinstance(node, ast.Lambda):
+            outside += [*node.decorator_list, node.returns]
+            outside += [a.annotation for a in [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg] if a]
+        for o in outside:
+            if o is not None:
+                yield from _local_reads(o, local)
         return
     if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
         yield from _local_reads(node.generators[0].iter, local)

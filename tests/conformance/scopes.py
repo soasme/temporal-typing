@@ -35,3 +35,10 @@ def doubled(n: int) -> int:
 
 
 halved = n // 2  # E: unknown-name
+
+
+def scaled(by=lambda m: m * 2) -> int:
+    return by(1)
+
+
+shifted = m + 1  # E: unknown-name
