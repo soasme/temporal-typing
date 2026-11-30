@@ -1,7 +1,7 @@
 # make check: everything a release needs except the benchmark.
 PY := uv run --quiet python
 
-.PHONY: check test typecheck lint frontend coverage fuzz bench bench-check tla
+.PHONY: check test typecheck lint frontend coverage fuzz bench bench-check tla build-docs deploy-docs
 
 check: test typecheck lint frontend
 
@@ -49,3 +49,27 @@ $(TLA_JAR):
 	curl -fsSL -o $@.tmp $(TLA_URL)
 	echo "$(TLA_SHA256)  $@.tmp" | shasum -a 256 -c -
 	mv $@.tmp $@
+
+# Documentation site deployed to gh-pages (https://temporal-typing.julin.ai)
+DOCS_DIR := build/site
+DOCS_DOMAIN := temporal-typing.julin.ai
+DOCS_REMOTE ?= $(shell git remote get-url origin)
+
+build-docs:
+	rm -rf $(DOCS_DIR) && mkdir -p $(DOCS_DIR)
+	cp -R docs/. $(DOCS_DIR)/
+	cp -R examples $(DOCS_DIR)/examples
+	rm -rf $(DOCS_DIR)/examples/__pycache__
+	printf '%s\n' "$(DOCS_DOMAIN)" > $(DOCS_DIR)/CNAME
+	printf '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=tour/"><title>A Tour of Temporal Typing</title><script>location.replace("tour/");</script><p><a href="tour/">A Tour of Temporal Typing</a></p>\n' > $(DOCS_DIR)/index.html
+	touch $(DOCS_DIR)/.nojekyll
+
+deploy-docs: build-docs
+	@sha=$$(git rev-parse --short HEAD); \
+	name="$${GIT_AUTHOR_NAME:-$$(git config user.name || echo 'github-actions[bot]')}"; \
+	email="$${GIT_AUTHOR_EMAIL:-$$(git config user.email || echo '41898282+github-actions[bot]@users.noreply.github.com')}"; \
+	cd $(DOCS_DIR) && \
+	git init -q -b gh-pages && \
+	git add -A && \
+	git -c user.name="$$name" -c user.email="$$email" commit -qm "Deploy docs at $$sha" && \
+	git push -qf "$(DOCS_REMOTE)" gh-pages
