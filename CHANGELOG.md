@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+* Add 177 Python conformance models in tests/checker/spec/ mirroring Manyan's tests/spec suite
+* Fix file discovery under dot-prefixed parent directories
+* Names are resolved by one walk of Python's scopes, not symtable's
+* Refused fields keep their role, and Protocol variables without defaults are no longer no-init
+* Sets iterated where order is visible and non-computable constants are refused
+* Literal[0, False, 1, True] has four distinct values
+* Python 3.15's {**m for m in ms} reads cleanly without crashing
+* Add A Tour of Temporal Typing (docs/tour/) running tanny in WebAssembly and a mobile-friendly documentation site
+
 ## 0.6.0
 
 * docs/benchmark.md measured at 0.6.0
