@@ -72,12 +72,14 @@ a:hover { color: var(--accent-hover); text-decoration: underline; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   color: var(--fg);
   font-weight: 700;
   font-size: 14.5px;
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
+.brand > span { overflow: hidden; text-overflow: ellipsis; }
 .brand:hover { color: var(--fg); text-decoration: none; }
 .module-crumb {
   color: var(--muted);
@@ -440,7 +442,7 @@ kbd {
   .app { height: auto; min-height: 100vh; overflow: auto; }
   .workspace { flex-direction: column; }
   .left-pane { width: 100% !important; max-width: none; border-right: 0; border-bottom: 1px solid var(--line); }
-  .v-splitter, .h-splitter { display: none; }
+  .v-splitter, .h-splitter, .module-crumb { display: none; }
   .editor-wrap { min-height: 320px; }
   .output-wrap { min-height: 220px; }
 }
