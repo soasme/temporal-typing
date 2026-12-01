@@ -103,7 +103,7 @@ def _scopes(tree: ast.Module, lazy: bool) -> list[Scope]:
         elif t in COMPREHENSIONS:
             assert isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp))
             g = node.generators[0]
-            rest: list[ast.AST] = [g.target, *g.ifs, *node.generators[1:]]
+            rest: list[ast.AST | None] = [g.target, *g.ifs, *node.generators[1:]]
             rest += [node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt]
             enter("comprehension", at, [n for n in rest if n is not None])  # {**m for m in ms} has no value
             todo.append((g.iter, at))  # run where the comprehension is written
