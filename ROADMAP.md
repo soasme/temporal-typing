@@ -93,7 +93,7 @@ its API changes have been used for a release.
 
 ## The Manyan checker (a separate package)
 
-A package joining Manyan and `temporal-typing` takes over from the prototype
+A package joining Manyan and Temporal Typing takes over from the prototype
 in Manyan. On top of checker.md, what the prototype got wrong:
 
 - `pip install` puts the native `manyan` on PATH, so `manyan check spec.py`

@@ -148,7 +148,7 @@ def _load_changelog_page() -> str:
         sections.append((cur_ver, cur_items))
 
     parts = [
-        "<p>Release history for <code>temporal-typing</code>, plus the path toward <code>1.0.0</code> from <code>ROADMAP.md</code>.</p>",
+        "<p>Release history for Temporal Typing, plus the path toward <code>1.0.0</code> from <code>ROADMAP.md</code>.</p>",
         '<h2 id="releases">Releases</h2>',
     ]
     for ver, items in sections:
@@ -159,7 +159,7 @@ def _load_changelog_page() -> str:
     parts.append(
         """
 <h2 id="roadmap">Roadmap to 1.0.0</h2>
-<p><code>temporal-typing</code> is currently in <strong>Alpha</strong>: the declarations, TLA⁺ semantics, front-end, conformance suite, and <a href="https://github.com/soasme/tanny" target="_blank" rel="noopener">Tanny</a> model checker are working together end-to-end. The public API will freeze at <code>1.0.0</code> once real-world usage confirms the declaration vocabulary needs no further breaking changes.</p>
+<p>Temporal Typing is currently in <strong>Alpha</strong>: the declarations, TLA⁺ semantics, front-end, conformance suite, and <a href="https://github.com/soasme/tanny" target="_blank" rel="noopener">Tanny</a> model checker are working together end-to-end. The public API will freeze at <code>1.0.0</code> once real-world usage confirms the declaration vocabulary needs no further breaking changes.</p>
 <ul>
   <li><strong>0.3.0:</strong> Shared front-end, conformance suite, <code>@spec</code> off-the-type design, and checker specification.</li>
   <li><strong>0.4.0:</strong> Layered front-end architecture enforced by tests, unified vocabulary &amp; diagnostic codes.</li>
@@ -194,12 +194,12 @@ def build_pages(version: str) -> list[dict[str, object]]:
             "section": "Get Started",
             "tab": "get-started",
             "slug": "",
-            "title": "temporal-typing",
+            "title": "Temporal Typing",
             "description": "Behavioural specifications for Python, written as type annotations with the semantics of TLA+.",
-            "keywords": "temporal-typing tla+ formal verification python typing specification tanny manyan",
+            "keywords": "temporal typing temporal-typing tla+ formal verification python typing specification tanny manyan",
             "body": f"""
 <p class="lead"><strong>Behavioural specifications for Python, written as type annotations.</strong>
-<code>typing</code> says what values a program takes and gives. <code>temporal-typing</code>
+<code>typing</code> says what values a program takes and gives. Temporal Typing
 says how its state may change: invariants, actions, contracts, fairness, temporal properties,
 and refinement, with the semantics of
 <a href="https://lamport.azurewebsites.net/tla/tla.html" target="_blank" rel="noopener">TLA⁺</a>.</p>
@@ -317,7 +317,7 @@ PASS examples/hour_clock.py::hour_clock_model  12 states''',
 
 <h2 id="the-drift-problem">Solving Spec-to-Code Drift</h2>
 <p>Formal specification languages like TLA⁺ excel at finding these bugs before production — but an external <code>.tla</code> file lives apart from the implementation. As the Python code evolves, the specification and the code silently drift apart.</p>
-<p><code>temporal-typing</code> puts the specification <strong>directly on the Python class</strong> using standard <code>typing.Annotated</code> metadata:</p>
+<p>Temporal Typing puts the specification <strong>directly on the Python class</strong> using standard <code>typing.Annotated</code> metadata:</p>
 <ul>
   <li><strong>One source of truth:</strong> When an action has both an <code>Action(...)</code> predicate and a Python body, a checker verifies that the body conforms to the predicate in every reachable state.</li>
   <li><strong>No separate language to learn first:</strong> Predicates and bodies use Python syntax with exact Python semantics (<code>//</code>, 0-based indexing, comprehensions, <code>frozenset</code>, <code>dict</code>).</li>
@@ -331,7 +331,7 @@ PASS examples/hour_clock.py::hour_clock_model  12 states''',
     <tr><td><code>typing</code> + <code>mypy</code> / Pyright</td><td>Value shapes &amp; interfaces</td><td>Zero</td><td>Static type errors</td></tr>
     <tr><td>Unit &amp; property tests</td><td>Sampled inputs &amp; traces</td><td>Test-time</td><td>Random / hand-written cases</td></tr>
     <tr><td>Standalone TLA⁺ + TLC</td><td>Exhaustive state machines &amp; liveness</td><td>Zero (separate file)</td><td>TLA⁺ traces (can drift from code)</td></tr>
-    <tr><td><strong><code>temporal-typing</code> + <code>tanny</code></strong></td><td>Exhaustive state machines, liveness, contracts &amp; code conformance</td><td>Zero (passive annotations)</td><td>Shortest Python-level traces</td></tr>
+    <tr><td><strong>Temporal Typing + <code>tanny</code></strong></td><td>Exhaustive state machines, liveness, contracts &amp; code conformance</td><td>Zero (passive annotations)</td><td>Shortest Python-level traces</td></tr>
   </tbody>
 </table>
 
@@ -344,10 +344,10 @@ PASS examples/hour_clock.py::hour_clock_model  12 states''',
             "tab": "get-started",
             "slug": "get-started/install",
             "title": "Installation",
-            "description": "Install temporal-typing and the tanny model checker on Python 3.10+.",
+            "description": "Install the temporal-typing package and the tanny model checker on Python 3.10+.",
             "keywords": "install pip uv tanny mypy pyright python 3.10",
             "body": f"""
-<p><code>temporal-typing</code> requires <strong>Python 3.10 or later</strong> and has <strong>zero runtime dependencies</strong>.</p>
+<p>Temporal Typing requires <strong>Python 3.10 or later</strong> and has <strong>zero runtime dependencies</strong>.</p>
 
 <h2 id="install-library">1. Install <code>temporal-typing</code></h2>
 <p>Add the declaration library to your project:</p>
@@ -364,7 +364,7 @@ uv add temporal-typing''',
 {_code("bash", "python -m temporal_typing path/to/spec.py")}
 
 <h2 id="install-tanny">2. Install a Model Checker (<code>tanny</code>)</h2>
-<p>Just as <code>typing</code> declares types and leaves checking to <code>mypy</code>, <code>temporal-typing</code> declares behaviour and leaves model checking to a checker. <a href="https://github.com/soasme/tanny" target="_blank" rel="noopener">Tanny</a> is the reference static model checker, written in Rust with <a href="https://github.com/soasme/manyan" target="_blank" rel="noopener">Manyan</a> embedded in-process (no JVM required):</p>
+<p>Just as <code>typing</code> declares types and leaves checking to <code>mypy</code>, Temporal Typing declares behaviour and leaves model checking to a checker. <a href="https://github.com/soasme/tanny" target="_blank" rel="noopener">Tanny</a> is the reference static model checker, written in Rust with <a href="https://github.com/soasme/manyan" target="_blank" rel="noopener">Manyan</a> embedded in-process (no JVM required):</p>
 {
                 _code(
                     "bash",
@@ -388,7 +388,7 @@ pip install tanny''',
             }
 
 <h2 id="type-checkers">3. Static Type Checkers</h2>
-<p><code>temporal-typing</code> ships a <code>py.typed</code> marker (PEP 561). Both <code>mypy --strict</code> and Pyright understand specified classes out of the box with no plugins required.</p>
+<p>Temporal Typing ships a <code>py.typed</code> marker (PEP 561). Both <code>mypy --strict</code> and Pyright understand specified classes out of the box with no plugins required.</p>
 {
                 _admonition(
                     "tip",
@@ -968,10 +968,10 @@ bounded_model = Model(Counter, state_constraint=lambda s: s.x < 5)''',
             "tab": "concepts",
             "slug": "concepts/semantics",
             "title": "TLA⁺ Semantics & Levels",
-            "description": "Formal TLA+ semantics of every temporal-typing declaration and the four TLA+ expression levels.",
+            "description": "Formal TLA+ semantics of every Temporal Typing declaration and the four TLA+ expression levels.",
             "keywords": "tla+ semantics levels constant state action temporal formula spec next vars",
             "body": """
-<p>Every <code>temporal-typing</code> specification defines the standard TLA⁺ canonical formula from Lamport's <em>Specifying Systems</em>:</p>
+<p>Every Temporal Typing specification defines the standard TLA⁺ canonical formula from Lamport's <em>Specifying Systems</em>:</p>
 <div class="formula-box"><code>Spec &equiv; Init &and; &#9633;[Next]<sub>vars</sub> &and; Fairness</code></div>
 <p>where <code>vars</code> is the tuple of all <code>State</code> and <code>Ghost</code> variables, <code>Next</code> is the disjunction of every existentially-quantified action <code>A<sup>&exist;</sup></code> over its parameter domains, and <code>Fairness</code> is the conjunction of all <code>Fairness</code> clauses. Every <code>Assume</code>, <code>Invariant</code>, <code>ActionInvariant</code>, and <code>Property</code> is a claim checked against <code>Spec</code>.</p>
 

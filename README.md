@@ -1,4 +1,4 @@
-# temporal-typing
+# Temporal Typing
 
 [![PyPI](https://img.shields.io/pypi/v/temporal-typing)](https://pypi.org/project/temporal-typing/)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/temporal-typing/)
@@ -7,7 +7,7 @@
 
 **Behavioural specifications for Python, written as type annotations.**
 
-`typing` says what values a program takes and gives. `temporal-typing` says
+`typing` says what values a program takes and gives. Temporal Typing says
 how its state may change: invariants, actions, contracts, fairness, temporal
 properties and refinement, with the semantics of
 [TLA⁺](https://lamport.azurewebsites.net/tla/tla.html). The specification
@@ -66,7 +66,7 @@ model = Model(HourClock)
 `type_ok` holds in every state the clock can reach, and that the body of
 `tick` does what its `Action` says.
 
-`temporal-typing` declares and does not check, just as `typing` leaves
+Temporal Typing declares and does not check, just as `typing` leaves
 checking to mypy. Its front-end, shared by every checker, reads the
 declarations without running them and rejects what no checker could check:
 

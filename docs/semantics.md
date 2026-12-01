@@ -1,6 +1,6 @@
 # Semantics
 
-This document defines what `temporal-typing` declarations mean, in TLA⁺
+This document defines what Temporal Typing declarations mean, in TLA⁺
 (*Specifying Systems*, Lamport 2002). [checker.md](checker.md) defines what a
 checker must do with them.
 

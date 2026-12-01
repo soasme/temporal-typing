@@ -960,7 +960,7 @@ def render_page(
         nav_links.append(f'<a href="{rel_root}{thref}"{cls}>{tlabel}</a>')
     nav_links.append(f'<a href="{rel_root}tour/welcome/1.html">Tour</a>')
 
-    page_title = "temporal-typing — Behavioural Specifications for Python" if not slug else f"{title} — temporal-typing"
+    page_title = "Temporal Typing — Behavioural Specifications for Python" if not slug else f"{title} — Temporal Typing"
     canonical_url = f"{SITE_URL}/" if not slug else f"{SITE_URL}/{slug}/"
     og_type = "website" if not slug else "article"
     if not slug:
@@ -969,13 +969,13 @@ def render_page(
             "@graph": [
                 {
                     "@type": "WebSite",
-                    "name": "temporal-typing",
+                    "name": "Temporal Typing",
                     "url": f"{SITE_URL}/",
                     "description": desc,
                 },
                 {
                     "@type": "SoftwareSourceCode",
-                    "name": "temporal-typing",
+                    "name": "Temporal Typing",
                     "description": desc,
                     "url": f"{SITE_URL}/",
                     "codeRepository": "https://github.com/soasme/temporal-typing",
@@ -997,7 +997,7 @@ def render_page(
                     "url": canonical_url,
                     "image": OG_IMAGE_URL,
                     "author": {"@type": "Person", "name": "Ju Lin"},
-                    "publisher": {"@type": "Organization", "name": "temporal-typing", "url": f"{SITE_URL}/"},
+                    "publisher": {"@type": "Organization", "name": "Temporal Typing", "url": f"{SITE_URL}/"},
                 },
                 {
                     "@type": "BreadcrumbList",
@@ -1025,14 +1025,14 @@ def render_page(
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="{og_type}">
-<meta property="og:site_name" content="temporal-typing">
+<meta property="og:site_name" content="Temporal Typing">
 <meta property="og:title" content="{html.escape(page_title)}">
 <meta property="og:description" content="{html.escape(desc)}">
 <meta property="og:url" content="{html.escape(canonical_url)}">
 <meta property="og:image" content="{OG_IMAGE_URL}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="temporal-typing: behavioural specifications for Python, written as type annotations">
+<meta property="og:image:alt" content="Temporal Typing: behavioural specifications for Python, written as type annotations">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{html.escape(page_title)}">
 <meta name="twitter:description" content="{html.escape(desc)}">
@@ -1046,7 +1046,7 @@ def render_page(
   <div class="header-inner">
     <div class="header-left">
       <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
-      <a class="brand" href="{rel_root}index.html">{LOGO_SVG}<span>temporal-typing</span><span class="version-tag">{html.escape(version)}</span></a>
+      <a class="brand" href="{rel_root}index.html">{LOGO_SVG}<span>Temporal Typing</span><span class="version-tag">{html.escape(version)}</span></a>
       <nav class="top-nav" aria-label="Primary navigation">
         {"".join(nav_links)}
       </nav>
@@ -1221,8 +1221,8 @@ def build(out_dir: Path) -> None:
     )
 
     manifest = {
-        "name": "temporal-typing",
-        "short_name": "temporal-typing",
+        "name": "Temporal Typing",
+        "short_name": "Temporal Typing",
         "description": "Behavioural specifications for Python, written as type annotations with the semantics of TLA+.",
         "start_url": "/",
         "display": "browser",
@@ -1257,7 +1257,7 @@ def build(out_dir: Path) -> None:
 
     # llms.txt (LLM-friendly documentation index)
     llms_lines = [
-        "# temporal-typing",
+        "# Temporal Typing",
         "",
         "> Behavioural specifications for Python, written as type annotations with the semantics of TLA+.",
         "",

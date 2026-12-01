@@ -1,7 +1,7 @@
 # Checker Specification
 
-`temporal-typing` declares; a *checker* verifies. This document says what a
-checker must do to verify Python source annotated with `temporal-typing`, so
+Temporal Typing declares; a *checker* verifies. This document says what a
+checker must do to verify Python source annotated with Temporal Typing, so
 that any checker (one built on Manyan, TLC, Apalache, or something else) gives
 the same verdict on the same source.
 
@@ -386,7 +386,7 @@ holds more than a million values, is refused as `unsupported`.
 
 ## 11. Conformance
 
-A checker conforms to a `temporal-typing` release when it gives the expected
+A checker conforms to a Temporal Typing release when it gives the expected
 verdict for every case in that release's conformance suite, `tests/checker`.
 Each case is a Python file whose module docstring states the verdict expected
 for each model, by kind and name (`PASS`, `FAIL conformance inc`, `ERROR

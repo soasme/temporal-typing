@@ -1,6 +1,6 @@
 # Guide
 
-How to write specifications with `temporal-typing`. [semantics.md](semantics.md)
+How to write specifications with Temporal Typing. [semantics.md](semantics.md)
 is the reference; this is the tour.
 
 ## 1. A specification is a class
@@ -211,7 +211,7 @@ bounded = Model(Counter, state_constraint=lambda s: s.x < 5)
 
 ## 9. Checking
 
-`temporal-typing` does not check; checkers do, as `mypy` does for `typing`.
+Temporal Typing does not check; checkers do, as `mypy` does for `typing`.
 `python -m temporal_typing PATH ...` reads your declarations the way every
 checker does and reports what it finds wrong with them: an unknown name, a
 predicate parameter that binds nothing, a `prime` in an `Invariant`, Python a

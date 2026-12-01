@@ -1,6 +1,6 @@
 # Architecture
 
-What `temporal-typing` is made of, who owns what, and the rules that keep it
+What Temporal Typing is made of, who owns what, and the rules that keep it
 that way. Read this before changing `src/`. The rules marked **enforced** are
 checked by `tests/test_architecture.py`; breaking one fails `make check`.
 
