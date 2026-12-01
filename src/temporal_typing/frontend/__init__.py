@@ -89,7 +89,7 @@ def files(paths: Iterable[PathArg]) -> list[Path]:
     out: list[Path] = []
     for p in map(Path, paths):
         if p.is_dir():
-            out.extend(sorted(f for f in p.rglob("*.py") if not any(part.startswith(".") for part in f.parts)))
+            out.extend(sorted(f for f in p.rglob("*.py") if not any(part.startswith(".") for part in f.relative_to(p).parts)))
         else:
             out.append(p)
     return out

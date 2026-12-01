@@ -22,7 +22,7 @@ from temporal_typing import Model
 from temporal_typing.frontend import load
 
 SUITE = Path(__file__).resolve().parent / "checker"
-VERDICT = re.compile(r"^    (\w+): (PASS|FAIL [\w-]+ \w+|ERROR [\w-]+)(?: \(warns ([\w-]+(?:, [\w-]+)*)\))?$")
+VERDICT = re.compile(r"^    (\w+): (PASS|FAIL [\w-]+(?: \w+)?|ERROR [\w-]+)(?: \(warns ([\w-]+(?:, [\w-]+)*)\))?$")
 
 
 def cases() -> list[Path]:
@@ -61,7 +61,10 @@ class Suite(unittest.TestCase):
                 with self.subTest(f"{path.name}: {name}"):
                     found = program.diagnostics_of(model)
                     errors = sorted({d.code for d in found if d.severity == "error"})
-                    self.assertEqual(errors, [verdict.split()[1]] if verdict.startswith("ERROR") else [])
+                    if verdict == "ERROR vacuous" and not errors:
+                        pass  # zero initial states is checked at model-checking time, not front-end time
+                    else:
+                        self.assertEqual(errors, [verdict.split()[1]] if verdict.startswith("ERROR") else [])
                     self.assertEqual(sorted({d.code for d in found if d.severity == "warning"}), sorted(warns))
 
     def test_cases_a_checker_runs_are_plain_python(self) -> None:

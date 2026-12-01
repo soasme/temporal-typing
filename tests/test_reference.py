@@ -24,7 +24,7 @@ class Reference(unittest.TestCase):
         checked = 0
         for path in FILES:
             for name, (verdict, _) in verdicts(path).items():
-                if verdict.startswith("ERROR"):
+                if verdict.startswith("ERROR") and verdict != "ERROR vacuous":
                     continue
                 with self.subTest(f"{path.name}::{name}"):
                     try:
@@ -34,8 +34,12 @@ class Reference(unittest.TestCase):
                     checked += 1
                     if verdict == "PASS":
                         self.assertEqual((r.verdict, r.kind), ("PASS", None))
+                    elif verdict == "ERROR vacuous":
+                        self.assertEqual((r.verdict, r.kind), ("ERROR", "vacuous"))
                     else:
-                        _, kind, action = verdict.split()
+                        parts = verdict.split()
+                        kind = parts[1]
+                        action = parts[2] if len(parts) > 2 else ""
                         self.assertEqual(r.verdict, "FAIL")
                         self.assertIn((kind, action), {(k, n) for k, n, _ in r.first})
         self.assertGreater(checked, 15)
