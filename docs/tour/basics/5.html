@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Constants, Assumptions &amp; Levels — A Tour of Temporal Typing</title>
-<meta name="description" content="Specifications &amp; State — Constants, Assumptions &amp; Levels: interactive Temporal Typing lesson with in-browser tanny WebAssembly model checking and TLA+ translation.">
+<meta name="description" content="Specifications &amp; State — Constants, Assumptions &amp; Levels: interactive Temporal Typing lesson with in-browser Tanny WebAssembly model checking and TLA+ translation.">
 <link rel="canonical" href="https://temporal-typing.julin.ai/tour/basics/5.html">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect x='3' y='3' width='18' height='18' rx='2' stroke='%231c1917' stroke-width='2'/%3E%3Cpolygon points='12,6.2 17.8,12 12,17.8 6.2,12' stroke='%230e7490' stroke-width='1.9'/%3E%3Ccircle cx='12' cy='12' r='1.5' fill='%230e7490'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#ffffff">
@@ -515,7 +515,7 @@ an <code>Invariant</code> — is rejected statically as <code>level-error</code>
 
       <div class="toolbar">
         <div class="toolbar-left">
-          <button class="btn btn-primary" id="btn-check" type="button" title="Run tanny model checker (Shift+Enter)">Check <span class="btn-shortcut">&#8679;&#8629;</span></button>
+          <button class="btn btn-primary" id="btn-check" type="button" title="Run Tanny model checker (Shift+Enter)">Check <span class="btn-shortcut">&#8679;&#8629;</span></button>
           <button class="btn" id="btn-reset" type="button" title="Reset code to original">Reset</button>
           
           
@@ -530,7 +530,7 @@ an <code>Invariant</code> — is rejected statically as <code>level-error</code>
 
       <div class="output-wrap" id="output-wrap">
         <div class="output-scroll" id="output-scroll">
-          <div class="output-placeholder">Click <strong>Check</strong> (or press <kbd>Shift</kbd>+<kbd>Enter</kbd>) to model-check this specification with <strong>tanny</strong>, or switch to the <strong>TLA&#8314;</strong> tab to view the translated TLA&#8314;.</div>
+          <div class="output-placeholder">Click <strong>Check</strong> (or press <kbd>Shift</kbd>+<kbd>Enter</kbd>) to model-check this specification with <strong>Tanny</strong>, or switch to the <strong>TLA&#8314;</strong> tab to view the translated TLA&#8314;.</div>
         </div>
         <div class="tla-pane" id="tla-pane"><pre>---- MODULE RateLimiter ----
 EXTENDS Integers
@@ -2442,7 +2442,7 @@ WithinLimit == 0 &lt;= used /\ used &lt;= limit
       }
       htmlOut += '</div>';
     }
-    htmlOut += '<div class="output-footer">Checked with tanny.</div>';
+    htmlOut += '<div class="output-footer">Checked with Tanny.</div>';
     outEl.innerHTML = htmlOut;
   }
 
@@ -2527,7 +2527,7 @@ WithinLimit == 0 &lt;= used /\ used &lt;= limit
       renderTlaInspector();
       return;
     }
-    tlaEl.innerHTML = '<div class="output-placeholder">Translating Python to TLA&#8314; with tanny (WASM)&hellip;</div>';
+    tlaEl.innerHTML = '<div class="output-placeholder">Translating Python to TLA&#8314; with Tanny (WASM)&hellip;</div>';
     try {
       lastTlaData = await tanny.translate(editor.value, { file: "lesson.py" });
       renderTlaInspector();
@@ -2550,7 +2550,7 @@ WithinLimit == 0 &lt;= used /\ used &lt;= limit
     }
     const ac = new AbortController();
     activeAbort = ac;
-    outEl.innerHTML = '<div class="fe-line">$ tanny check lesson.py</div><div class="output-placeholder">Running tanny + Manyan (WebAssembly)&hellip;</div>';
+    outEl.innerHTML = '<div class="fe-line">$ tanny check lesson.py</div><div class="output-placeholder">Running Tanny + Manyan (WebAssembly)&hellip;</div>';
     try {
       const res = await tanny.check(editor.value, { file: "lesson.py", signal: ac.signal });
       if (ac.signal.aborted) return;

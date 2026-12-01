@@ -266,7 +266,7 @@ hour_clock_model = Model(HourClock)''',
 </div>
 </div>
 
-<p>Run the front-end validator or model-check it with <a href="https://github.com/soasme/tanny" target="_blank" rel="noopener">tanny</a>:</p>
+<p>Run the front-end validator or model-check it with <a href="https://github.com/soasme/tanny" target="_blank" rel="noopener">Tanny</a>:</p>
 {
                 _code(
                     "bash",
@@ -293,7 +293,7 @@ PASS examples/hour_clock.py::hour_clock_model  12 states''',
 
 <h2 id="next-steps">Where to Start</h2>
 <ul>
-  <li><strong>Prefer hands-on learning?</strong> Take <a href="{{ROOT}}tour/welcome/1.html">A Tour of Temporal Typing</a> — 25 interactive lessons running real <code>tanny</code> WebAssembly in your browser.</li>
+  <li><strong>Prefer hands-on learning?</strong> Take <a href="{{ROOT}}tour/welcome/1.html">A Tour of Temporal Typing</a> — 25 interactive lessons running real Tanny WebAssembly in your browser.</li>
   <li><strong>Ready to install?</strong> Follow <a href="{{ROOT}}get-started/install/">Installation</a> and the <a href="{{ROOT}}get-started/quickstart/">Quick Start</a>.</li>
   <li><strong>Want the formal details?</strong> Read <a href="{{ROOT}}concepts/semantics/">TLA⁺ Semantics &amp; Levels</a> and <a href="{{ROOT}}concepts/diagnostics/">Checker Spec &amp; Diagnostics</a>.</li>
 </ul>
@@ -331,7 +331,7 @@ PASS examples/hour_clock.py::hour_clock_model  12 states''',
     <tr><td><code>typing</code> + <code>mypy</code> / Pyright</td><td>Value shapes &amp; interfaces</td><td>Zero</td><td>Static type errors</td></tr>
     <tr><td>Unit &amp; property tests</td><td>Sampled inputs &amp; traces</td><td>Test-time</td><td>Random / hand-written cases</td></tr>
     <tr><td>Standalone TLA⁺ + TLC</td><td>Exhaustive state machines &amp; liveness</td><td>Zero (separate file)</td><td>TLA⁺ traces (can drift from code)</td></tr>
-    <tr><td><strong>Temporal Typing + <code>tanny</code></strong></td><td>Exhaustive state machines, liveness, contracts &amp; code conformance</td><td>Zero (passive annotations)</td><td>Shortest Python-level traces</td></tr>
+    <tr><td><strong>Temporal Typing + Tanny</strong></td><td>Exhaustive state machines, liveness, contracts &amp; code conformance</td><td>Zero (passive annotations)</td><td>Shortest Python-level traces</td></tr>
   </tbody>
 </table>
 
@@ -344,7 +344,7 @@ PASS examples/hour_clock.py::hour_clock_model  12 states''',
             "tab": "get-started",
             "slug": "get-started/install",
             "title": "Installation",
-            "description": "Install the temporal-typing package and the tanny model checker on Python 3.10+.",
+            "description": "Install the temporal-typing package and the Tanny model checker on Python 3.10+.",
             "keywords": "install pip uv tanny mypy pyright python 3.10",
             "body": f"""
 <p>Temporal Typing requires <strong>Python 3.10 or later</strong> and has <strong>zero runtime dependencies</strong>.</p>

@@ -1203,7 +1203,7 @@ def build(out_dir: Path) -> None:
             "kind": "page",
             "title": "A Tour of Temporal Typing (Interactive WASM)",
             "section": "Interactive",
-            "desc": "25 interactive lessons running real tanny + Manyan in WebAssembly.",
+            "desc": "25 interactive lessons running real Tanny + Manyan in WebAssembly.",
             "url": "tour/welcome/1.html",
             "text": "tour interactive playground wasm tanny translate tla+ tutorial",
         }
@@ -1271,7 +1271,7 @@ def build(out_dir: Path) -> None:
         [
             "",
             "## Interactive Tour",
-            f"- [A Tour of Temporal Typing]({SITE_URL}/tour/): 25 interactive lessons running real tanny + Manyan in WebAssembly.",
+            f"- [A Tour of Temporal Typing]({SITE_URL}/tour/): 25 interactive lessons running real Tanny + Manyan in WebAssembly.",
             "",
             "## Raw Markdown Reference",
             f"- [Guide]({SITE_URL}/guide.md)",
