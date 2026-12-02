@@ -107,6 +107,11 @@ API may change before 1.0 ([ROADMAP.md](ROADMAP.md)).
   and function contracts, each with the verdict a checker owes it.
 - [Changelog](CHANGELOG.md).
 
+## AI & Agent Tooling
+
+- **Agent skill:** [skills/temporal-typing/SKILL.md](skills/temporal-typing/SKILL.md) (installable with `npx skills add soasme/temporal-typing`) gives coding agents the declaration vocabulary, authoring rules, and Tanny verification workflow.
+- **LLM docs:** [llms.txt](https://temporal-typing.julin.ai/llms.txt) and [llms-full.txt](https://temporal-typing.julin.ai/llms-full.txt).
+
 ## Contributing
 
 Issues and pull requests are welcome. The tools come in the `dev` dependency
