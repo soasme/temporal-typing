@@ -17,6 +17,11 @@ DEFAULT_OUT = ROOT / "build" / "site"
 DOMAIN = "temporal-typing.julin.ai"
 SITE_URL = f"https://{DOMAIN}"
 OG_IMAGE_URL = f"{SITE_URL}/assets/og.png"
+ECOSYSTEM = [
+    ("Temporal Typing", "https://temporal-typing.julin.ai/", True),
+    ("Tanny", "https://tanny.julin.ai/", False),
+    ("Manyan", "https://manyan.julin.ai/", False),
+]
 
 LOGO_SVG = """<svg class="brand-mark" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
   <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
@@ -388,6 +393,8 @@ a:hover { color: var(--accent-hover); text-decoration: underline; }
 .top-nav a { font-size: 14px; color: var(--muted); white-space: nowrap; }
 .top-nav a:hover { color: var(--fg); text-decoration: none; }
 .top-nav a.active { color: var(--fg); font-weight: 600; }
+.top-nav .nav-sep { width: 1px; height: 14px; background: var(--line); }
+.top-nav a.eco-link { font-size: 13px; color: var(--muted); }
 .header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .search-trigger {
   display: inline-flex;
@@ -905,6 +912,15 @@ def build_sidebar(pages: list[dict[str, object]], cur_slug: str, rel_root: str) 
         '<div class="nav-group"><div class="nav-group-title">Interactive</div>'
         f'<ul class="nav-list"><li><a href="{rel_root}tour/welcome/1.html">A Tour of Temporal Typing &nearr;</a></li></ul></div>'
     )
+    eco_links = []
+    for ename, eurl, is_current in ECOSYSTEM:
+        if is_current:
+            eco_links.append(f'<li><a href="{rel_root}index.html" class="active">{html.escape(ename)}</a></li>')
+        else:
+            eco_links.append(f'<li><a href="{eurl}">{html.escape(ename)} &nearr;</a></li>')
+    parts.append(
+        f'<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list">{"".join(eco_links)}</ul></div>'
+    )
     return "\n".join(parts)
 
 
@@ -959,6 +975,10 @@ def render_page(
         cls = ' class="active"' if tid == tab else ""
         nav_links.append(f'<a href="{rel_root}{thref}"{cls}>{tlabel}</a>')
     nav_links.append(f'<a href="{rel_root}tour/welcome/1.html">Tour</a>')
+    nav_links.append('<span class="nav-sep" aria-hidden="true"></span>')
+    for ename, eurl, is_current in ECOSYSTEM:
+        if not is_current:
+            nav_links.append(f'<a class="eco-link" href="{eurl}">{html.escape(ename)} &nearr;</a>')
 
     page_title = "Temporal Typing — Behavioural Specifications for Python" if not slug else f"{title} — Temporal Typing"
     canonical_url = f"{SITE_URL}/" if not slug else f"{SITE_URL}/{slug}/"
@@ -1146,8 +1166,10 @@ def build(out_dir: Path) -> None:
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Copy tour, raw markdown docs, and examples
+    # Copy tour, raw markdown docs, skills, and examples
     shutil.copytree(ROOT / "docs", out_dir, dirs_exist_ok=True)
+    if (ROOT / "skills").is_dir():
+        shutil.copytree(ROOT / "skills", out_dir / "skills", dirs_exist_ok=True)
     # Point deployed tour doc links at rendered HTML docs instead of raw .md / repo-root paths
     tour_rewrites = {
         out_dir / "tour" / "index.html": [
@@ -1255,11 +1277,17 @@ def build(out_dir: Path) -> None:
         encoding="utf-8",
     )
 
-    # llms.txt (LLM-friendly documentation index)
+    # llms.txt (LLM-friendly documentation index) and llms-full.txt (full markdown bundle)
     llms_lines = [
         "# Temporal Typing",
         "",
         "> Behavioural specifications for Python, written as type annotations with the semantics of TLA+.",
+        "",
+        f"Full single-file reference: [{SITE_URL}/llms-full.txt]({SITE_URL}/llms-full.txt)",
+        "",
+        "## Agent Skill",
+        f"- [Temporal Typing Skill]({SITE_URL}/skills/temporal-typing/SKILL.md): Concise instructions for coding agents writing, reviewing, and model-checking specifications with Tanny.",
+        f"- [Specification Patterns]({SITE_URL}/skills/temporal-typing/references/patterns.md): Copy-ready patterns for concurrency, fairness, refinement, and contracts.",
         "",
         "## Documentation",
     ]
@@ -1279,9 +1307,35 @@ def build(out_dir: Path) -> None:
             f"- [Checker Specification]({SITE_URL}/checker.md)",
             f"- [Benchmarks]({SITE_URL}/benchmark.md)",
             "",
+            "## Ecosystem",
+            "- [Tanny](https://tanny.julin.ai/): Static model checker for Temporal Typing specifications.",
+            "- [Manyan](https://manyan.julin.ai/): Fast, embeddable TLA+ model checker in C11.",
+            "",
         ]
     )
     (out_dir / "llms.txt").write_text("\n".join(llms_lines), encoding="utf-8")
+
+    full_parts = [
+        f"# Temporal Typing ({version})",
+        "",
+        "> Behavioural specifications for Python, written as type annotations with the semantics of TLA+.",
+        "",
+        f"Website: {SITE_URL}/",
+        "Repository: https://github.com/soasme/temporal-typing",
+        "",
+    ]
+    full_sources = [
+        ("skills/temporal-typing/SKILL.md", ROOT / "skills" / "temporal-typing" / "SKILL.md"),
+        ("skills/temporal-typing/references/patterns.md", ROOT / "skills" / "temporal-typing" / "references" / "patterns.md"),
+        ("docs/guide.md", ROOT / "docs" / "guide.md"),
+        ("docs/semantics.md", ROOT / "docs" / "semantics.md"),
+        ("docs/checker.md", ROOT / "docs" / "checker.md"),
+        ("docs/benchmark.md", ROOT / "docs" / "benchmark.md"),
+    ]
+    for label, src_path in full_sources:
+        if src_path.is_file():
+            full_parts.extend(["---", "", f"<!-- source: {label} -->", "", src_path.read_text(encoding="utf-8").strip(), ""])
+    (out_dir / "llms-full.txt").write_text("\n".join(full_parts), encoding="utf-8")
 
     verify_links(out_dir)
     print(

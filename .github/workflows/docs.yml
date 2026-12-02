@@ -6,6 +6,7 @@ on:
     paths:
       - "docs/**"
       - "examples/**"
+      - "skills/**"
       - "scripts/build_docs.py"
       - "scripts/_docs_content.py"
       - "CHANGELOG.md"
