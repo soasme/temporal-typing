@@ -12,7 +12,7 @@ import dataclasses
 from collections.abc import Mapping
 from enum import IntEnum
 from types import MappingProxyType
-from typing import Literal
+from typing import Literal, TypeGuard
 
 import temporal_typing
 
@@ -77,6 +77,11 @@ MODEL_FIELDS = tuple(f.name for f in dataclasses.fields(temporal_typing.Model) i
 """The keywords ``Model`` takes, in its order."""
 
 ANY_CLAUSE = frozenset(CLAUSES) | METHOD_CLAUSES | TYPE_CLAUSES
+
+
+def is_clause_kind(name: str) -> TypeGuard[ClauseKind]:
+    """Whether ``name`` is a class clause of ``@spec``."""
+    return name in CLAUSES
 
 
 def clause_list() -> str:

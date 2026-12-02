@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import ast
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Literal
 
 from ._load import Builtin, Def, Lib, Loader, Module, Std, Unresolved
 from ._report import Report, Unsupported
@@ -23,7 +26,7 @@ def unquote(node: ast.Constant) -> ast.expr | None:
     return parsed
 
 
-def class_kind(loader: Loader, d: Def, seen: set[int] | None = None) -> str:
+def class_kind(loader: Loader, d: Def, seen: set[int] | None = None) -> Literal["sort", "enum", "class"]:
     """``sort`` for a ModelValue subclass, ``enum`` for an Enum, else ``class``."""
     assert isinstance(d.node, ast.ClassDef)
     seen = seen if seen is not None else set()
@@ -69,7 +72,7 @@ class Annotation:
         return next(r for r in self.roles if r != "pure")
 
 
-SIMPLE = frozenset({"int", "bool", "str"})
+SIMPLE: Mapping[str, Literal["int", "bool", "str"]] = MappingProxyType({"int": "int", "bool": "bool", "str": "str"})
 SEQS = frozenset({"tuple", "list", "Sequence", "Tuple", "List", "MutableSequence"})
 SETS = frozenset({"frozenset", "set", "FrozenSet", "Set", "AbstractSet", "MutableSet"})
 DICTS = frozenset({"dict", "Dict", "Mapping", "MutableMapping"})
@@ -240,7 +243,7 @@ class Types:
             return self._typing(module, node, binding.name, args)
         if isinstance(binding, Builtin):
             if binding.name in SIMPLE and args is None:
-                return Annotation(TypeRef(binding.name))  # type: ignore[arg-type]
+                return Annotation(TypeRef(SIMPLE[binding.name]))
             if binding.name in SEQS | SETS | DICTS:
                 return Annotation(self._container(module, node, binding.name, args))
             raise Unsupported(node, f"{binding.name} has no meaning a checker can give it")
@@ -258,8 +261,8 @@ class Types:
                             values=tuple(ModelValueRef(binding.qualname, m) for m in enum_members(binding)),
                         )
                     )
-                return Annotation(TypeRef(kind, name=binding.qualname))  # type: ignore[arg-type]
-            if isinstance(binding.node, ast.FunctionDef):
+                return Annotation(TypeRef(kind, name=binding.qualname))
+            if isinstance(binding.node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 raise Unsupported(node, f"{binding.name} is a function, not a type")
             if _is_typevar(self.loader, binding):
                 return Annotation(TypeRef("typevar", name=binding.qualname))

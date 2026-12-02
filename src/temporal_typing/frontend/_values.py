@@ -11,7 +11,7 @@ reads: a tuple, frozenset or FunctionValue.
 from __future__ import annotations
 
 import ast
-from typing import TypeGuard
+from typing import Any, TypeGuard, cast
 
 from ._load import Builtin, Def, Lib, Loader, Module, Unresolved
 from ._report import Unsupported
@@ -43,7 +43,7 @@ class Values:
         if isinstance(node, ast.Name) and node.id in env:
             return env[node.id]
         binding = self.loader.resolve(module, node)
-        if isinstance(binding, Def) and not isinstance(binding.node, (ast.ClassDef, ast.FunctionDef)):
+        if isinstance(binding, Def) and isinstance(binding.node, ast.expr):
             key = id(binding.node)
             if key in self.cache:
                 return self.cache[key]
@@ -73,7 +73,7 @@ class Values:
         value = self._compute(module, node, env)
         if isinstance(value, COLLECTIONS) and self.size(value) > MAX_VALUES:
             raise Unsupported(node, f"this value holds more than {MAX_VALUES:,} values, more than a model can check")
-        if _is_int(value) and abs(value) > MAX_INT:  # type: ignore[arg-type]
+        if _is_int(value) and abs(value) > MAX_INT:
             raise Unsupported(node, "this int has more digits than Python prints")
         return value
 
@@ -119,7 +119,7 @@ class Values:
         if isinstance(node, ast.UnaryOp):
             operand = self._eval(module, node.operand, env)
             if isinstance(node.op, ast.USub) and _is_int(operand):
-                return -operand  # type: ignore[operator]
+                return -operand
             if isinstance(node.op, ast.UAdd) and _is_int(operand):
                 return operand
             if isinstance(node.op, ast.Not):
@@ -174,7 +174,7 @@ class Values:
         b = self._eval(module, node.right, env)
         op = node.op
         if _is_int(a) and _is_int(b):
-            x, y = int(a), int(b)  # type: ignore[call-overload]
+            x, y = int(a), int(b)
             if isinstance(op, ast.Add):
                 return x + y
             if isinstance(op, ast.Sub):
@@ -198,8 +198,13 @@ class Values:
                 return a - b
             if isinstance(op, ast.BitXor):
                 return a ^ b
-        if isinstance(a, (tuple, list, str)) and type(a) is type(b) and isinstance(op, ast.Add):
-            return a + b  # type: ignore[operator]
+        if isinstance(op, ast.Add):
+            if isinstance(a, tuple) and isinstance(b, tuple):
+                return a + b
+            if isinstance(a, list) and isinstance(b, list):
+                return a + b
+            if isinstance(a, str) and isinstance(b, str):
+                return a + b
         if isinstance(op, ast.Mult) and (
             (isinstance(a, (tuple, list)) and _is_int(b)) or (_is_int(a) and isinstance(b, (tuple, list)))
         ):
@@ -233,7 +238,7 @@ class Values:
                     return _set(node, frozenset if name == "frozenset" else set, items)
                 if name == "sorted":
                     try:
-                        return sorted(items)  # type: ignore[type-var]
+                        return sorted(cast(list[Any], items))
                     except TypeError:
                         raise Unsupported(node, "sorted() here takes values of one ordered type") from None
                 return tuple(items) if name == "tuple" else items
@@ -257,9 +262,14 @@ class Values:
                 return min(ints) if name == "min" else max(ints)
         if isinstance(binding, Lib) and binding.name == "Symmetry":
             items = _iterate(node, args[0], False) if args else []
-            if len(args) > 1 or not all(isinstance(v, ModelValueRef) for v in items):
+            if len(args) > 1:
                 raise Unsupported(node, "Symmetry holds model values", "bad-domain")
-            return SymmetrySet(items)  # type: ignore[arg-type]
+            refs: list[ModelValueRef] = []
+            for v in items:
+                if not isinstance(v, ModelValueRef):
+                    raise Unsupported(node, "Symmetry holds model values", "bad-domain")
+                refs.append(v)
+            return SymmetrySet(refs)
         if isinstance(binding, Def) and isinstance(binding.node, ast.ClassDef):
             kind = class_kind(self.loader, binding)
             if kind == "sort":
@@ -306,7 +316,7 @@ class Values:
         return results if isinstance(node, ast.ListComp) else tuple(results)
 
 
-def _is_int(v: object) -> bool:
+def _is_int(v: object) -> TypeGuard[int]:
     return isinstance(v, int) and not isinstance(v, bool)
 
 

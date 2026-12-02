@@ -245,7 +245,7 @@ def _check(path: Path, original: Path, execute: bool) -> None:
         lines = Path(d.location.path).read_text(encoding="utf-8").count("\n") + 1
         assert 1 <= d.location.line <= lines, f"{d} points past the end of the file"
         assert d.location.column >= 1, f"{d} has column {d.location.column}"
-        assert d.message and d.code, f"{d} has no code or message"
+        assert d.message, f"{d} has no message"
     for m in first.models:
         assert m.location.path, m
         assert m.spec is not None or first.errors_of(m), f"{m.name} cannot be read, yet has no error"

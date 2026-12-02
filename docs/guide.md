@@ -246,6 +246,6 @@ What a checker's result means:
 ## 10. Type checkers
 
 The package is typed (PEP 561) and its declarations are ordinary `typing`
-constructs, so `mypy --strict` and Pyright check a specification like any
+constructs, so `mypy --strict`, Pyright, and `ty` check a specification like any
 other code. In Pyright's strict mode, prefer named predicate functions to
 lambdas, whose parameters it cannot infer.

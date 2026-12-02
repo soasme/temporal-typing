@@ -15,6 +15,7 @@ import argparse
 import random
 import sys
 from pathlib import Path
+from typing import TypedDict
 
 sys.path.append(str(Path(__file__).resolve().parent.parent))  # after PYTHONPATH: a mutant
 import reference  # noqa: E402
@@ -60,7 +61,15 @@ def tla(v: object) -> str:
     raise TypeError(v)
 
 
-def draw(rng: random.Random) -> dict[str, object]:
+class Case(TypedDict):
+    init: tuple[int, ...]
+    out: tuple[tuple[int, int], ...]
+    inv: tuple[int, ...]
+    con: tuple[int, ...]
+    deadlock: bool
+
+
+def draw(rng: random.Random) -> Case:
     outcomes = [*S, RAISE, FAIL]
     return {
         "init": tuple(sorted(rng.sample(S, rng.randint(1, 2)))),
@@ -83,11 +92,9 @@ def verdict(r: reference.Result) -> str:
     raise SystemExit(f"the reference says {r.verdict} {r.kind}")
 
 
-def record(m: dict[str, object]) -> str:
-    out = m["out"]
-    assert isinstance(out, tuple)
-    sets = ", ".join(tla(frozenset(o)) for o in out)
-    fields = [f"{k} |-> {tla(frozenset(m[k]))}" for k in ("init", "inv", "con")]  # type: ignore[call-overload]
+def record(m: Case) -> str:
+    sets = ", ".join(tla(frozenset(o)) for o in m["out"])
+    fields = [f"{k} |-> {tla(frozenset(v))}" for k, v in (("init", m["init"]), ("inv", m["inv"]), ("con", m["con"]))]
     return f"[S |-> 0..2, out |-> [s \\in 0..2 |-> <<{sets}>>[s + 1]], {', '.join(fields)}, deadlock |-> {tla(m['deadlock'])}]"
 
 

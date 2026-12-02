@@ -14,7 +14,7 @@ from ._subset import Checker
 from ._syntax import definitions
 from ._types import Annotation, Types
 from ._values import Values
-from ._vocab import CLAUSES, clause_list
+from ._vocab import clause_list, is_clause_kind
 
 
 class Scanner:
@@ -67,7 +67,7 @@ class Scanner:
         for node in ast.walk(stmt.annotation):
             if isinstance(node, ast.Call):
                 b = self.loader.resolve(module, node.func)
-                if isinstance(b, Lib) and b.name in CLAUSES:
+                if isinstance(b, Lib) and is_clause_kind(b.name):
                     name = stmt.target.id if isinstance(stmt.target, ast.Name) else "name"
                     self.error(
                         module, stmt, "misplaced-clause", f"a class clause goes in the class's @spec({name}={b.name}(...))"
@@ -121,7 +121,7 @@ class Scanner:
                         continue
                     clause = kw.value
                     cb = self.loader.resolve(module, clause.func) if isinstance(clause, ast.Call) else None
-                    if not (isinstance(clause, ast.Call) and isinstance(cb, Lib) and cb.name in CLAUSES):
+                    if not (isinstance(clause, ast.Call) and isinstance(cb, Lib) and is_clause_kind(cb.name)):
                         label = cb.name if isinstance(cb, Lib) else ast.unparse(clause)
                         self.error(
                             module,

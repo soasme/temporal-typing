@@ -1,0 +1,6 @@
+- id: temporal-typing
+  name: temporal-typing front-end
+  description: Validate Temporal Typing declarations statically without executing user code.
+  entry: python -m temporal_typing
+  language: python
+  types: [python]

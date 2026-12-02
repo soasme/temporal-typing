@@ -14,7 +14,7 @@ properties and refinement, with the semantics of
 sits on the code it specifies, so the two cannot drift apart unnoticed.
 
 - **Plain Python.** A specified class runs as it did, at no cost, and
-  `mypy --strict` and Pyright check it as any other class.
+  `mypy --strict`, Pyright, and `ty` check it as any other class.
 - **TLA⁺ semantics.** Every declaration has a meaning in TLA⁺
   ([docs/semantics.md](docs/semantics.md)), so a model checker can check it.
 - **No dependencies.** Python 3.10 or later, and nothing else.
@@ -118,7 +118,7 @@ Issues and pull requests are welcome. The tools come in the `dev` dependency
 group:
 
 ```sh
-make check   # tests, the conformance suite, mypy, pyright, ruff
+make check   # tests, the conformance suite, mypy, pyright, ty, ruff
 make fuzz    # the front-end against mutated specifications
 make bench   # re-measure docs/benchmark.md
 ```

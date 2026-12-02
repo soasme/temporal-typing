@@ -30,6 +30,7 @@ dev = [
     "mypy>=2.4.1",
     "pyright>=1.1.414",
     "ruff>=0.17.6",
+    "ty>=1.0.0",
 ]
 
 [project.urls]
@@ -49,6 +50,9 @@ exclude = ["tests/conformance/", "tests/checker/"]
 [tool.pyright]
 include = ["src"]
 pythonVersion = "3.10"
+
+[tool.ty.src]
+exclude = ["tests/conformance", "tests/checker"]
 
 [tool.coverage.run]
 branch = true

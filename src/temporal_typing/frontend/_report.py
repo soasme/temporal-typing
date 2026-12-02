@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 from .ir import WARNINGS, Code, Diagnostic, Location
@@ -40,7 +40,7 @@ class Report:
         self.stack: list[Unit] = []
 
     @contextmanager
-    def unit(self, key: Unit, at: Location) -> Iterator[None]:
+    def unit(self, key: Unit, at: Location) -> Generator[None, None, None]:
         """Read the unit ``key``; one too deeply nested to read is refused, at ``at``, and the rest go on."""
         if self.stack:
             self.depends.setdefault(self.stack[-1], set()).add(key)

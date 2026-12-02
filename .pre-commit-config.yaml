@@ -1,0 +1,48 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --quiet ruff check
+        language: system
+        types: [python]
+        exclude: ^(tests/conformance|tests/checker)/
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --quiet ruff format --check
+        language: system
+        types: [python]
+        exclude: ^(tests/conformance|tests/checker)/
+      - id: ty
+        name: ty type check
+        entry: uv run --quiet ty check --error-on-warning src tests examples fuzz bench scripts
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: mypy
+        name: mypy --strict
+        entry: uv run --quiet mypy --strict src tests examples fuzz bench
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: pyright
+        name: pyright
+        entry: uv run --quiet pyright src
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: temporal-typing
+        name: temporal-typing front-end
+        entry: uv run --quiet python -m temporal_typing -q examples
+        language: system
+        types: [python]
+        pass_filenames: false

@@ -87,7 +87,7 @@ class Def:
 
     module: Module
     name: str
-    node: ast.ClassDef | ast.FunctionDef | ast.expr
+    node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef | ast.expr
 
     @property
     def qualname(self) -> str:
@@ -271,7 +271,7 @@ class Loader:
                     else:
                         self.set(module, alias.asname or alias.name, self.import_name(module, source, alias.name, stmt), stmt)
             elif isinstance(stmt, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-                self.set(module, stmt.name, Def(module, stmt.name, stmt), stmt)  # type: ignore[arg-type]
+                self.set(module, stmt.name, Def(module, stmt.name, stmt), stmt)
             elif isinstance(stmt, ast.Assign):
                 if len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
                     self.set(module, stmt.targets[0].id, Def(module, stmt.targets[0].id, stmt.value), stmt)

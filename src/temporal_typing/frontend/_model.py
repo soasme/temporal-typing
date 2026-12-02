@@ -174,9 +174,9 @@ class ModelBuild:
         if node is not None:
             module, lit = self.literal(node)
             if isinstance(lit, ast.Call) and isinstance(self.s.loader.resolve(module, lit.func), Builtin) and not lit.args:
-                keys = [ast.Constant(k.arg) for k in lit.keywords]
-                vals = [k.value for k in lit.keywords]
-                lit = ast.copy_location(ast.Dict(keys, vals), lit)  # type: ignore[arg-type]
+                keys: list[ast.expr | None] = [ast.Constant(k.arg) for k in lit.keywords]
+                vals: list[ast.expr] = [k.value for k in lit.keywords]
+                lit = ast.copy_location(ast.Dict(keys, vals), lit)
             if not isinstance(lit, ast.Dict):
                 self.error(node, "bad-model", "constants is a dict literal of names to values")
                 return out
@@ -323,10 +323,13 @@ class ModelBuild:
                     self.used_keys.add(i)
                     return items
         if t.kind == "union":
-            parts = [self.lookup(a, entries) for a in t.args]
-            if all(p is not None for p in parts):
-                return tuple(dict.fromkeys(v for p in parts for v in p))  # type: ignore[union-attr]
-            return None
+            resolved: list[tuple[ir.Value, ...]] = []
+            for a in t.args:
+                found = self.lookup(a, entries)
+                if found is None:
+                    return None
+                resolved.append(found)
+            return tuple(dict.fromkeys(v for p in resolved for v in p))
         if t.kind == "none":
             return (None,)
         if t.kind == "bool" and not t.wheres:

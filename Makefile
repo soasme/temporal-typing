@@ -11,6 +11,7 @@ test:
 typecheck:
 	uv run --quiet mypy --strict src tests examples fuzz bench
 	uv run --quiet pyright src
+	uv run --quiet ty check --error-on-warning src tests examples fuzz bench scripts
 
 lint:
 	uv run --quiet ruff check src tests examples fuzz bench scripts

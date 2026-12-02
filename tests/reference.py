@@ -238,6 +238,8 @@ class Failed(Exception):
 
     def __init__(self, kind: str, detail: str) -> None:
         self.kind, self.detail = kind, detail
+        self.action = ""
+        self.label = ""
 
 
 def alarm(_signum: int, _frame: Any) -> None:
@@ -392,8 +394,8 @@ class Checker:
                         if not self.holds(w, {w.params[0]: result}):
                             raise Failed("conformance", "result")
                 except Failed as f:
-                    f.action = a.name  # type: ignore[attr-defined]
-                    f.label = label  # type: ignore[attr-defined]
+                    f.action = a.name
+                    f.label = label
                     failed.append(f)
                     continue
                 out.append((label, post))

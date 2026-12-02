@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ast
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
@@ -31,7 +31,7 @@ class RawMethod:
 @dataclass
 class RawClass:
     d: Def
-    clauses: dict[str, tuple[str, ast.Call]] = field(default_factory=dict)
+    clauses: dict[str, tuple[ir.ClauseKind, ast.Call]] = field(default_factory=dict)
     fields: dict[str, tuple[ast.AnnAssign, Annotation]] = field(default_factory=dict)
     methods: dict[str, RawMethod] = field(default_factory=dict)
     bases: list[Def] = field(default_factory=list)
@@ -95,7 +95,7 @@ class SpecBuild:
                 continue
             p = s.types.predicate(module, call, kind)
             if p is not None:
-                self.clauses[name] = ir.Clause(kind, name, p)  # type: ignore[arg-type]
+                self.clauses[name] = ir.Clause(kind, name, p)
         for name, (stmt, a) in raw.fields.items():
             role = a.field_role
             previous = self.members.kind(name)
@@ -245,7 +245,7 @@ class SpecBuild:
                 frame = tuple(v for v, f in self.variables.items() if v in written or (f.role == "ghost" and v in primed))
             else:
                 frame = tuple(v for v in self.variables if v in primed)
-            actions[name] = ir.Action(**{**action.__dict__, "frame": frame})
+            actions[name] = replace(action, frame=frame)
         self.unannotated(kinds, merged)
         return actions, operators
 

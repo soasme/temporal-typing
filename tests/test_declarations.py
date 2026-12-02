@@ -8,10 +8,10 @@ import dataclasses
 import pickle
 import sys
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Generic, Protocol, TypeVar, get_args, get_type_hints, runtime_checkable
+from typing import Annotated, Any, Generic, Protocol, TypeVar, cast, get_args, get_type_hints, runtime_checkable
 
 import temporal_typing
 from temporal_typing import (
@@ -90,14 +90,16 @@ class TestClauses(unittest.TestCase):
 
     def test_a_clause_takes_a_callable(self) -> None:
         for kind in PREDICATE_CLAUSES:
+            k: Any = kind
             with self.assertRaisesRegex(TypeError, kind.__name__):
-                kind(True)  # type: ignore[arg-type]
+                k(True)
             with self.assertRaisesRegex(TypeError, "description"):
-                kind(never, 3)  # type: ignore[arg-type]
+                k(never, 3)
+        action: Any = Action
         with self.assertRaisesRegex(TypeError, "Action"):
-            Action("x == 1")  # type: ignore[arg-type]
+            action("x == 1")
         with self.assertRaisesRegex(TypeError, "description"):
-            Action(never, 3)  # type: ignore[arg-type]
+            action(never, 3)
 
     def test_a_named_function_is_a_predicate(self) -> None:
         def non_negative(s: object) -> bool:
@@ -108,7 +110,7 @@ class TestClauses(unittest.TestCase):
     def test_clauses_are_frozen_values(self) -> None:
         clause = Invariant(never)
         with self.assertRaises(dataclasses.FrozenInstanceError):
-            clause.predicate = never  # type: ignore[misc]
+            cast(Any, clause).predicate = never
         self.assertEqual(Invariant(never), Invariant(never))
         self.assertNotEqual(Invariant(never), Init(never))
         self.assertEqual(hash(Requires(never, "a")), hash(Requires(never, "a")))
@@ -130,13 +132,13 @@ class TestClauses(unittest.TestCase):
         self.assertEqual(Modifies().variables, ())
         for bad in (("a", "a"), ("a b",), ("",), (3,), ("s.x",)):
             with self.assertRaises(TypeError):
-                Modifies(*bad)
+                cast(Any, Modifies)(*bad)
 
     def test_refines_is_a_frozen_mapping(self) -> None:
         r: Refines[object] = Refines(items=(1, 2), capacity=3)
         self.assertEqual(dict(r.mapping), {"items": (1, 2), "capacity": 3})
         with self.assertRaises(TypeError):
-            r.mapping["items"] = ()  # type: ignore[index]
+            cast(Any, r.mapping)["items"] = ()
         self.assertEqual(r, Refines(capacity=3, items=(1, 2)))
         self.assertNotEqual(r, Refines(items=(1, 2)))
         self.assertEqual(hash(r), hash(Refines(capacity=3, items=(1, 2))))
@@ -160,7 +162,7 @@ class TestSpec(unittest.TestCase):
         self.assertEqual(dict(clauses_of(Counter)), {"init": init, "small": small})
         self.assertEqual(list(clauses_of(Counter)), ["init", "small"])
         with self.assertRaises(TypeError):
-            clauses_of(Counter)["x"] = init  # type: ignore[index]
+            cast(Any, clauses_of(Counter))["x"] = init
         self.assertNotIn("__temporal__", vars(Counter))
         self.assertEqual(dict(clauses_of(int)), {})
 
@@ -168,7 +170,7 @@ class TestSpec(unittest.TestCase):
         bad: object
         for bad in (Requires(never), Ensures(never), Where(never), Action(), Modifies(), Refines(), never, None):
             with self.assertRaisesRegex(TypeError, "spec\\(bad="):
-                spec(bad=bad)  # type: ignore[arg-type]
+                cast(Any, spec)(bad=bad)
 
     def test_every_class_clause_is_accepted(self) -> None:
         @spec(**{kind.__name__.lower(): kind(never) for kind in CLASS_CLAUSES})
@@ -179,7 +181,7 @@ class TestSpec(unittest.TestCase):
 
     def test_spec_decorates_classes_only_once(self) -> None:
         with self.assertRaisesRegex(TypeError, "decorates a class"):
-            spec()(lambda: None)  # type: ignore[type-var]
+            cast(Any, spec())(lambda: None)
         with self.assertRaisesRegex(TypeError, "twice"):
 
             @spec()
@@ -270,12 +272,12 @@ class TestModelValues(unittest.TestCase):
 
     def test_unordered(self) -> None:
         with self.assertRaises(TypeError):
-            _ = Proc("a") < Proc("b")  # type: ignore[operator]
+            _ = cast(Any, Proc("a")) < Proc("b")
 
     def test_name_is_an_identifier(self) -> None:
         for bad in ("", "a b", "1a", 3, None):
             with self.assertRaises(TypeError):
-                Proc(bad)  # type: ignore[arg-type]
+                cast(Any, Proc)(bad)
 
     def test_str_repr_pickle_copy(self) -> None:
         p = Proc("p1")
@@ -283,7 +285,7 @@ class TestModelValues(unittest.TestCase):
         self.assertEqual(pickle.loads(pickle.dumps(p)), p)
         self.assertEqual(copy.copy(p), p)
         with self.assertRaises(dataclasses.FrozenInstanceError):
-            p.name = "q"  # type: ignore[misc]
+            cast(Any, p).name = "q"
 
 
 class TestSymmetry(unittest.TestCase):
@@ -326,13 +328,13 @@ class TestModel(unittest.TestCase):
 
     def test_spec_is_the_only_positional_field(self) -> None:
         with self.assertRaises(TypeError):
-            Model(int, {"a": 1})  # type: ignore[call-arg]
+            cast(Any, Model)(int, {"a": 1})
 
     def test_keeps_its_own_copies(self) -> None:
         constants: dict[str, object] = {"n": 1}
-        domains: dict[object, object] = {int: range(3)}
+        domains: dict[object, Iterable[object]] = {int: range(3)}
         invariants = ["a"]
-        m = Model(int, constants=constants, domains=domains, invariants=invariants)  # type: ignore[arg-type]
+        m = Model(int, constants=constants, domains=domains, invariants=invariants)
         constants["n"] = 2
         domains[str] = ["x"]
         invariants.append("b")
@@ -340,10 +342,10 @@ class TestModel(unittest.TestCase):
         self.assertEqual(list(m.domains), [int])
         self.assertEqual(m.invariants, ("a",))
         with self.assertRaises(TypeError):
-            m.constants["n"] = 3  # type: ignore[index]
+            cast(Any, m.constants)["n"] = 3
 
     def test_refuses_what_a_checker_could_not_use(self) -> None:
-        bad: list[dict[str, object]] = [
+        bad: list[dict[str, Any]] = [
             {"constants": [("n", 1)]},
             {"constants": {1: 1}},
             {"domains": {"deposit.amount": range(3)}},
@@ -359,7 +361,7 @@ class TestModel(unittest.TestCase):
         ]
         for kwargs in bad:
             with self.assertRaises(TypeError, msg=str(kwargs)):
-                Model(int, **kwargs)  # type: ignore[arg-type]
+                Model(int, **kwargs)
 
     def test_domains_by_type(self) -> None:
         Positive = Annotated[int, Where(lambda x: x > 0)]
