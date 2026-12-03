@@ -11,7 +11,7 @@
 //! standard library's functions are opaque, and each one a body calls has
 //! its meaning here, as IR (`call`); any other is refused.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path as FsPath;
 
 use charon_lib::ast::*;
@@ -157,8 +157,8 @@ enum Root {
     Var(String),
     Const(String),
     Local(String),
-    /// A static, as a panic's message: a value nothing reads.
-    Static,
+    /// A constant or a static: its value.
+    Value(Expr),
 }
 
 #[derive(Clone, Debug)]
@@ -189,6 +189,17 @@ struct Lowering<'a> {
     /// Each reference local: the place it borrows.
     refs: HashMap<LocalId, Path>,
     fresh: usize,
+    /// Each local holding a closure: the function it is, of IR.
+    closures: HashMap<LocalId, Expr>,
+    /// The locals holding an iterator over a set or a map's values, whose
+    /// order a checker does not keep.
+    unordered: HashSet<String>,
+    /// Whether the call being lowered iterates in no kept order: of its
+    /// arguments, then of its result.
+    no_order: bool,
+    /// A closure's body: the local of what it captured, which it may not
+    /// change.
+    captured: Option<String>,
 }
 
 fn op(name: &'static str, args: Vec<Expr>) -> Expr {
@@ -226,11 +237,18 @@ fn int_range(t: &IntegerTy) -> (i64, i64) {
 }
 
 /// A name without its generic arguments: `alloc::vec::{Vec}::push`.
+///
+/// A `[T]` that opens an impl's braces is the slice type, written `[T]`:
+/// `core::slice::{[T]}::len`.
 fn plain(name: &str) -> String {
     let mut out = String::new();
     let mut depth = 0;
     for c in name.chars() {
         match c {
+            '[' if depth == 0 && (out.ends_with('{') || out.ends_with('&')) => {
+                out.push_str("[T]");
+                depth += 1;
+            }
             '<' | '[' => depth += 1,
             '>' | ']' if depth > 0 => depth -= 1,
             _ if depth == 0 => out.push(c),
@@ -259,6 +277,10 @@ impl<'a> Lowering<'a> {
             names: Vec::new(),
             refs: HashMap::new(),
             fresh: 0,
+            closures: HashMap::new(),
+            unordered: HashSet::new(),
+            no_order: false,
+            captured: None,
         }
     }
 
@@ -411,9 +433,16 @@ impl<'a> Lowering<'a> {
             unreachable!()
         };
         let ty = &body.locals.locals[LocalId::ZERO].ty;
-        let value = Expr::local(&self.names[0]);
+        // a reference returned is the value it borrows
+        let value = match self.refs.get(&LocalId::ZERO).cloned() {
+            Some(p) => self.read(&p),
+            None => Expr::local(&self.names[0]),
+        };
         if ty.is_unit() {
             return Ok(vec![Stmt::Return { value: None }]);
+        }
+        if self.captured.is_some() {
+            return Ok(vec![Stmt::Return { value: Some(value) }]);
         }
         if let Some(tags) = self.variants(ty)
             && tags == ["Ok", "Err"]
@@ -452,7 +481,7 @@ impl<'a> Lowering<'a> {
             SwitchScrutinee::Discriminant(p) => {
                 let path = self.place(p)?;
                 let tags = self
-                    .variants(&p.ty)
+                    .discriminated(&p.ty)
                     .ok_or("a match on what is not an enum")?;
                 (self.read(&path), Some(tags))
             }
@@ -460,12 +489,12 @@ impl<'a> Lowering<'a> {
         let cond = |c: &ConstantExpr| -> R<Expr> {
             Ok(match &tags {
                 Some(tags) => {
-                    let i = match c.kind() {
-                        ConstantExprKind::Integer(v) => int_value(v) as usize,
-                        ConstantExprKind::Discriminant(_, v) => v.index(),
+                    let found = match c.kind() {
+                        ConstantExprKind::Integer(v) => tags.iter().find(|t| t.2 == int_value(v)),
+                        ConstantExprKind::Discriminant(_, v) => tags.get(v.index()),
                         _ => return Err("a match on a discriminant of no variant".into()),
                     };
-                    let tag = tags.get(i).ok_or("a discriminant of no variant")?;
+                    let tag = &found.ok_or("a discriminant of no variant")?.0;
                     op(
                         "variant.is",
                         vec![scrutinee.clone(), Expr::lit(Value::Str(tag.clone()))],
@@ -494,6 +523,17 @@ impl<'a> Lowering<'a> {
     /// how many fields it has. The standard library's are opaque, but
     /// `Option`'s and `Result`'s are Rust's.
     fn enum_of(&self, ty: &Ty) -> Option<Vec<(String, usize)>> {
+        Some(
+            self.discriminated(ty)?
+                .into_iter()
+                .map(|(t, n, _)| (t, n))
+                .collect(),
+        )
+    }
+
+    /// The variants of an enum type, by discriminant order: each tag, how
+    /// many fields it has, and its discriminant.
+    fn discriminated(&self, ty: &Ty) -> Option<Vec<(String, usize, i128)>> {
         let TyKind::Adt(r) = ty.kind() else {
             return None;
         };
@@ -504,12 +544,12 @@ impl<'a> Lowering<'a> {
         match &decl.kind {
             TypeDeclKind::Enum(vs) => Some(
                 vs.iter()
-                    .map(|v| (v.name.clone(), v.fields.len()))
+                    .map(|v| (v.name.clone(), v.fields.len(), int_value(&v.discriminant)))
                     .collect(),
             ),
             _ => match plain(&decl.item_meta.name.with_ctx(self.fmt).to_string()).as_str() {
-                "core::option::Option" => Some(vec![("None".into(), 0), ("Some".into(), 1)]),
-                "core::result::Result" => Some(vec![("Ok".into(), 1), ("Err".into(), 1)]),
+                "core::option::Option" => Some(vec![("None".into(), 0, 0), ("Some".into(), 1, 1)]),
+                "core::result::Result" => Some(vec![("Ok".into(), 1, 0), ("Err".into(), 1, 1)]),
                 _ => None,
             },
         }
@@ -598,6 +638,7 @@ impl<'a> Lowering<'a> {
                             }
                             None => {
                                 let n = Self::is_tuple(&base.ty)
+                                    .or_else(|| self.closure_of(&base.ty).map(|(_, n)| n))
                                     .ok_or("a field of a struct as a value")?;
                                 path.steps.push(Step::Field(field.index(), n));
                             }
@@ -620,8 +661,8 @@ impl<'a> Lowering<'a> {
                     _ => Err("a slice or pointer projection".into()),
                 }
             }
-            PlaceKind::Global(_) => Ok(Path {
-                root: Root::Static,
+            PlaceKind::Global(g) => Ok(Path {
+                root: Root::Value(self.global(g.id)?),
                 steps: vec![],
             }),
         }
@@ -658,7 +699,7 @@ impl<'a> Lowering<'a> {
             Root::Var(n) => Expr::var(n),
             Root::Const(n) => Expr::Const { name: n.clone() },
             Root::Local(n) => Expr::local(n),
-            Root::Static => Expr::lit(Value::Str("<static>".into())),
+            Root::Value(v) => v.clone(),
             Root::Spec => return Err("the specification as a value".into()),
         })
     }
@@ -736,6 +777,11 @@ impl<'a> Lowering<'a> {
     }
 
     fn write(&mut self, p: &Path, value: Expr) -> R<Stmt> {
+        if let Root::Local(n) = &p.root
+            && self.captured.as_ref() == Some(n)
+        {
+            return Err("a closure that changes what it captures".into());
+        }
         let whole = Self::root(&p.root)?;
         let value = self.write_at(whole, &p.steps, value);
         Ok(match &p.root {
@@ -750,7 +796,7 @@ impl<'a> Lowering<'a> {
                 value,
             },
             Root::Const(n) => return Err(format!("a write of the constant {n}")),
-            Root::Static => return Err("a write of a static".into()),
+            Root::Value(_) => return Err("a write of a constant".into()),
             Root::Spec => return Err("a write of the whole specification".into()),
         })
     }
@@ -779,6 +825,12 @@ impl<'a> Lowering<'a> {
     }
 
     fn arg(&mut self, o: &Operand, out: &mut Vec<Stmt>) -> R<Arg> {
+        if let Operand::Copy(p, ..) | Operand::Move(p) | Operand::Read(p) = o
+            && let PlaceKind::Local(id) = &p.kind
+            && let Some(f) = self.closures.get(id)
+        {
+            return Ok(Arg::Value(f.clone()));
+        }
         match o {
             Operand::Copy(p, ..) | Operand::Move(p) | Operand::Read(p) if Self::is_ref(&p.ty) => {
                 if let PlaceKind::Local(id) = &p.kind
@@ -832,11 +884,110 @@ impl<'a> Lowering<'a> {
             self.refs.insert(*id, path);
             return Ok(());
         }
+        if let (PlaceKind::Local(id), Rvalue::Aggregate(AggregateKind::Adt(..), ops)) =
+            (&place.kind, rv)
+            && let Some((body, _)) = self.closure_of(&place.ty)
+        {
+            let mut captures = Vec::new();
+            for o in ops {
+                captures.push(self.value(o, out)?);
+            }
+            let f = self.closure(body, captures)?;
+            self.closures.insert(*id, f);
+            return Ok(());
+        }
         let value = self.rvalue(rv, &place.ty, out)?;
         let path = self.place(place)?;
         let st = self.write(&path, value)?;
         out.push(st);
         Ok(())
+    }
+
+    /// A closure type's body and how many captures it has.
+    fn closure_of(&self, ty: &Ty) -> Option<(FunDeclId, usize)> {
+        let TyKind::Adt(r) = ty.kind() else {
+            return None;
+        };
+        if r.builtin.is_some() {
+            return None;
+        }
+        let decl = self.k.type_decls.get(r.id)?;
+        let TypeSource::Closure { info } = &decl.src else {
+            return None;
+        };
+        let n = match &decl.kind {
+            TypeDeclKind::Struct(fs) => fs.len(),
+            _ => 0,
+        };
+        Some((info.closure_body.id, n))
+    }
+
+    /// The closure of body `body` that captured `captures`, as a function:
+    /// rustc's MIR of its body, made an expression.
+    fn closure(&mut self, body: FunDeclId, captures: Vec<Expr>) -> R<Expr> {
+        let f = self.k.fun_decls.get(body).ok_or("a closure of no body")?;
+        let mut inner = Lowering::new(self.k, self.fmt, f, None, &[], self.at);
+        inner.fresh = self.fresh;
+        let (params, stmts, fresh) = inner.closure_body(captures)?;
+        self.fresh = fresh;
+        Ok(Expr::func(params, expression(&stmts)?))
+    }
+
+    /// A closure's body, `call(&self, (args...))`: its parameters and its
+    /// statements, each local named apart from the caller's.
+    fn closure_body(mut self, captures: Vec<Expr>) -> R<(Vec<String>, Vec<Stmt>, usize)> {
+        let Body::Structured(body) = &self.f.body else {
+            return Err("a closure of no body".into());
+        };
+        let locals = &body.locals;
+        if locals.arg_count != 2 {
+            return Err("a closure not called with a tuple".into());
+        }
+        self.fresh += 1;
+        let tag = self.fresh;
+        self.names = locals
+            .locals
+            .iter()
+            .map(|l| match &l.name {
+                Some(n) => format!("{n}#c{tag}_{}", l.index.index()),
+                None => format!("_{}#c{tag}", l.index.index()),
+            })
+            .collect();
+        let state = &locals.locals[LocalId::new(1)];
+        let args = &locals.locals[LocalId::new(2)];
+        let n = Self::is_tuple(&args.ty).ok_or("a closure not called with a tuple")?;
+        let params: Vec<String> = (0..n).map(|_| self.fresh("a")).collect();
+        let captured = self.fresh("captured");
+        let mut out = vec![
+            Stmt::Assign {
+                var: None,
+                local: Some(captured.clone()),
+                value: Expr::Tuple { items: captures },
+            },
+            Stmt::Assign {
+                var: None,
+                local: Some(self.names[2].clone()),
+                value: Expr::Tuple {
+                    items: params.iter().map(|p| Expr::local(p)).collect(),
+                },
+            },
+        ];
+        let captures = Path {
+            root: Root::Local(captured.clone()),
+            steps: vec![],
+        };
+        if Self::is_ref(&state.ty) {
+            self.refs.insert(state.index, captures);
+        } else {
+            out.push(Stmt::Assign {
+                var: None,
+                local: Some(self.names[1].clone()),
+                value: Expr::local(&captured),
+            });
+        }
+        self.captured = Some(captured);
+        out.extend(self.block(&body.body)?);
+        Ok((params, out, self.fresh))
     }
 
     fn rvalue(&mut self, rv: &Rvalue, ty: &Ty, out: &mut Vec<Stmt>) -> R<Expr> {
@@ -896,7 +1047,26 @@ impl<'a> Lowering<'a> {
                 ))
             }
             Rvalue::Ref { .. } => Err("a borrow kept in a value".into()),
-            Rvalue::Discriminant(_) => Err("a discriminant read as a value".into()),
+            Rvalue::Discriminant(p) => {
+                // the variant's discriminant, which a switch then compares
+                let tags = self
+                    .discriminated(&p.ty)
+                    .ok_or("a discriminant of what is not an enum")?;
+                let path = self.place(p)?;
+                let x = self.read(&path);
+                let mut e = Expr::int(tags.last().ok_or("an enum of no variant")?.2);
+                for (tag, _, d) in tags.iter().rev().skip(1) {
+                    e = Expr::If {
+                        cond: Box::new(op(
+                            "variant.is",
+                            vec![x.clone(), Expr::lit(Value::Str(tag.clone()))],
+                        )),
+                        then: Box::new(Expr::int(*d)),
+                        otherwise: Box::new(e),
+                    };
+                }
+                Ok(e)
+            }
             _ => Err("a raw pointer or a nullary operation".into()),
         }
     }
@@ -922,7 +1092,22 @@ impl<'a> Lowering<'a> {
         if std::env::var_os("TEMPORAL_TYPING_MIR_DEBUG").is_some() {
             eprintln!("call {full} ({name})");
         }
+        self.no_order = call.args.iter().any(|a| match a {
+            Operand::Copy(p, ..) | Operand::Move(p) | Operand::Read(p) => self.unordered_place(p),
+            Operand::Const(_) => false,
+        });
         let result = self.std_call(&full, args, &tys, &dest.ty, out)?;
+        if let Ok(Path {
+            root: Root::Local(n),
+            ..
+        }) = self.place(dest)
+        {
+            if self.no_order {
+                self.unordered.insert(n);
+            } else {
+                self.unordered.remove(&n);
+            }
+        }
         match result {
             Called::Value(v) => {
                 if Self::is_ref(&dest.ty) {
@@ -1121,6 +1306,7 @@ impl Lowering<'_> {
         let set = is(&["BTreeSet", "HashSet"]);
         let map = is(&["BTreeMap", "HashMap"]);
         let option = subject == "Option";
+        let iter = owner.contains("Iterator") || owner.contains("iter::");
         let int = owner.starts_with("core::num::{");
         Ok(match (method, n) {
             // values: a clone is the value; a deref is the place
@@ -1458,12 +1644,161 @@ impl Lowering<'_> {
                 let (o, d) = (v(self, 0), v(self, 1));
                 Called::Value(self.unwrap(o, Some(d)))
             }
+            // an Option and a closure: the closure applied to Some's field
+            ("map" | "and_then" | "is_some_and" | "is_none_or" | "filter", 2) if option => {
+                let (o, f) = (v(self, 0), v(self, 1));
+                let x = self.fresh("x");
+                let fx = called(&f, vec![Expr::local(&x)])?;
+                let (some_arm, otherwise) = match method {
+                    "map" => (some(fx), none()),
+                    "and_then" => (fx, none()),
+                    "is_some_and" => (fx, Expr::lit(Value::Bool(false))),
+                    "is_none_or" => (fx, Expr::lit(Value::Bool(true))),
+                    _ => (Expr::if_(fx, some(Expr::local(&x)), none()), none()),
+                };
+                Called::Value(Expr::Case {
+                    of: Box::new(o),
+                    arms: vec![ir::Arm {
+                        tag: "Some".into(),
+                        binds: vec![x],
+                        body: some_arm,
+                    }],
+                    otherwise: Some(Box::new(otherwise)),
+                })
+            }
+            ("map_or", 3) if option => {
+                let (o, d, f) = (v(self, 0), v(self, 1), v(self, 2));
+                let x = self.fresh("x");
+                let fx = called(&f, vec![Expr::local(&x)])?;
+                Called::Value(Expr::Case {
+                    of: Box::new(o),
+                    arms: vec![ir::Arm {
+                        tag: "Some".into(),
+                        binds: vec![x],
+                        body: fx,
+                    }],
+                    otherwise: Some(Box::new(d)),
+                })
+            }
+            ("unwrap_or_else", 2) if option => {
+                let (o, f) = (v(self, 0), v(self, 1));
+                let d = called(&f, vec![])?;
+                Called::Value(self.unwrap(o, Some(d)))
+            }
             ("take", 1) if option => {
                 let p = Self::path_of(&args[0], method)?;
                 let cur = self.read(&p);
                 let r = self.now(cur, out);
                 self.mutate(&p, |_| none(), out)?;
                 Called::Value(r)
+            }
+            // iterators: an iterator is the sequence of what it yields; over
+            // a set of other than integers, or a map's values, in no order
+            // a checker keeps
+            ("iter" | "into_iter", 1) if seq => Called::Value(v(self, 0)),
+            ("iter" | "into_iter", 1) if set => {
+                let elem_int = generic(&tys[0], 0).and_then(int_ty).is_some();
+                let s = v(self, 0);
+                Called::Value(self.over_set(s, subject == "BTreeSet" && elem_int))
+            }
+            ("keys", 1) if map => {
+                let key_int = generic(&tys[0], 0).and_then(int_ty).is_some();
+                let k = op("map.keys", vec![v(self, 0)]);
+                Called::Value(self.over_set(k, subject == "BTreeMap" && key_int))
+            }
+            ("values", 1) if map => {
+                self.no_order = true;
+                Called::Value(op("map.values", vec![v(self, 0)]))
+            }
+            ("map", 2) if iter => Called::Value(op("seq.map", vec![v(self, 0), v(self, 1)])),
+            ("filter", 2) if iter => Called::Value(op("seq.filter", vec![v(self, 0), v(self, 1)])),
+            ("count", 1) if iter => {
+                self.no_order = false;
+                Called::Value(op("seq.len", vec![v(self, 0)]))
+            }
+            ("sum", 1) if iter => {
+                self.no_order = false;
+                let r = range_of(dest).ok_or("a sum of no integers")?;
+                Called::Value(ranged("seq.sum", vec![v(self, 0)], r))
+            }
+            ("max" | "min", 1) if iter => {
+                self.no_order = false;
+                if generic(dest, 0).and_then(int_ty).is_none() {
+                    return Err(format!("{method} of what are not integers"));
+                }
+                let s = self.fresh("s");
+                let sl = Expr::local(&s);
+                let o = if method == "max" {
+                    "seq.max"
+                } else {
+                    "seq.min"
+                };
+                let body = Expr::if_(
+                    op("eq", vec![op("seq.len", vec![sl.clone()]), Expr::int(0)]),
+                    none(),
+                    some(op(o, vec![sl])),
+                );
+                Called::Value(Expr::let_(&s, v(self, 0), body))
+            }
+            ("all" | "any", 2) if iter => {
+                self.no_order = false;
+                let o = if method == "all" {
+                    "seq.all"
+                } else {
+                    "seq.any"
+                };
+                Called::Value(op(o, vec![v(self, 0), v(self, 1)]))
+            }
+            ("fold", 3) if iter => {
+                if self.no_order {
+                    return Err(UNORDERED.replace("{}", "fold"));
+                }
+                Called::Value(op("seq.fold", vec![v(self, 0), v(self, 1), v(self, 2)]))
+            }
+            ("collect", 1) if iter => {
+                let to = subject_of_ty(self, dest);
+                let it = v(self, 0);
+                let no_order = std::mem::take(&mut self.no_order);
+                match to.as_str() {
+                    "Vec" | "VecDeque" if !no_order => Called::Value(it),
+                    "Vec" | "VecDeque" => return Err(UNORDERED.replace("{}", "collect into a Vec")),
+                    "BTreeSet" | "HashSet" => Called::Value(op("seq.elems", vec![it])),
+                    _ => return Err(format!("a collect into {to}")),
+                }
+            }
+            ("next", 1) if iter => {
+                if self.no_order {
+                    return Err(UNORDERED.replace("{}", "a for loop"));
+                }
+                let p = Self::path_of(&args[0], method)?;
+                let s = self.read(&p);
+                let empty = op("eq", vec![op("seq.len", vec![s.clone()]), Expr::int(0)]);
+                let r = self.now(
+                    Expr::if_(
+                        empty.clone(),
+                        none(),
+                        some(op("seq.at", vec![s.clone(), Expr::int(0)])),
+                    ),
+                    out,
+                );
+                self.mutate(
+                    &p,
+                    |s| {
+                        let len = op("seq.len", vec![s.clone()]);
+                        Expr::if_(
+                            empty,
+                            s.clone(),
+                            op("seq.slice", vec![s, Expr::int(1), len]),
+                        )
+                    },
+                    out,
+                )?;
+                Called::Value(r)
+            }
+            ("retain", 2) if seq => {
+                let (p, f) = (Self::path_of(&args[0], method)?, v(self, 1));
+                self.mutate(&p, |s| op("seq.filter", vec![s, f]), out)?;
+                Called::Nothing
             }
             _ => return Err(format!("a call of {name}, which has no meaning here")),
         })
@@ -1498,4 +1833,175 @@ fn subject(owner: &str) -> String {
         ty
     };
     ty.trim_start_matches('&').trim().to_string()
+}
+
+impl Lowering<'_> {
+    /// Whether a place holds an iterator in no kept order.
+    fn unordered_place(&mut self, p: &Place) -> bool {
+        match self.place(p) {
+            Ok(Path {
+                root: Root::Local(n),
+                ..
+            }) => self.unordered.contains(&n),
+            _ => false,
+        }
+    }
+}
+
+/// A closure's statements as the expression of what they return: each
+/// assignment a `let`, each branch the rest of the body after it.
+fn expression(body: &[Stmt]) -> R<Expr> {
+    let Some((first, rest)) = body.split_first() else {
+        return Err("a closure that returns no value".into());
+    };
+    let then = |b: &[Stmt]| -> R<Expr> {
+        let mut all = b.to_vec();
+        all.extend_from_slice(rest);
+        expression(&all)
+    };
+    Ok(match first {
+        Stmt::Assign {
+            var: None,
+            local: Some(l),
+            value,
+        } => Expr::let_(l, value.clone(), expression(rest)?),
+        Stmt::If {
+            cond,
+            then: t,
+            otherwise,
+        } => Expr::if_(cond.clone(), then(t)?, then(otherwise)?),
+        Stmt::Case {
+            of,
+            arms,
+            otherwise,
+        } => Expr::Case {
+            of: Box::new(of.clone()),
+            arms: arms
+                .iter()
+                .map(|a| {
+                    Ok(ir::Arm {
+                        tag: a.tag.clone(),
+                        binds: a.binds.clone(),
+                        body: then(&a.body)?,
+                    })
+                })
+                .collect::<R<_>>()?,
+            otherwise: match otherwise {
+                Some(o) => Some(Box::new(then(o)?)),
+                None => None,
+            },
+        },
+        Stmt::Return { value: Some(v) } => v.clone(),
+        Stmt::Return { value: None } => Expr::lit(Value::None),
+        Stmt::Fail { message, .. } => Expr::Fail {
+            message: message.clone(),
+        },
+        Stmt::Assert { cond, .. } => Expr::if_(
+            cond.clone(),
+            expression(rest)?,
+            Expr::Fail {
+                message: "assertion failed".into(),
+            },
+        ),
+        Stmt::Assign { .. } => return Err("a closure that changes a variable".into()),
+        Stmt::While { .. } | Stmt::For { .. } | Stmt::Break | Stmt::Continue => {
+            return Err("a loop in a closure".into());
+        }
+        Stmt::Refuse { .. } => return Err("a closure that refuses".into()),
+    })
+}
+
+const UNORDERED: &str = "{} of a set's or map's elements, whose order a checker does not keep";
+
+/// The `i`th type argument of an ADT, through references.
+fn generic(ty: &Ty, i: usize) -> Option<&Ty> {
+    match ty.kind() {
+        TyKind::Ref(_, t, _) => generic(t, i),
+        TyKind::Adt(r) => r.generics.types.iter().nth(i),
+        _ => None,
+    }
+}
+
+/// The last segment of an ADT's name: `Vec` of `alloc::vec::Vec<u8>`.
+fn subject_of_ty(l: &Lowering<'_>, ty: &Ty) -> String {
+    l.adt_name(ty)
+        .map(|n| n.rsplit("::").next().unwrap_or(&n).to_string())
+        .unwrap_or_default()
+}
+
+impl Lowering<'_> {
+    /// A set's elements as a sequence: in order, of a `BTreeSet` of
+    /// integers; else in no order a checker keeps.
+    fn over_set(&mut self, set: Expr, ordered: bool) -> Expr {
+        if ordered {
+            return op("set.sorted", vec![set]);
+        }
+        self.no_order = true;
+        let x = self.fresh("x");
+        op(
+            "map.values",
+            vec![op(
+                "map.from_set",
+                vec![set, Expr::func(vec![x.clone()], Expr::local(&x))],
+            )],
+        )
+    }
+}
+
+/// A closure's function applied to `args`: its body, each parameter bound.
+fn called(f: &Expr, args: Vec<Expr>) -> R<Expr> {
+    let Expr::Fn { params, body } = f else {
+        return Err("a call of what is not a closure".into());
+    };
+    if params.len() != args.len() {
+        return Err("a closure given another number of arguments".into());
+    }
+    let mut e = (**body).clone();
+    for (p, a) in params.iter().zip(args).rev() {
+        e = Expr::let_(p, a, e);
+    }
+    Ok(e)
+}
+
+impl Lowering<'_> {
+    /// A constant's or a static's value: an integer type's `MAX` and
+    /// `MIN`, a crate's own of the MIR of its initializer, a string's
+    /// opaque.
+    fn global(&mut self, id: GlobalDeclId) -> R<Expr> {
+        let decl = self
+            .k
+            .global_decls
+            .get(id)
+            .ok_or("a static of no declaration")?;
+        let name = plain(&decl.item_meta.name.with_ctx(self.fmt).to_string());
+        match decl.value.kind() {
+            ConstantExprKind::Integer(_) | ConstantExprKind::Bool(_) | ConstantExprKind::Str(_) => {
+                return constant(&decl.value);
+            }
+            ConstantExprKind::Call(f, args) if args.is_empty() => {
+                if let FnPtrKind::Fun(fid) = &*f.kind
+                    && let Some(init) = self.k.fun_decls.get(*fid)
+                    && matches!(init.body, Body::Structured(_))
+                {
+                    let mut inner = Lowering::new(self.k, self.fmt, init, None, &[], self.at);
+                    inner.fresh = self.fresh;
+                    inner.captured = Some(String::new());
+                    let stmts = inner.body()?;
+                    return expression(&stmts);
+                }
+            }
+            _ => {}
+        }
+        let last = name.rsplit("::").next().unwrap_or("");
+        if let (Some(t), "MAX" | "MIN") = (int_ty(&decl.ty), last) {
+            let (lo, hi) = int_range(&t);
+            return Ok(Expr::int(if last == "MAX" { hi } else { lo } as i128));
+        }
+        if let TyKind::Ref(_, t, _) = decl.ty.kind()
+            && matches!(t.kind(), TyKind::Adt(r) if r.builtin == Some(BuiltinAdt::Str))
+        {
+            return Ok(Expr::lit(Value::Str(format!("<{name}>"))));
+        }
+        Err(format!("the constant {name}"))
+    }
 }

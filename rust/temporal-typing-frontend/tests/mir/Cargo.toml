@@ -1,0 +1,10 @@
+[package]
+name = "mir-cases"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+temporal-typing = { path = "../../../temporal-typing" }
+
+[workspace]

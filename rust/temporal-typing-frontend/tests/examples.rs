@@ -217,3 +217,52 @@ fn strip_at(v: &mut serde_json::Value) {
         _ => {}
     }
 }
+
+/// With `CHARON` and `TANNY`: tests/mir, each construct whose MIR was once
+/// refused or mistranslated, has through rustc's MIR the verdicts and the
+/// state counts it has through its source.
+#[test]
+fn rustc_s_mir_of_the_cases_gives_the_source_s_verdicts_and_counts() {
+    let (Ok(tanny), Ok(charon)) = (std::env::var("TANNY"), std::env::var("CHARON")) else {
+        eprintln!("CHARON or TANNY names no binary: the MIR's verdicts are not checked");
+        return;
+    };
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("mir");
+    let llbc = std::env::temp_dir().join(format!(
+        "temporal-typing-mir-cases-{}.llbc",
+        std::process::id()
+    ));
+    let out = std::process::Command::new(&charon)
+        .arg("cargo")
+        .args(temporal_typing_frontend::mir::CHARON_OPTIONS)
+        .arg("--dest-file")
+        .arg(&llbc)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let file = dir.join("src").join("main.rs");
+    let source = load(std::slice::from_ref(&file));
+    let mut doc = load(std::slice::from_ref(&file));
+    let data = temporal_typing_frontend::mir::read(&llbc).unwrap();
+    std::fs::remove_file(&llbc).unwrap();
+    let replaced = temporal_typing_frontend::mir::apply(&mut doc, &data);
+    assert!(doc.diagnostics.is_empty(), "{:#?}", doc.diagnostics);
+    assert_eq!(replaced, 4, "every body is rustc's");
+    let (got, mir) = verdicts(&tanny, &doc);
+    assert_eq!(got, expected(&file), "{mir}");
+    let (_, syn) = verdicts(&tanny, &source);
+    let firsts = |t: &str| {
+        t.lines()
+            .filter(|l| !l.starts_with(' '))
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(firsts(&mir), firsts(&syn));
+}

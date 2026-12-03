@@ -110,9 +110,13 @@ operator's and function's body from rustc's MIR of it, which
 [Charon](https://github.com/AeneasVerif/charon) writes. Types, method
 calls, `match`, `?`, overflow and bounds checks are what rustc made of
 them. A reference is the place it borrows, which the borrow checker makes
-sound. The standard library is opaque: a call of `Vec::push`,
-`Option::unwrap`, `BTreeMap::insert` and the like has its documented
-meaning, and a call of any other function of it is refused.
+sound. A closure is its body's MIR, applied where an iterator or an
+`Option` calls it; it may not change what it captures. A constant is its
+initializer's MIR. The standard library is opaque: a call of `Vec::push`,
+`Option::map`, `Iterator::sum`, `BTreeMap::insert` and the like has its
+documented meaning, and a call of any other function of it is refused. As
+from source, what iterating a set of other than integers, or a map's
+values, gives in an order is refused.
 
 `--mir` needs Charon at commit `64152f2` on `PATH` (or `CHARON` naming it),
 and compiles the cargo package of the current directory, as `cargo build`
