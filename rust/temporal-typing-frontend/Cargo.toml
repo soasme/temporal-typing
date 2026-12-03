@@ -5,10 +5,16 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+default-run = "temporal-typing"
 
 [[bin]]
 name = "temporal-typing"
 path = "src/main.rs"
+
+# `cargo temporal`, as `cargo kani`
+[[bin]]
+name = "cargo-temporal"
+path = "src/bin/cargo-temporal.rs"
 
 [dependencies]
 proc-macro2 = { workspace = true, features = ["span-locations"] }

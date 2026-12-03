@@ -36,6 +36,32 @@ pub const CHARON_OPTIONS: &[&str] = &[
     "--reconstruct-panic-calls",
 ];
 
+/// rustc's MIR of the cargo package of the current directory, as Charon
+/// (`CHARON`, else `charon`) writes it of `cargo build CARGO_ARGS`.
+pub fn compile(cargo: &[String]) -> Result<CrateData, String> {
+    let bin = std::env::var("CHARON").unwrap_or_else(|_| "charon".into());
+    let file = std::env::temp_dir().join(format!("temporal-typing-{}.llbc", std::process::id()));
+    let out = std::process::Command::new(&bin)
+        .arg("cargo")
+        .args(CHARON_OPTIONS)
+        .arg("--dest-file")
+        .arg(&file)
+        .arg("--")
+        .args(cargo)
+        .output()
+        .map_err(|e| format!("{bin}: {e}"))?;
+    let data = if out.status.success() {
+        read(&file)
+    } else {
+        Err(format!(
+            "{bin} failed:\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        ))
+    };
+    let _ = std::fs::remove_file(&file);
+    data
+}
+
 /// Read an llbc file Charon wrote.
 pub fn read(path: &FsPath) -> Result<CrateData, String> {
     CrateData::deserialize_from_file(path, charon_lib::options::SerializationFormat::Json)
@@ -46,6 +72,16 @@ pub fn read(path: &FsPath) -> Result<CrateData, String> {
 /// lowered; refuse, with a diagnostic, a body the lowering cannot give its
 /// meaning. Returns how many bodies were replaced.
 pub fn apply(doc: &mut Document, data: &CrateData) -> usize {
+    replace(doc, data, false)
+}
+
+/// As `apply`, and a body of no MIR, which Charon did not compile, is
+/// refused: no model is checked of the source's meaning of a body.
+pub fn apply_all(doc: &mut Document, data: &CrateData) -> usize {
+    replace(doc, data, true)
+}
+
+fn replace(doc: &mut Document, data: &CrateData, all: bool) -> usize {
     let k = &data.translated;
     let fmt = k.into_fmt();
     let decl = |file: &str, line: usize| -> Option<&FunDecl> {
@@ -84,6 +120,9 @@ pub fn apply(doc: &mut Document, data: &CrateData) -> usize {
                 continue;
             }
             let Some(f) = decl(&files[a.at.0], a.at.1) else {
+                if all {
+                    diagnostics.push(uncompiled(a.at, &a.name));
+                }
                 continue;
             };
             let params: Vec<String> = a.params.iter().map(|p| p.name.clone()).collect();
@@ -100,6 +139,9 @@ pub fn apply(doc: &mut Document, data: &CrateData) -> usize {
         }
         for o in &mut spec.operators {
             let Some(f) = decl(&files[o.at.0], o.at.1) else {
+                if all {
+                    diagnostics.push(uncompiled(o.at, &o.name));
+                }
                 continue;
             };
             let params: Vec<String> = o.params.iter().map(|p| p.name.clone()).collect();
@@ -117,6 +159,9 @@ pub fn apply(doc: &mut Document, data: &CrateData) -> usize {
     }
     for g in &mut doc.functions {
         let Some(f) = decl(&files[g.at.0], g.at.1) else {
+            if all {
+                diagnostics.push(uncompiled(g.at, &g.name));
+            }
             continue;
         };
         let params: Vec<String> = g.params.iter().map(|p| p.name.clone()).collect();
@@ -140,6 +185,15 @@ pub fn apply(doc: &mut Document, data: &CrateData) -> usize {
         doc.diagnostics.push(d);
     }
     replaced
+}
+
+fn uncompiled(at: ir::At, name: &str) -> ir::Diagnostic {
+    ir::Diagnostic {
+        code: "unsupported",
+        severity: "error",
+        at,
+        message: format!("{name}: no MIR of it: the cargo build Charon ran did not compile it"),
+    }
 }
 
 fn refusal(at: ir::At, name: &str, e: String) -> ir::Diagnostic {

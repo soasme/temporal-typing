@@ -134,6 +134,19 @@ examples/hour_clock.rs:25: hour_clock_model: HourClock; 1 action; invariants typ
 Only the build of the verification reads MIR: `cargo build` and `cargo
 test` are as they were.
 
+`cargo temporal`, as `cargo kani`, does it all: Charon compiles the
+package, the front-end reads the specifications of the example
+`--example` names (else of `src`, or of the paths given) with their
+bodies' MIR, refusing a body Charon did not compile, and tanny checks
+them. It is the `cargo-temporal` binary of this package, on `PATH` with
+Charon and tanny (or `CHARON` and `TANNY` naming them):
+
+```
+$ cd rust/temporal-typing
+$ cargo temporal -- --example semaphore
+PASS examples/semaphore.rs::semaphore_model  4 states
+```
+
 ## A counterexample as a test
 
 `--playback` writes each failure `tanny check --json` found as a test of
@@ -165,7 +178,8 @@ mod temporal_typing_playback {
 }
 ```
 
-Appended to the file, `cargo test --example die_hard` runs it. A test
+Appended to the file, `cargo test --example die_hard` runs it. `cargo
+temporal --playback` prints the tests after the verdicts. A test
 that fails is a counterexample the code does not have: the checker's
 model of the code is wrong.
 

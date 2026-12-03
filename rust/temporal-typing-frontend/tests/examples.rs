@@ -335,3 +335,49 @@ fn a_counterexample_played_back_replays_on_the_code() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// With `CHARON` and `TANNY`: `cargo temporal` checks an example's models
+/// of rustc's MIR, plays a failure back, and refuses a body Charon did not
+/// compile.
+#[test]
+fn cargo_temporal_checks_the_package_s_mir() {
+    let (Ok(_), Ok(_)) = (std::env::var("TANNY"), std::env::var("CHARON")) else {
+        eprintln!("CHARON or TANNY names no binary: cargo temporal is not checked");
+        return;
+    };
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_cargo-temporal"))
+            .args(args)
+            .current_dir(root().join("temporal-typing"))
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    let (code, text) = run(&["temporal", "--playback", "--", "--example", "die_hard"]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("FAIL examples/die_hard.rs::impl_model  invariant not_solved"),
+        "{text}"
+    );
+    assert!(
+        text.contains("fn impl_model_fails_invariant_not_solved()"),
+        "{text}"
+    );
+    // the semaphore's bodies are of another example, which Charon did not compile
+    let (code, text) = run(&[
+        "examples/die_hard.rs",
+        "examples/semaphore.rs",
+        "--",
+        "--example",
+        "die_hard",
+    ]);
+    assert_eq!(code, Some(2), "{text}");
+    assert!(
+        text.contains("ERROR examples/semaphore.rs::semaphore_model  unsupported"),
+        "{text}"
+    );
+    assert!(text.contains("no MIR of it"), "{text}");
+}

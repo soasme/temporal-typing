@@ -142,23 +142,13 @@ fn main() -> ExitCode {
     }
     let mut doc = load(&paths);
     let mut from_mir = None;
-    let compiled;
-    let llbc = if mir {
-        match charon(&cargo) {
-            Ok(file) => {
-                compiled = file;
-                Some(compiled.path().to_path_buf())
-            }
-            Err(e) => {
-                eprintln!("temporal-typing: {e}");
-                return ExitCode::from(2);
-            }
-        }
-    } else {
-        llbc
+    let data = match (mir, llbc) {
+        (true, _) => Some(temporal_typing_frontend::mir::compile(&cargo)),
+        (false, Some(llbc)) => Some(temporal_typing_frontend::mir::read(&llbc)),
+        (false, None) => None,
     };
-    if let Some(llbc) = llbc {
-        match temporal_typing_frontend::mir::read(&llbc) {
+    if let Some(data) = data {
+        match data {
             Ok(data) => {
                 from_mir = Some(temporal_typing_frontend::mir::apply(&mut doc, &data));
             }
@@ -190,44 +180,6 @@ fn main() -> ExitCode {
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS
-    }
-}
-
-/// rustc's MIR of the cargo package here, as Charon writes it: a file that
-/// is removed when dropped.
-fn charon(cargo: &[String]) -> Result<Temp, String> {
-    let bin = std::env::var("CHARON").unwrap_or_else(|_| "charon".into());
-    let file =
-        Temp(std::env::temp_dir().join(format!("temporal-typing-{}.llbc", std::process::id())));
-    let out = std::process::Command::new(&bin)
-        .arg("cargo")
-        .args(temporal_typing_frontend::mir::CHARON_OPTIONS)
-        .arg("--dest-file")
-        .arg(file.path())
-        .arg("--")
-        .args(cargo)
-        .output()
-        .map_err(|e| format!("{bin}: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "{bin} failed:\n{}",
-            String::from_utf8_lossy(&out.stderr)
-        ));
-    }
-    Ok(file)
-}
-
-struct Temp(PathBuf);
-
-impl Temp {
-    fn path(&self) -> &std::path::Path {
-        &self.0
-    }
-}
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
     }
 }
 
