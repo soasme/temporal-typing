@@ -6,6 +6,7 @@ mod body;
 pub mod ir;
 mod lower;
 pub mod mir;
+pub mod playback;
 mod program;
 mod read;
 

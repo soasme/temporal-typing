@@ -4,6 +4,7 @@
 //! Expected:
 //!     counters_model: PASS
 //!     modes_model: FAIL invariant small
+//!     gauge_model: FAIL runtime share
 
 use std::collections::BTreeSet;
 
@@ -105,12 +106,31 @@ impl Modes {
     }
 }
 
+#[derive(Spec)]
+pub struct Gauge {
+    #[state]
+    n: u8,
+}
+
+#[spec(init = init(|s| s.n == 2))]
+impl Gauge {
+    /// a failure of some arguments only: 4 / 0, or past u8
+    #[action]
+    pub fn share(&mut self, d: u8) {
+        self.n = 4 / (self.n - d);
+    }
+}
+
 pub fn counters_model() -> Model<Counters> {
     Model::new().domain::<u8>(0..3).domain::<i16>(-1..2)
 }
 
 pub fn modes_model() -> Model<Modes> {
     Model::new()
+}
+
+pub fn gauge_model() -> Model<Gauge> {
+    Model::new().domain::<u8>(0..3)
 }
 
 fn main() {

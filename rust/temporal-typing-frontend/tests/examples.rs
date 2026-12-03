@@ -112,6 +112,7 @@ fn verdicts(
                     .take(2)
                     .collect::<Vec<_>>()
                     .join(" ")
+                    .trim_end_matches(':')
             ),
         };
         got.insert(model, said);
@@ -254,7 +255,7 @@ fn rustc_s_mir_of_the_cases_gives_the_source_s_verdicts_and_counts() {
     std::fs::remove_file(&llbc).unwrap();
     let replaced = temporal_typing_frontend::mir::apply(&mut doc, &data);
     assert!(doc.diagnostics.is_empty(), "{:#?}", doc.diagnostics);
-    assert_eq!(replaced, 4, "every body is rustc's");
+    assert_eq!(replaced, 5, "every body is rustc's");
     let (got, mir) = verdicts(&tanny, &doc);
     assert_eq!(got, expected(&file), "{mir}");
     let (_, syn) = verdicts(&tanny, &source);
@@ -265,4 +266,72 @@ fn rustc_s_mir_of_the_cases_gives_the_source_s_verdicts_and_counts() {
             .collect::<Vec<_>>()
     };
     assert_eq!(firsts(&mir), firsts(&syn));
+}
+
+/// With `TANNY`: each failure tanny finds in tests/mir, played back as a
+/// test of the code, passes; a counterexample the code does not have fails.
+#[test]
+fn a_counterexample_played_back_replays_on_the_code() {
+    let Ok(tanny) = std::env::var("TANNY") else {
+        eprintln!("TANNY names no tanny binary: playback is not checked");
+        return;
+    };
+    let cases = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("mir");
+    let dir = std::env::temp_dir().join(format!("temporal-typing-playback-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let manifest = std::fs::read_to_string(cases.join("Cargo.toml"))
+        .unwrap()
+        .replace(
+            "../../../temporal-typing",
+            &root().join("temporal-typing").display().to_string(),
+        );
+    std::fs::write(dir.join("Cargo.toml"), manifest).unwrap();
+    let main = dir.join("src").join("main.rs");
+    let source = std::fs::read_to_string(cases.join("src").join("main.rs")).unwrap();
+    std::fs::write(&main, &source).unwrap();
+    let ir = dir.join("doc.json");
+    std::fs::write(
+        &ir,
+        serde_json::to_string(&load(std::slice::from_ref(&main))).unwrap(),
+    )
+    .unwrap();
+    let out = std::process::Command::new(&tanny)
+        .args(["check", "--json"])
+        .arg(&ir)
+        .output()
+        .unwrap();
+    let verdicts: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    // the tests pass of the counterexamples tanny found, and one fails of
+    // a counterexample whose last state the code does not reach
+    let mut wrong = verdicts.clone();
+    for v in wrong["verdicts"].as_array_mut().unwrap() {
+        if v["model"] == "modes_model" {
+            let last = v["steps"].as_array_mut().unwrap().last_mut().unwrap();
+            last["state"]["hits"] = serde_json::json!(4);
+        }
+    }
+    for (verdicts, want) in [
+        (&verdicts, "test result: ok. 2 passed; 0 failed"),
+        (&wrong, "test result: FAILED. 1 passed; 1 failed"),
+    ] {
+        let p = temporal_typing_frontend::playback::playback(std::slice::from_ref(&main), verdicts)
+            .unwrap();
+        assert!(p.skipped.is_empty(), "{:?}", p.skipped);
+        let module = &p.modules[&main.display().to_string()];
+        std::fs::write(&main, format!("{source}{module}")).unwrap();
+        let out = std::process::Command::new(env!("CARGO"))
+            .args(["test", "-q"])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            text.contains(want),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }

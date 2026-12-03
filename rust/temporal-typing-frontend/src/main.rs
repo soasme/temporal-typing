@@ -1,4 +1,5 @@
 //! temporal-typing [--ir] [-q] [--mir | --llbc FILE] PATH ... [-- CARGO_ARGS]
+//! temporal-typing --playback VERDICTS PATH ...
 //!
 //! Read the Rust files and directories given, print every diagnostic and a
 //! line for each model saying what a checker would check of it; with --ir,
@@ -6,6 +7,10 @@
 //! rustc's MIR of them: Charon (CHARON, else `charon`) compiles the cargo
 //! package of the current directory, `cargo build CARGO_ARGS`. With --llbc,
 //! Charon already wrote it to FILE. Exits 1 when there is an error.
+//!
+//! With --playback, print a test module replaying each failure of
+//! VERDICTS, as `tanny check --json` writes them, on the code: to append to
+//! the file it follows the line naming.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -105,20 +110,29 @@ fn main() -> ExitCode {
     let mir = args.iter().any(|a| a == "--mir");
     let ir = args.iter().any(|a| a == "--ir");
     let quiet = args.iter().any(|a| a == "-q" || a == "--quiet");
-    let llbc = args
-        .iter()
-        .position(|a| a == "--llbc")
-        .and_then(|i| args.get(i + 1))
-        .map(PathBuf::from);
+    let value_of = |flag: &str| {
+        args.iter()
+            .position(|a| a == flag)
+            .and_then(|i| args.get(i + 1))
+            .map(PathBuf::from)
+    };
+    let llbc = value_of("--llbc");
+    let playback = value_of("--playback");
     let paths: Vec<PathBuf> = args
         .iter()
         .enumerate()
-        .filter(|(i, a)| !a.starts_with('-') && (*i == 0 || args[i - 1] != "--llbc"))
+        .filter(|(i, a)| {
+            !a.starts_with('-')
+                && (*i == 0 || !["--llbc", "--playback"].contains(&args[i - 1].as_str()))
+        })
         .map(|(_, a)| PathBuf::from(a))
         .collect();
+    if let (Some(verdicts), false) = (&playback, paths.is_empty()) {
+        return replay(verdicts, &paths);
+    }
     if paths.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
         println!(
-            "usage: temporal-typing [--ir] [-q] [--mir | --llbc FILE] PATH ... [-- CARGO_ARGS]"
+            "usage: temporal-typing [--ir] [-q] [--mir | --llbc FILE] PATH ... [-- CARGO_ARGS]\n       temporal-typing --playback VERDICTS PATH ..."
         );
         return if paths.is_empty() {
             ExitCode::from(2)
@@ -214,5 +228,34 @@ impl Temp {
 impl Drop for Temp {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Print the test module replaying each failure of the verdicts' file.
+fn replay(verdicts: &std::path::Path, paths: &[PathBuf]) -> ExitCode {
+    let json = match std::fs::read_to_string(verdicts)
+        .map_err(|e| e.to_string())
+        .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+    {
+        Ok(j) => j,
+        Err(e) => {
+            eprintln!("temporal-typing: {}: {e}", verdicts.display());
+            return ExitCode::from(2);
+        }
+    };
+    match temporal_typing_frontend::playback::playback(paths, &json) {
+        Ok(p) => {
+            for s in p.skipped {
+                eprintln!("temporal-typing: not replayed: {s}");
+            }
+            for (file, module) in p.modules {
+                println!("// {file}{module}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("temporal-typing: {e}");
+            ExitCode::from(1)
+        }
     }
 }

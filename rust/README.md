@@ -133,6 +133,41 @@ examples/hour_clock.rs:25: hour_clock_model: HourClock; 1 action; invariants typ
 Only the build of the verification reads MIR: `cargo build` and `cargo
 test` are as they were.
 
+## A counterexample as a test
+
+`--playback` writes each failure `tanny check --json` found as a test of
+the code, as Kani's concrete playback does: it builds the first state,
+calls each action's method, asserts each state is the checker's, and ends
+asserting the invariant is false, or that the failing action panics with
+an argument of its domain:
+
+```
+$ cd rust/temporal-typing
+$ cargo run -q -p temporal-typing-frontend -- --ir examples/die_hard.rs > die_hard.json
+$ tanny check --json die_hard.json > verdicts.json
+$ cargo run -q -p temporal-typing-frontend -- --playback verdicts.json examples/die_hard.rs
+temporal-typing: not replayed: examples/die_hard.rs::spec_model: fill_big is not an action with a body: its step is not replayed
+// examples/die_hard.rs
+/// Counterexamples a checker found, replayed on the code: written by
+/// `temporal-typing --playback`.
+#[cfg(test)]
+mod temporal_typing_playback {
+    ...
+    #[test]
+    fn impl_model_fails_invariant_not_solved() {
+        let mut s: DieHard = DieHard { small: 0, big: 0 };
+        ...
+        let _ = s.fill_big();
+        assert!(s.big == 5, "big after step 2, fill_big");
+        ...
+    }
+}
+```
+
+Appended to the file, `cargo test --example die_hard` runs it. A test
+that fails is a counterexample the code does not have: the checker's
+model of the code is wrong.
+
 The examples in [temporal-typing/examples](temporal-typing/examples) are the
 Python examples, ported, with the same verdicts. Each runs as a program:
 `cargo run --example hour_clock`.
