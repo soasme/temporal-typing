@@ -44,10 +44,11 @@ TANNY ?= tanny
 rust-fuzz:
 	python3 rust/fuzz/diff.py --tanny $(TANNY) --runs 20 --seed 1
 
-# the Rust examples with their bodies as rustc's MIR, which CHARON writes, checked by TANNY
+# the Rust examples, tests/mir and random specifications with their bodies as rustc's MIR, which CHARON writes, checked by TANNY
 CHARON ?= charon
 rust-mir:
 	cd rust && CHARON=$(CHARON) TANNY=$(TANNY) cargo test -p temporal-typing-frontend --test examples
+	CHARON=$(CHARON) python3 rust/fuzz/diff.py --tanny $(TANNY) --runs 5 --seed 1 --mir
 
 # random TypeScript specifications, explored as node runs them and checked by TANNY through the IR
 typescript-fuzz:
