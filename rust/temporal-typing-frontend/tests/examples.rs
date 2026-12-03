@@ -75,26 +75,28 @@ fn read_without_a_diagnostic_and_state_a_verdict_for_each_model() {
     }
 }
 
-#[test]
-fn tanny_gives_the_verdicts() {
-    let Ok(tanny) = std::env::var("TANNY") else {
-        eprintln!("TANNY names no tanny binary: the verdicts are not checked");
-        return;
-    };
+/// Each model's verdict, as `tanny check` prints it, of the document `doc`.
+fn verdicts(
+    tanny: &str,
+    doc: &temporal_typing_frontend::ir::Document,
+) -> (BTreeMap<String, String>, String) {
     let dir = std::env::temp_dir().join(format!(
-        "temporal-typing-rs-examples-{}",
-        std::process::id()
+        "temporal-typing-rs-verdicts-{}-{}",
+        std::process::id(),
+        doc.files
+            .first()
+            .map_or("", |f| f.rsplit('/').next().unwrap_or(f))
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    let ir = dir.join("examples.json");
-    std::fs::write(&ir, serde_json::to_string(&load(&[examples()])).unwrap()).unwrap();
-    let out = std::process::Command::new(&tanny)
+    let ir = dir.join("doc.json");
+    std::fs::write(&ir, serde_json::to_string(doc).unwrap()).unwrap();
+    let out = std::process::Command::new(tanny)
         .arg("check")
         .arg(&ir)
         .output()
         .unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
-    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     let mut got = BTreeMap::new();
     for line in stdout.lines().filter(|l| !l.starts_with(' ')) {
         // PASS examples/x.rs::model  ...   or   FAIL examples/x.rs::model  invariant name
@@ -114,11 +116,67 @@ fn tanny_gives_the_verdicts() {
         };
         got.insert(model, said);
     }
+    (got, stdout)
+}
+
+#[test]
+fn tanny_gives_the_verdicts() {
+    let Ok(tanny) = std::env::var("TANNY") else {
+        eprintln!("TANNY names no tanny binary: the verdicts are not checked");
+        return;
+    };
+    let (got, stdout) = verdicts(&tanny, &load(&[examples()]));
     let mut want = BTreeMap::new();
     for stem in stems(&examples(), "rs") {
         want.extend(expected(&examples().join(format!("{stem}.rs"))));
     }
     assert_eq!(got, want, "{stdout}");
+}
+
+/// With `CHARON` naming Charon and `TANNY` tanny: each example's bodies are
+/// rustc's MIR of them, and tanny gives the same verdicts.
+#[test]
+fn rustc_s_mir_of_the_bodies_gives_the_verdicts() {
+    let (Ok(tanny), Ok(charon)) = (std::env::var("TANNY"), std::env::var("CHARON")) else {
+        eprintln!("CHARON or TANNY names no binary: the MIR's verdicts are not checked");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("temporal-typing-rs-mir-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for stem in stems(&examples(), "rs") {
+        let llbc = dir.join(format!("{stem}.llbc"));
+        let out = std::process::Command::new(&charon)
+            .arg("cargo")
+            .args(temporal_typing_frontend::mir::CHARON_OPTIONS)
+            .arg("--dest-file")
+            .arg(&llbc)
+            .args(["--", "--example", &stem])
+            .current_dir(root().join("temporal-typing"))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{stem}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let file = examples().join(format!("{stem}.rs"));
+        let mut doc = load(std::slice::from_ref(&file));
+        let data = temporal_typing_frontend::mir::read(&llbc).unwrap();
+        let replaced = temporal_typing_frontend::mir::apply(&mut doc, &data);
+        assert!(doc.diagnostics.is_empty(), "{stem}: {:#?}", doc.diagnostics);
+        let bodies = doc
+            .specs
+            .iter()
+            .flat_map(|s| &s.actions)
+            .filter(|a| a.body.is_some())
+            .count()
+            + doc.specs.iter().map(|s| s.operators.len()).sum::<usize>()
+            + doc.functions.len();
+        assert_eq!(replaced, bodies, "{stem}: every body is rustc's");
+        let (got, stdout) = verdicts(&tanny, &doc);
+        assert_eq!(got, expected(&file), "{stem}: {stdout}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

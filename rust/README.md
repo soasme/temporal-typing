@@ -102,6 +102,33 @@ The front-end gives each construct Rust's meaning and refuses, as
 - A `&mut` reference, a recursive function, and a pattern that binds inside
   a variant's field are refused.
 
+## The bodies as rustc compiles them
+
+With `--mir`, a body's meaning is the compiler's, not the front-end's: the
+front-end reads the specification from source, as above, and each action's,
+operator's and function's body from rustc's MIR of it, which
+[Charon](https://github.com/AeneasVerif/charon) writes. Types, method
+calls, `match`, `?`, overflow and bounds checks are what rustc made of
+them. A reference is the place it borrows, which the borrow checker makes
+sound. The standard library is opaque: a call of `Vec::push`,
+`Option::unwrap`, `BTreeMap::insert` and the like has its documented
+meaning, and a call of any other function of it is refused.
+
+`--mir` needs Charon at commit `64152f2` on `PATH` (or `CHARON` naming it),
+and compiles the cargo package of the current directory, as `cargo build`
+does with the arguments after `--`:
+
+```
+$ cd rust/temporal-typing
+$ cargo run -q -p temporal-typing-frontend -- --mir examples/hour_clock.rs -- --example hour_clock
+examples/hour_clock.rs:25: hour_clock_model: HourClock; 1 action; invariants type_ok
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+1 body is rustc's MIR
+```
+
+Only the build of the verification reads MIR: `cargo build` and `cargo
+test` are as they were.
+
 The examples in [temporal-typing/examples](temporal-typing/examples) are the
 Python examples, ported, with the same verdicts. Each runs as a program:
 `cargo run --example hour_clock`.

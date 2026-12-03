@@ -1,8 +1,11 @@
-//! temporal-typing [--ir] [-q] PATH ...
+//! temporal-typing [--ir] [-q] [--mir | --llbc FILE] PATH ... [-- CARGO_ARGS]
 //!
 //! Read the Rust files and directories given, print every diagnostic and a
 //! line for each model saying what a checker would check of it; with --ir,
-//! print the Temporal IR document instead. Exits 1 when there is an error.
+//! print the Temporal IR document instead. With --mir, the bodies are
+//! rustc's MIR of them: Charon (CHARON, else `charon`) compiles the cargo
+//! package of the current directory, `cargo build CARGO_ARGS`. With --llbc,
+//! Charon already wrote it to FILE. Exits 1 when there is an error.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -94,23 +97,63 @@ fn summary(doc: &Document, quiet: bool) -> Vec<String> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let all: Vec<String> = std::env::args().skip(1).collect();
+    let (args, cargo) = match all.iter().position(|a| a == "--") {
+        Some(i) => (all[..i].to_vec(), all[i + 1..].to_vec()),
+        None => (all, Vec::new()),
+    };
+    let mir = args.iter().any(|a| a == "--mir");
     let ir = args.iter().any(|a| a == "--ir");
     let quiet = args.iter().any(|a| a == "-q" || a == "--quiet");
+    let llbc = args
+        .iter()
+        .position(|a| a == "--llbc")
+        .and_then(|i| args.get(i + 1))
+        .map(PathBuf::from);
     let paths: Vec<PathBuf> = args
         .iter()
-        .filter(|a| !a.starts_with('-'))
-        .map(PathBuf::from)
+        .enumerate()
+        .filter(|(i, a)| !a.starts_with('-') && (*i == 0 || args[i - 1] != "--llbc"))
+        .map(|(_, a)| PathBuf::from(a))
         .collect();
     if paths.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("usage: temporal-typing [--ir] [-q] PATH ...");
+        println!(
+            "usage: temporal-typing [--ir] [-q] [--mir | --llbc FILE] PATH ... [-- CARGO_ARGS]"
+        );
         return if paths.is_empty() {
             ExitCode::from(2)
         } else {
             ExitCode::SUCCESS
         };
     }
-    let doc = load(&paths);
+    let mut doc = load(&paths);
+    let mut from_mir = None;
+    let compiled;
+    let llbc = if mir {
+        match charon(&cargo) {
+            Ok(file) => {
+                compiled = file;
+                Some(compiled.path().to_path_buf())
+            }
+            Err(e) => {
+                eprintln!("temporal-typing: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    } else {
+        llbc
+    };
+    if let Some(llbc) = llbc {
+        match temporal_typing_frontend::mir::read(&llbc) {
+            Ok(data) => {
+                from_mir = Some(temporal_typing_frontend::mir::apply(&mut doc, &data));
+            }
+            Err(e) => {
+                eprintln!("temporal-typing: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    }
     if ir {
         match serde_json::to_string(&doc) {
             Ok(s) => println!("{s}"),
@@ -123,10 +166,53 @@ fn main() -> ExitCode {
         for line in summary(&doc, quiet) {
             println!("{line}");
         }
+        match from_mir {
+            Some(1) => println!("1 body is rustc's MIR"),
+            Some(n) => println!("{n} bodies are rustc's MIR"),
+            None => {}
+        }
     }
     if doc.diagnostics.iter().any(|d| d.severity == "error") {
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+/// rustc's MIR of the cargo package here, as Charon writes it: a file that
+/// is removed when dropped.
+fn charon(cargo: &[String]) -> Result<Temp, String> {
+    let bin = std::env::var("CHARON").unwrap_or_else(|_| "charon".into());
+    let file =
+        Temp(std::env::temp_dir().join(format!("temporal-typing-{}.llbc", std::process::id())));
+    let out = std::process::Command::new(&bin)
+        .arg("cargo")
+        .args(temporal_typing_frontend::mir::CHARON_OPTIONS)
+        .arg("--dest-file")
+        .arg(file.path())
+        .arg("--")
+        .args(cargo)
+        .output()
+        .map_err(|e| format!("{bin}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "{bin} failed:\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    Ok(file)
+}
+
+struct Temp(PathBuf);
+
+impl Temp {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
     }
 }

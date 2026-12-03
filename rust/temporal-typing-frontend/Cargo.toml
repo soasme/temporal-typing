@@ -16,3 +16,5 @@ syn.workspace = true
 quote.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# rustc's MIR of the bodies, as Charon writes it (llbc): the code's meaning is the compiler's
+charon = { git = "https://github.com/AeneasVerif/charon", rev = "64152f23c410b2b38a408bf76a0d18fc6eb99551", default-features = false }

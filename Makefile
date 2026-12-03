@@ -1,7 +1,7 @@
 # make check: everything a release needs except the benchmark.
 PY := uv run --quiet python
 
-.PHONY: check test typecheck lint frontend typescript rust coverage fuzz rust-fuzz typescript-fuzz bench bench-check tla build-docs deploy-docs
+.PHONY: check test typecheck lint frontend typescript rust rust-mir coverage fuzz rust-fuzz typescript-fuzz bench bench-check tla build-docs deploy-docs
 
 check: test typecheck lint frontend typescript rust
 
@@ -43,6 +43,11 @@ fuzz:
 TANNY ?= tanny
 rust-fuzz:
 	python3 rust/fuzz/diff.py --tanny $(TANNY) --runs 20 --seed 1
+
+# the Rust examples with their bodies as rustc's MIR, which CHARON writes, checked by TANNY
+CHARON ?= charon
+rust-mir:
+	cd rust && CHARON=$(CHARON) TANNY=$(TANNY) cargo test -p temporal-typing-frontend --test examples
 
 # random TypeScript specifications, explored as node runs them and checked by TANNY through the IR
 typescript-fuzz:
