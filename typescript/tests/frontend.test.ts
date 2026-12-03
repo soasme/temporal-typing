@@ -124,6 +124,12 @@ export const m = new Model(S);`), "unsupported");
 });
 
 describe("conditions", () => {
+  it("a branch TypeScript knows is dead reads its variables as declared", () => {
+    // tsc narrows x to never in the branch; the front-end lowers it as number
+    const doc = body("number | undefined", "undefined", "this.x = undefined; if (this.x !== undefined) { this.x = this.x + 1; }");
+    assert.equal(stmts(doc).length, 2);
+  });
+
   it("a number as a condition is a comparison with 0", () => {
     const [s] = stmts(body("number", "0", "if (this.x) this.x = 0;"));
     assert.ok(s?.k === "if" && s.cond.k === "op" && s.cond.op === "ne");

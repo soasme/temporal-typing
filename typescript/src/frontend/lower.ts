@@ -56,7 +56,14 @@ export class Lower {
   }
 
   private typeOf(node: ts.Node): ts.Type {
-    return this.checker.getTypeAtLocation(node);
+    const t = this.checker.getTypeAtLocation(node);
+    // in a branch TypeScript knows is dead, as `if (x !== undefined)` just
+    // after `x = undefined`, a name is narrowed to never: read it as declared
+    if (t.flags & ts.TypeFlags.Never) {
+      const s = this.checker.getSymbolAtLocation(node);
+      if (s !== undefined) return this.checker.getNonNullableType(this.checker.getTypeOfSymbol(s));
+    }
+    return t;
   }
 
   private kind(node: ts.Node): ReturnType<Types["kind"]> {
