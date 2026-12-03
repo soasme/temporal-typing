@@ -131,6 +131,8 @@ describe("conditions", () => {
     // where o is undefined, `o ?? 2` is never evaluated: tsc types it never
     const and = body("number | undefined", "undefined", "this.x = 1; const b = this.x === undefined && 3 !== (this.x ?? 2 + 1);");
     assert.equal(stmts(and).length, 2);
+    const truth = body("number | undefined", "undefined", "this.x = 1; const b = this.x === undefined && ((this.x ?? 2) ? true : false);");
+    assert.equal(stmts(truth).length, 2);
   });
 
   it("a number as a condition is a comparison with 0", () => {

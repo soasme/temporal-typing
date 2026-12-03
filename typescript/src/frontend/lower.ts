@@ -708,6 +708,9 @@ export class Lower {
   /** A condition, with JavaScript's truthiness of integers and strings. */
   truth(node: ts.Expression, sc: Scope): Expr {
     const t = this.typeOf(node);
+    // never evaluated, in a branch TypeScript knows is dead: a body cannot
+    // call a method or share the state, so its narrowing is sound
+    if (t.flags & ts.TypeFlags.Never) return lit(false);
     const k = this.types.kind(t);
     if (k === "bool") return this.expr(node, sc);
     if (k === "int") return op("ne", this.expr(node, sc), lit(0));
