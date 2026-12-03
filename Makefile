@@ -1,7 +1,7 @@
 # make check: everything a release needs except the benchmark.
 PY := uv run --quiet python
 
-.PHONY: check test typecheck lint frontend typescript rust coverage fuzz bench bench-check tla build-docs deploy-docs
+.PHONY: check test typecheck lint frontend typescript rust coverage fuzz rust-fuzz bench bench-check tla build-docs deploy-docs
 
 check: test typecheck lint frontend typescript rust
 
@@ -38,6 +38,11 @@ coverage:
 fuzz:
 	$(PY) fuzz/mutate.py --rounds 3000 --seed 1 --execute
 	$(PY) fuzz/values.py --rounds 20000 --seed 1
+
+# random Rust specifications, explored as rustc runs them and checked by TANNY through the IR
+TANNY ?= tanny
+rust-fuzz:
+	python3 rust/fuzz/diff.py --tanny $(TANNY) --runs 20 --seed 1
 
 bench:
 	$(PY) bench/frontend.py --write
