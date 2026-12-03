@@ -1,13 +1,16 @@
 # Checker Specification
 
 Temporal Typing declares; a *checker* verifies. This document says what a
-checker must do to verify Python source annotated with Temporal Typing, so
-that any checker (one built on Manyan, TLC, Apalache, or something else) gives
-the same verdict on the same source.
+checker must do to verify source annotated with Temporal Typing, in any
+language, so that any checker (one built on Manyan, TLC, Apalache, or
+something else) gives the same verdict on the same source.
 
 [semantics.md](semantics.md) defines what the declarations *mean*. This
 document defines what a checker must *do* with them: how it finds them, which
-Python it must accept, what it must reject, and what it must report.
+code it must accept, what it must reject, and what it must report. Where a
+rule is of a language, it is given for Python; each other language's page
+gives the same rule for its own code ([TypeScript](languages/typescript.md),
+[Rust](languages/rust.md)).
 
 The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
@@ -29,10 +32,12 @@ A checker runs these stages:
 3. **Check.** Run the backend over the finite model the `Model` describes (§7).
 4. **Report.** Give one verdict per model (§8).
 
-Stage 1 is the same for every checker, and this package implements it: the
-**front-end**, `temporal_typing.frontend` (§10). A checker written in Python
-SHOULD use it rather than repeat it. A checker that does not MUST give the
-same diagnostics.
+Stage 1 is the same for every checker, and each language's **front-end**
+implements it (§10): `temporal_typing.frontend` for Python, the
+`temporal-typing` command for TypeScript. Each writes what it reads as a
+[Temporal IR](ir.md) document, the same for every language. A checker SHOULD
+read the IR rather than repeat stage 1; a checker that reads a language's
+source itself MUST give the same diagnostics as that language's front-end.
 
 A model whose reading has errors gets an ERROR verdict; the other models go
 on. A model is refused for the errors of what it reads (its specification or
@@ -347,6 +352,11 @@ terms. These are all of them:
 the line it belongs to, each diagnostic the front-end must give.
 
 ## 10. The front-end
+
+Each language's front-end is a command and a library. For TypeScript, the
+`temporal-typing` command of the npm package reads `.ts` files with the
+TypeScript compiler's types, and with `--ir` writes the IR
+([languages/typescript.md](languages/typescript.md)). For Python:
 
 ```
 python -m temporal_typing [--root DIR] [--json] [-q] PATH ...
