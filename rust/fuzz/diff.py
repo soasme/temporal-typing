@@ -36,6 +36,9 @@ INTS = {
 }
 
 
+STATE = re.compile(r"\bs\.")
+
+
 def signed(t: str) -> bool:
     return t.startswith("i")
 
@@ -69,6 +72,27 @@ class Spec:
         options += [lambda p=p: p for p, pt in self.params.items() if pt == t] * 2
         other = [v for v, vt in self.vars.items() if vt != t and vt in INTS]
         options += [lambda v=v: f"({me}.{v} as {t})" for v in other]
+        if "xs" in self.vars:
+            options += [
+                lambda: f"({me}.xs.len() as {t})",
+                lambda: f"({me}.xs.iter().fold(0u8, |a, b| a.wrapping_add(*b)) as {t})",
+                lambda: f"({me}.xs.last().copied().unwrap_or(1u8) as {t})",
+                lambda: f"({me}.xs.iter().filter(|x| **x > 1).count() as {t})",
+                lambda: f"({me}.xs.iter().map(|x| *x as {t}).max().unwrap_or({self.lit(t)}))",
+            ]
+        if "o" in self.vars:
+            options += [
+                lambda: f"({me}.o.unwrap_or(0i8) as {t})",
+                lambda: f"({me}.o.map(|z| z.wrapping_mul(2)).unwrap_or(1i8) as {t})",
+            ]
+        if "st" in self.vars:
+            options += [
+                lambda: f"({me}.st.len() as {t})",
+                lambda: f"({me}.st.iter().copied().max().unwrap_or(0u8) as {t})",
+                lambda: f"({me}.st.iter().map(|x| *x as {t}).sum::<{t}>())",
+            ]
+        if "mode" in self.vars:
+            options.append(lambda: f"(match {me}.mode {{ Mode::A => {self.lit(t)}, Mode::B(k) => (k as {t}) }})")
         return self.rng.choice(options)()
 
     def expr(self, t: str, me: str, depth: int = 0) -> str:
@@ -104,6 +128,18 @@ class Spec:
         if depth >= 2 or self.rng.random() < 0.5:
             if bools and self.rng.random() < 0.3:
                 return f"{me}.{self.rng.choice(bools)}"
+            special = []
+            if "xs" in self.vars:
+                special += [lambda: f"{me}.xs.contains(&{self.expr('u8', me, 2)})", lambda: f"{me}.xs.is_empty()"]
+                special.append(lambda: f"{me}.xs.iter().all(|x| *x < 3)")
+            if "o" in self.vars:
+                special += [lambda: f"{me}.o.is_some()", lambda: f"{me}.o.is_some_and(|z| z < 0)"]
+            if "st" in self.vars:
+                special += [lambda: f"{me}.st.contains(&{self.expr('u8', me, 2)})"]
+            if "mode" in self.vars:
+                special += [lambda: f"matches!({me}.mode, Mode::B(_))", lambda: f"({me}.mode == Mode::A)"]
+            if special and self.rng.random() < 0.3:
+                return self.rng.choice(special)()
             t = self.rng.choice([vt for vt in self.vars.values() if vt in INTS])
             op = self.rng.choice(["<", "<=", "==", "!=", ">", ">="])
             return f"({self.expr(t, me, depth + 1)} {op} {self.expr(t, me, depth + 1)})"
@@ -129,6 +165,38 @@ class Spec:
             forms.append(lambda: f"self.{b} = {self.cond('self')};")
         if self.rng.random() < 0.15:
             forms.append(lambda: f"assert!({self.cond('self')});")
+        u8e = lambda: self.expr("u8", "self")  # noqa: E731
+        if "xs" in self.vars:
+            forms += [
+                lambda: f"self.xs.push({u8e()});",
+                lambda: f"if let Some(z) = self.xs.pop() {{ self.{v} = z as {t}; }}",
+                lambda: f"let t: u8 = {u8e()}; self.xs[{self.rng.randint(0, 1)}] = t;",
+                lambda: "self.xs.sort();",
+                lambda: "self.xs.reverse();",
+                lambda: f"self.xs.retain(|x| *x != {self.rng.randint(0, 5)}u8);",
+                lambda: "self.xs.truncate(1);",
+                lambda: f"for x in self.xs.clone() {{ self.{v} = self.{v}.wrapping_add(x as {t}); }}",
+            ]
+        if "o" in self.vars:
+            forms += [
+                lambda: f"self.o = Some({self.expr('i8', 'self')});",
+                lambda: "self.o = None;",
+                lambda: "if let Some(z) = self.o { self.o = z.checked_add(1); }",
+                lambda: "self.o = self.o.map(|z| z / 2);",
+                lambda: (
+                    f"match self.o {{ Some(z) if z > 0 => {{ self.{v} = z as {t}; }} Some(0) => {{ self.o = None; }} Some(_) => {{ {self.stmt(2)} }} None => {{ self.o = Some(1); }} }}"
+                ),
+            ]
+        if "st" in self.vars:
+            forms += [lambda: f"self.st.insert({u8e()});", lambda: f"self.st.remove(&{u8e()});"]
+        if "mode" in self.vars:
+            forms += [
+                lambda: f"self.mode = Mode::B({u8e()});",
+                lambda: "self.mode = Mode::A;",
+                lambda: (
+                    f"match self.mode {{ Mode::A => {{ self.mode = Mode::B(1); }} Mode::B(0) => {{ self.mode = Mode::A; }} Mode::B(k) => {{ self.{v} = k as {t}; }} }}"
+                ),
+            ]
         return self.rng.choice(forms)()
 
     def write(self) -> str:
@@ -138,17 +206,32 @@ class Spec:
             self.vars[f"v{k}"] = rng.choice(list(INTS))
         if rng.random() < 0.4:
             self.vars["flag"] = "bool"
+        for v, t in [("xs", "Vec<u8>"), ("o", "Option<i8>"), ("st", "BTreeSet<u8>"), ("mode", "Mode")]:
+            if rng.random() < 0.3:
+                self.vars[v] = t
         types = sorted({t for t in self.vars.values() if t in INTS})
         for t in types:
             a, b = self.lo_hi(t)
             self.domains[t] = sorted(rng.sample(range(a, b + 1), rng.randint(1, 3)))
-        init = {
-            v: (str(rng.choice([False, True])).lower() if t == "bool" else str(rng.randint(*self.lo_hi(t))))
-            for v, t in self.vars.items()
+        # each variable's initial value, as a predicate and as Rust
+        empty = {"xs": ("s.xs.is_empty()", "Vec::new()"), "o": ("s.o.is_none()", "None")}
+        empty |= {"st": ("s.st.is_empty()", "BTreeSet::new()"), "mode": ("s.mode == Mode::A", "Mode::A")}
+        init_pred, init = {}, {}
+        for v, t in self.vars.items():
+            if v in empty:
+                init_pred[v], init[v] = empty[v]
+            else:
+                x = str(rng.choice([False, True])).lower() if t == "bool" else str(rng.randint(*self.lo_hi(t)))
+                init_pred[v], init[v] = f"s.{v} == {x}", x
+        bounds = [f"({a}..={b}).contains(&s.{v})" for v, t in self.vars.items() if t in INTS for a, b in [self.lo_hi(t)]]
+        small = {
+            "xs": "s.xs.len() <= 2",
+            "o": "s.o.is_none_or(|z| (-3..=3).contains(&z))",
+            "st": "s.st.len() <= 2",
+            "mode": "!matches!(s.mode, Mode::B(k) if k > 4)",
         }
-        bound = " && ".join(
-            f"({a}..={b}).contains(&s.{v})" for v, t in self.vars.items() if t in INTS for a, b in [self.lo_hi(t)]
-        )
+        bounds += [small[v] for v in self.vars if v in small]
+        bound = " && ".join(bounds)
         invariants = []
         if rng.random() < 0.5:
             invariants = [(f"inv{k}", self.cond("s")) for k in range(rng.randint(1, 2))]
@@ -165,7 +248,7 @@ class Spec:
             return f"({v}{t})" if v < 0 else f"{v}{t}"
 
         fields = ", ".join(f"#[state] {v}: {t}" for v, t in self.vars.items())
-        clauses = [f"start = init(|s| {' && '.join(f's.{v} == {x}' for v, x in init.items())})"]
+        clauses = [f"start = init(|s| {' && '.join(init_pred.values())})"]
         clauses += [f"{n} = invariant(|s| {c})" for n, c in invariants]
         methods = []
         for a, ps, body in actions:
@@ -184,7 +267,8 @@ class Spec:
                 steps.append(f'for p in [{values}] {{ step(out, s, "{a}", |t| t.{a}(p)); }}')
             else:
                 steps.append(f'step(out, s, "{a}", |t| t.{a}());')
-        invs = "".join(f'if !({c.replace("s.", "x.")}) {{ return Some("invariant {n}"); }} ' for n, c in invariants)
+        # the invariants again, of `x`: `s.xs` is `x.xs`
+        invs = "".join(f'if !({STATE.sub("x.", c)}) {{ return Some("invariant {n}"); }} ' for n, c in invariants)
         return f"""
 #[allow(unused_parens, unused_variables, unused_mut, arithmetic_overflow, unconditional_panic, clippy::all)]
 pub mod m{self.i} {{
@@ -219,6 +303,9 @@ use std::hash::Hash;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 pub struct Outcome { pub states: usize, pub fails: BTreeSet<String>, pub first: BTreeSet<String> }
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Mode { A, B(u8) }
 
 /// A step of `act` from `s`: its successor, or the runtime failure it is.
 pub fn step<S: Clone>(out: &mut Vec<Result<S, String>>, s: &S, act: &str, f: impl FnOnce(&mut S)) {
