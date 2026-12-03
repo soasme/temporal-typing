@@ -6,7 +6,8 @@ from source and each body as rustc compiles it, never running it, and writes
 each model as a
 [Temporal IR](../docs/ir.md) document that a checker, such as Tanny, checks.
 
-This is version 0.1, before 1.0: the API and the IR may change.
+This front-end is experimental: it is in the repository to try, and is not
+released. Its attributes, commands and IR may change.
 
 ```rust
 use temporal_typing::{Model, Spec, prime, spec};
