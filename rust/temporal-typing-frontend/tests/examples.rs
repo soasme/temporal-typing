@@ -255,7 +255,7 @@ fn rustc_s_mir_of_the_cases_gives_the_source_s_verdicts_and_counts() {
     std::fs::remove_file(&llbc).unwrap();
     let replaced = temporal_typing_frontend::mir::apply(&mut doc, &data);
     assert!(doc.diagnostics.is_empty(), "{:#?}", doc.diagnostics);
-    assert_eq!(replaced, 5, "every body is rustc's");
+    assert_eq!(replaced, 7, "every body is rustc's");
     let (got, mir) = verdicts(&tanny, &doc);
     assert_eq!(got, expected(&file), "{mir}");
     let (_, syn) = verdicts(&tanny, &source);

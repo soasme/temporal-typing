@@ -33,7 +33,14 @@ pub struct Counters {
     bounded = invariant(|s| s.xs.len() <= 3 && s.st.len() <= 3),
 )]
 impl Counters {
-    /// a closure capturing a field, an iterator's max, a slice's last
+    /// an operator: of the state when it is called
+    #[pure]
+    pub fn total(&self) -> u8 {
+        self.xs.iter().fold(0u8, |a, x| a.wrapping_add(*x))
+    }
+
+    /// a closure capturing a field, an iterator's max, a slice's last; a
+    /// call of an operator and of a function
     #[requires(|s, _p| s.xs.len() < 3)]
     #[action]
     pub fn push(&mut self, p: u8) {
@@ -41,6 +48,7 @@ impl Counters {
         let last = self.xs.last().copied().unwrap_or(1);
         self.xs.push((p + m % 2 + last % 2) % 4);
         self.xs.sort();
+        self.k = (self.k + half(self.total())) % 5;
     }
 
     /// a for loop, retain, filter and count, all
@@ -75,6 +83,11 @@ impl Counters {
             self.st.clear();
         }
     }
+}
+
+/// a function a body calls
+pub fn half(x: u8) -> u8 {
+    x / 2
 }
 
 #[derive(Spec)]

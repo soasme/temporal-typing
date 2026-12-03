@@ -57,6 +57,21 @@ pub fn apply(doc: &mut Document, data: &CrateData) -> usize {
         })
     };
     let files = doc.files.clone();
+    // the crate's own routines a body may call: an operator, or a function
+    let mut callees = HashMap::new();
+    for spec in &doc.specs {
+        for o in &spec.operators {
+            if let Some(f) = decl(&files[o.at.0], o.at.1) {
+                callees.insert(f.def_id, Callee::Operator(o.name.clone()));
+            }
+        }
+    }
+    for g in &doc.functions {
+        if let Some(f) = decl(&files[g.at.0], g.at.1) {
+            callees.insert(f.def_id, Callee::Function(g.qualname.clone()));
+        }
+    }
+    let callees = &callees;
     let mut replaced = 0;
     let mut diagnostics = Vec::new();
     for spec in &mut doc.specs {
@@ -72,7 +87,10 @@ pub fn apply(doc: &mut Document, data: &CrateData) -> usize {
                 continue;
             };
             let params: Vec<String> = a.params.iter().map(|p| p.name.clone()).collect();
-            match Lowering::new(k, &fmt, f, Some(&fields), &params, a.at).body() {
+            match Lowering::new(k, &fmt, f, Some(&fields), &params, a.at)
+                .calling(callees)
+                .body()
+            {
                 Ok(b) => {
                     a.body = Some(b);
                     replaced += 1;
@@ -85,7 +103,10 @@ pub fn apply(doc: &mut Document, data: &CrateData) -> usize {
                 continue;
             };
             let params: Vec<String> = o.params.iter().map(|p| p.name.clone()).collect();
-            match Lowering::new(k, &fmt, f, Some(&fields), &params, o.at).body() {
+            match Lowering::new(k, &fmt, f, Some(&fields), &params, o.at)
+                .calling(callees)
+                .body()
+            {
                 Ok(b) => {
                     o.body = b;
                     replaced += 1;
@@ -99,7 +120,10 @@ pub fn apply(doc: &mut Document, data: &CrateData) -> usize {
             continue;
         };
         let params: Vec<String> = g.params.iter().map(|p| p.name.clone()).collect();
-        match Lowering::new(k, &fmt, f, None, &params, g.at).body() {
+        match Lowering::new(k, &fmt, f, None, &params, g.at)
+            .calling(callees)
+            .body()
+        {
             Ok(b) => {
                 g.body = b;
                 replaced += 1;
@@ -200,6 +224,17 @@ struct Lowering<'a> {
     /// A closure's body: the local of what it captured, which it may not
     /// change.
     captured: Option<String>,
+    /// The crate's own routines a call may be of.
+    callees: Option<&'a HashMap<FunDeclId, Callee>>,
+}
+
+/// A routine of the crate, as the IR names it.
+#[derive(Clone, Debug)]
+enum Callee {
+    /// A method of the specification reading its state.
+    Operator(String),
+    /// A function, by its qualified name.
+    Function(String),
 }
 
 fn op(name: &'static str, args: Vec<Expr>) -> Expr {
@@ -281,7 +316,13 @@ impl<'a> Lowering<'a> {
             unordered: HashSet::new(),
             no_order: false,
             captured: None,
+            callees: None,
         }
+    }
+
+    fn calling(mut self, callees: &'a HashMap<FunDeclId, Callee>) -> Self {
+        self.callees = Some(callees);
+        self
     }
 
     fn body(mut self) -> R<Vec<Stmt>> {
@@ -928,6 +969,7 @@ impl<'a> Lowering<'a> {
         let f = self.k.fun_decls.get(body).ok_or("a closure of no body")?;
         let mut inner = Lowering::new(self.k, self.fmt, f, None, &[], self.at);
         inner.fresh = self.fresh;
+        inner.callees = self.callees;
         let (params, stmts, fresh) = inner.closure_body(captures)?;
         self.fresh = fresh;
         Ok(Expr::func(params, expression(&stmts)?))
@@ -1091,6 +1133,15 @@ impl<'a> Lowering<'a> {
         }
         if std::env::var_os("TEMPORAL_TYPING_MIR_DEBUG").is_some() {
             eprintln!("call {full} ({name})");
+        }
+        if let FnPtrKind::Fun(id) = &*ptr.kind
+            && let Some(c) = self.callees.and_then(|m| m.get(id)).cloned()
+        {
+            let v = self.apply_callee(&c, &args)?;
+            let path = self.place(dest)?;
+            let st = self.write(&path, v)?;
+            out.push(st);
+            return Ok(());
         }
         self.no_order = call.args.iter().any(|a| match a {
             Operand::Copy(p, ..) | Operand::Move(p) | Operand::Read(p) => self.unordered_place(p),
@@ -1985,6 +2036,7 @@ impl Lowering<'_> {
                 {
                     let mut inner = Lowering::new(self.k, self.fmt, init, None, &[], self.at);
                     inner.fresh = self.fresh;
+                    inner.callees = self.callees;
                     inner.captured = Some(String::new());
                     let stmts = inner.body()?;
                     return expression(&stmts);
@@ -2003,5 +2055,39 @@ impl Lowering<'_> {
             return Ok(Expr::lit(Value::Str(format!("<{name}>"))));
         }
         Err(format!("the constant {name}"))
+    }
+}
+
+impl Lowering<'_> {
+    /// A call of the crate's own routine: an operator is of the state its
+    /// `&self` borrows, which must be the specification.
+    fn apply_callee(&mut self, c: &Callee, args: &[Arg]) -> R<Expr> {
+        Ok(match c {
+            Callee::Operator(name) => {
+                let Some((
+                    Arg::Ref(Path {
+                        root: Root::Spec,
+                        steps,
+                    }),
+                    rest,
+                )) = args.split_first()
+                else {
+                    return Err(format!("a call of {name} of what is not the specification"));
+                };
+                if !steps.is_empty() {
+                    return Err(format!("a call of {name} of what is not the specification"));
+                }
+                Expr::Apply {
+                    operator: Some(name.clone()),
+                    function: None,
+                    args: rest.iter().map(|a| self.val(a)).collect(),
+                }
+            }
+            Callee::Function(q) => Expr::Apply {
+                operator: None,
+                function: Some(q.clone()),
+                args: args.iter().map(|a| self.val(a)).collect(),
+            },
+        })
     }
 }

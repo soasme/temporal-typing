@@ -110,7 +110,8 @@ operator's and function's body from rustc's MIR of it, which
 [Charon](https://github.com/AeneasVerif/charon) writes. Types, method
 calls, `match`, `?`, overflow and bounds checks are what rustc made of
 them. A reference is the place it borrows, which the borrow checker makes
-sound. A closure is its body's MIR, applied where an iterator or an
+sound. A call of the crate's own `#[pure]` operator or function is of its
+body's MIR. A closure is its body's MIR, applied where an iterator or an
 `Option` calls it; it may not change what it captures. A constant is its
 initializer's MIR. The standard library is opaque: a call of `Vec::push`,
 `Option::map`, `Iterator::sum`, `BTreeMap::insert` and the like has its
