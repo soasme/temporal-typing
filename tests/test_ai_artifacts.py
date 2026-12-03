@@ -58,6 +58,7 @@ class AIArtifacts(unittest.TestCase):
                     for model in program.models:
                         self.assertEqual(program.errors_of(model), (), f"{path.name}[{i}]::{model.name}")
 
+    @unittest.skipUnless(importlib.util.find_spec("markdown"), "the docs group is not installed")
     def test_build_docs_emits_llms_full(self) -> None:
         build_docs = _load_build_docs()
         with tempfile.TemporaryDirectory() as tmp:
@@ -71,6 +72,28 @@ class AIArtifacts(unittest.TestCase):
             self.assertIn("<!-- source: docs/semantics.md -->", llms_full)
             self.assertIn("<!-- source: skills/temporal-typing/SKILL.md -->", llms_full)
             self.assertTrue((out / "skills" / "temporal-typing" / "SKILL.md").is_file())
+
+    @unittest.skipUnless(importlib.util.find_spec("markdown"), "the docs group is not installed")
+    def test_the_site_is_the_documents_with_an_example_in_each_language(self) -> None:
+        build_docs = _load_build_docs()
+        content = sys.modules["_docs_content"]
+        shown = {name for *_, name, _heading in content.MD_PAGES}
+        for doc in sorted((ROOT / "docs").rglob("*.md")):
+            name = doc.relative_to(ROOT / "docs").as_posix()
+            if name.startswith(("adr/", "architecture/", "tour/")) or name == "benchmark.md":
+                continue
+            self.assertIn(name, shown, f"docs/{name} is no page of the site")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "site"
+            build_docs.build(out)
+            page = (out / "guide" / "specifications" / "index.html").read_text(encoding="utf-8")
+            tabs = page.split('<div class="code-tabs">', 1)[1]
+            self.assertIn('class="code-wrap" data-lang="python"', tabs)
+            self.assertIn('class="code-wrap" data-lang="ts"', tabs)
+            for old, new in content.REDIRECTS.items():
+                moved = (out / old / "index.html").read_text(encoding="utf-8")
+                self.assertIn(f"{new}/index.html", moved)
+                self.assertTrue((out / new / "index.html").is_file(), new)
 
 
 if __name__ == "__main__":

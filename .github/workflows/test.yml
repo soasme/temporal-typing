@@ -43,6 +43,9 @@ jobs:
       - name: Typecheck, lint and read the examples
         run: make typecheck lint frontend
 
+      - name: Build the documentation site
+        run: make build-docs DOCS_DIR=build/site
+
       - name: Fuzz
         run: uv run python fuzz/mutate.py --rounds 500 --seed ${{ github.run_number }}
 

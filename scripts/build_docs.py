@@ -10,7 +10,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from _docs_content import build_pages
+from _docs_content import REDIRECTS, build_pages
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = ROOT / "build" / "site"
@@ -147,6 +147,20 @@ PY_TOK = re.compile(
     r'(#[^\n]*)|("""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\')|(@[A-Za-z_]\w*)|(\b\d+\b)|(\b[A-Za-z_]\w*\b)'
 )
 TLA_TOK = re.compile(r'(\\\*[^\n]*)|("(?:\\.|[^"\\\n])*")|(\b\d+\b)|(\b[A-Za-z_]\w*\b)')
+TS_TOK = re.compile(
+    r'(//[^\n]*|/\*[\s\S]*?\*/)|("(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`)|(@[A-Za-z_]\w*)|(\b\d+n?\b)|(\b[A-Za-z_$][\w$]*\b)'
+)
+TS_KW = set(
+    "import from export const let var class abstract extends implements function return if else for of in while do "
+    "break continue new this super type interface readonly void true false undefined null typeof keyof as throw "
+    "try catch finally private public protected static get set async await".split()
+)
+TS_TYPES = set("number string boolean bigint unknown never any object".split())
+TT_TS = set(
+    "spec action init invariant actionInvariant assume property fairness requires ensures modifies refines contract "
+    "prime unchanged enabled implies always eventually leadsTo weakFairness strongFairness forall exists choose "
+    "equal range symmetry modelValue Model State Constant Ghost Pure Where ModelValue".split()
+)
 BASH_TOK = re.compile(r'(#[^\n]*)|("(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\')|(^\$\s)', re.MULTILINE)
 
 
@@ -183,6 +197,34 @@ def highlight_code(raw: str, lang: str) -> str:
             if m.start() > last:
                 out.append(html.escape(raw[last : m.start()]))
             out.append(repl(m))
+            last = m.end()
+        if last < len(raw):
+            out.append(html.escape(raw[last:]))
+        return "".join(out)
+
+    if lang == "ts":
+        out = []
+        last = 0
+        for m in TS_TOK.finditer(raw):
+            if m.start() > last:
+                out.append(html.escape(raw[last : m.start()]))
+            cmt, s, dec, num, ident = m.groups()
+            if cmt:
+                out.append(f'<span class="tok-cmt">{html.escape(cmt)}</span>')
+            elif s:
+                out.append(f'<span class="tok-str">{html.escape(s)}</span>')
+            elif dec:
+                out.append(f'<span class="tok-dec">{html.escape(dec)}</span>')
+            elif num:
+                out.append(f'<span class="tok-num">{html.escape(num)}</span>')
+            elif ident in TS_KW:
+                out.append(f'<span class="tok-kw">{html.escape(ident)}</span>')
+            elif ident in TT_TS:
+                out.append(f'<span class="tok-tt">{html.escape(ident)}</span>')
+            elif ident in TS_TYPES:
+                out.append(f'<span class="tok-bi">{html.escape(ident)}</span>')
+            else:
+                out.append(html.escape(ident))
             last = m.end()
         if last < len(raw):
             out.append(html.escape(raw[last:]))
@@ -250,9 +292,9 @@ def enhance_body(body_html: str, rel_root: str) -> tuple[str, list[tuple[str, st
         tour_btn = f'<a class="code-tour-btn" href="{rel_root}{tour_m.group(1)}">Try in Tour &nearr;</a>' if tour_m else ""
         highlighted = highlight_code(code_raw, lang)
         return (
-            '<div class="code-wrap">'
+            f'<div class="code-wrap" data-lang="{html.escape(lang)}">'
             '<div class="code-head">'
-            f'<span class="code-label">{html.escape(label)}</span>'
+            f'<span class="code-label"{"" if title_m else " data-plain"}>{html.escape(label)}</span>'
             '<div class="code-actions">'
             f"{tour_btn}"
             '<button type="button" class="code-copy" aria-label="Copy code">Copy</button>'
@@ -532,6 +574,26 @@ h2:hover .anchor, h3:hover .anchor, .anchor:focus { opacity: 1; text-decoration:
 }
 .formula-box code { background: transparent; font-size: 14.5px; }
 
+/* An example in several languages: a tab for each */
+.code-tabs { margin: 12px 0 16px; }
+.code-tabs > .code-wrap { margin: 0 0 8px; }
+.code-tabs.tabbed > .code-wrap { margin: 0; border-top-left-radius: 0; }
+.code-tabs > .code-wrap[hidden] { display: none; }
+.code-tabs.tabbed .code-label[data-plain] { visibility: hidden; }
+.tab-bar { display: flex; gap: 2px; }
+.tab-bar button {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  padding: 4px 12px;
+  border: 1px solid var(--line-soft);
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  background: var(--bg);
+  color: var(--muted);
+  cursor: pointer;
+}
+.tab-bar button[aria-selected="true"] { background: var(--surface); color: var(--fg); font-weight: 600; }
+
 /* Code Blocks */
 .code-wrap {
   margin: 12px 0 16px;
@@ -767,6 +829,40 @@ DOCS_JS = r"""
   if (menuBtn) menuBtn.addEventListener("click", () => toggleSidebar(!sidebar.classList.contains("open")));
   if (sbBack) sbBack.addEventListener("click", () => toggleSidebar(false));
 
+  // An example in several languages: one tab shown, the language chosen kept across pages
+  const LANG_NAMES = { python: "Python", ts: "TypeScript", rust: "Rust" };
+  const groups = [...document.querySelectorAll(".code-tabs")];
+  function showLang(lang, fallback) {
+    groups.forEach((g) => {
+      const wraps = [...g.children].filter((c) => c.classList.contains("code-wrap"));
+      const pick = wraps.some((w) => w.dataset.lang === lang) ? lang : fallback ? wraps[0].dataset.lang : null;
+      if (!pick) return;
+      wraps.forEach((w) => { w.hidden = w.dataset.lang !== pick; });
+      g.querySelectorAll(".tab-bar button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.lang === pick)));
+    });
+  }
+  groups.forEach((g) => {
+    const bar = document.createElement("div");
+    bar.className = "tab-bar";
+    bar.setAttribute("role", "tablist");
+    [...g.children].filter((c) => c.classList.contains("code-wrap")).forEach((w) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.dataset.lang = w.dataset.lang;
+      b.textContent = LANG_NAMES[w.dataset.lang] || w.dataset.lang;
+      b.addEventListener("click", () => {
+        try { localStorage.setItem("tt-docs-lang", b.dataset.lang); } catch (_) {}
+        showLang(b.dataset.lang, false);
+      });
+      bar.appendChild(b);
+    });
+    g.insertBefore(bar, g.firstChild);
+    g.classList.add("tabbed");
+  });
+  const savedLang = (() => { try { return localStorage.getItem("tt-docs-lang"); } catch (_) { return null; } })();
+  showLang(savedLang || "python", true);
+
   // Copy code buttons
   document.querySelectorAll(".code-copy").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -966,8 +1062,8 @@ def render_page(
 
     tabs = [
         ("get-started", "Get Started", "index.html"),
-        ("concepts", "Concepts", "concepts/specifications/index.html"),
-        ("api", "API", "api/roles/index.html"),
+        ("guide", "Guide", "guide/specifications/index.html"),
+        ("reference", "Reference", "reference/python/index.html"),
         ("examples", "Examples", "examples/index.html"),
     ]
     nav_links = []
@@ -980,7 +1076,9 @@ def render_page(
         if not is_current:
             nav_links.append(f'<a class="eco-link" href="{eurl}">{html.escape(ename)} &nearr;</a>')
 
-    page_title = "Temporal Typing — Behavioural Specifications for Python" if not slug else f"{title} — Temporal Typing"
+    page_title = (
+        "Temporal Typing — Behavioural Specifications for Python and TypeScript" if not slug else f"{title} — Temporal Typing"
+    )
     canonical_url = f"{SITE_URL}/" if not slug else f"{SITE_URL}/{slug}/"
     og_type = "website" if not slug else "article"
     if not slug:
@@ -1052,7 +1150,7 @@ def render_page(
 <meta property="og:image" content="{OG_IMAGE_URL}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Temporal Typing: behavioural specifications for Python, written as type annotations">
+<meta property="og:image:alt" content="Temporal Typing: behavioural specifications for Python and TypeScript">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{html.escape(page_title)}">
 <meta name="twitter:description" content="{html.escape(desc)}">
@@ -1173,14 +1271,14 @@ def build(out_dir: Path) -> None:
     # Point deployed tour doc links at rendered HTML docs instead of raw .md / repo-root paths
     tour_rewrites = {
         out_dir / "tour" / "index.html": [
-            ('href="../guide.md"', 'href="../index.html"'),
-            ('href="../semantics.md"', 'href="../concepts/semantics/index.html"'),
-            ('href="../checker.md"', 'href="../concepts/diagnostics/index.html"'),
+            ('href="../guide.md"', 'href="../guide/specifications/index.html"'),
+            ('href="../semantics.md"', 'href="../reference/semantics/index.html"'),
+            ('href="../checker.md"', 'href="../reference/checker/index.html"'),
         ],
         out_dir / "tour" / "models" / "5.html": [
-            ('href="../../guide.md"', 'href="../../index.html"'),
-            ('href="../../semantics.md"', 'href="../../concepts/semantics/index.html"'),
-            ('href="../../checker.md"', 'href="../../concepts/diagnostics/index.html"'),
+            ('href="../../guide.md"', 'href="../../guide/specifications/index.html"'),
+            ('href="../../semantics.md"', 'href="../../reference/semantics/index.html"'),
+            ('href="../../checker.md"', 'href="../../reference/checker/index.html"'),
             ('href="../../../examples/"', 'href="../../examples/index.html"'),
         ],
     }
@@ -1218,6 +1316,16 @@ def build(out_dir: Path) -> None:
         dest = out_dir / page_href(str(page["slug"]))
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(doc_html, encoding="utf-8")
+    for old, new in REDIRECTS.items():
+        dest = out_dir / page_href(old)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        to = rel_root_for(old) + page_href(new)
+        dest.write_text(
+            f'<!DOCTYPE html>\n<meta charset="utf-8">\n<title>Moved</title>\n'
+            f'<link rel="canonical" href="{SITE_URL}/{new}/">\n<meta http-equiv="refresh" content="0; url={to}">\n'
+            f'<p>This page is now <a href="{to}">here</a>.</p>\n',
+            encoding="utf-8",
+        )
 
     # Add tour entry to search index
     search_index.append(
@@ -1245,7 +1353,7 @@ def build(out_dir: Path) -> None:
     manifest = {
         "name": "Temporal Typing",
         "short_name": "Temporal Typing",
-        "description": "Behavioural specifications for Python, written as type annotations with the semantics of TLA+.",
+        "description": "Behavioural specifications for Python and TypeScript, written in the language's own types and annotations, with the semantics of TLA+.",
         "start_url": "/",
         "display": "browser",
         "background_color": "#ffffff",
@@ -1262,7 +1370,7 @@ def build(out_dir: Path) -> None:
     for page in pages:
         s = str(page["slug"])
         url = f"{SITE_URL}/" if not s else f"{SITE_URL}/{s}/"
-        prio = "1.0" if not s else ("0.9" if s.startswith(("get-started/", "concepts/")) else "0.8")
+        prio = "1.0" if not s else ("0.9" if s.startswith(("get-started/", "guide/")) else "0.8")
         sitemap_urls.append((url, prio))
     for tour_html in sorted((out_dir / "tour").rglob("*.html")):
         rel = tour_html.relative_to(out_dir).as_posix()
@@ -1281,7 +1389,7 @@ def build(out_dir: Path) -> None:
     llms_lines = [
         "# Temporal Typing",
         "",
-        "> Behavioural specifications for Python, written as type annotations with the semantics of TLA+.",
+        "> Behavioural specifications for Python and TypeScript, written in the language's own types and annotations, with the semantics of TLA+.",
         "",
         f"Full single-file reference: [{SITE_URL}/llms-full.txt]({SITE_URL}/llms-full.txt)",
         "",
@@ -1303,6 +1411,9 @@ def build(out_dir: Path) -> None:
             "",
             "## Raw Markdown Reference",
             f"- [Guide]({SITE_URL}/guide.md)",
+            f"- [Python]({SITE_URL}/languages/python.md)",
+            f"- [TypeScript]({SITE_URL}/languages/typescript.md)",
+            f"- [Temporal IR]({SITE_URL}/ir.md)",
             f"- [Semantics]({SITE_URL}/semantics.md)",
             f"- [Checker Specification]({SITE_URL}/checker.md)",
             f"- [Benchmarks]({SITE_URL}/benchmark.md)",
@@ -1318,7 +1429,7 @@ def build(out_dir: Path) -> None:
     full_parts = [
         f"# Temporal Typing ({version})",
         "",
-        "> Behavioural specifications for Python, written as type annotations with the semantics of TLA+.",
+        "> Behavioural specifications for Python and TypeScript, written in the language's own types and annotations, with the semantics of TLA+.",
         "",
         f"Website: {SITE_URL}/",
         "Repository: https://github.com/soasme/temporal-typing",
@@ -1327,9 +1438,13 @@ def build(out_dir: Path) -> None:
     full_sources = [
         ("skills/temporal-typing/SKILL.md", ROOT / "skills" / "temporal-typing" / "SKILL.md"),
         ("skills/temporal-typing/references/patterns.md", ROOT / "skills" / "temporal-typing" / "references" / "patterns.md"),
+        ("docs/why.md", ROOT / "docs" / "why.md"),
         ("docs/guide.md", ROOT / "docs" / "guide.md"),
+        ("docs/languages/python.md", ROOT / "docs" / "languages" / "python.md"),
+        ("docs/languages/typescript.md", ROOT / "docs" / "languages" / "typescript.md"),
         ("docs/semantics.md", ROOT / "docs" / "semantics.md"),
         ("docs/checker.md", ROOT / "docs" / "checker.md"),
+        ("docs/ir.md", ROOT / "docs" / "ir.md"),
         ("docs/benchmark.md", ROOT / "docs" / "benchmark.md"),
     ]
     for label, src_path in full_sources:

@@ -99,7 +99,7 @@ DOCS_DOMAIN := temporal-typing.julin.ai
 DOCS_REMOTE ?= $(shell git remote get-url origin)
 
 build-docs:
-	python3 scripts/build_docs.py $(DOCS_DIR)
+	uv run --quiet --only-group docs python scripts/build_docs.py $(DOCS_DIR)
 
 deploy-docs: build-docs
 	@sha=$$(git rev-parse --short HEAD); \
