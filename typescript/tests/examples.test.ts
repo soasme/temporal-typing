@@ -141,7 +141,7 @@ function fenced(text: string): { lang: string; body: string }[] {
 
 describe("the documents", () => {
   const REPO = path.dirname(ROOT);
-  const DOCS = ["README.md", "docs/guide.md", "docs/semantics.md", "docs/languages/typescript.md"].filter((d) =>
+  const DOCS = ["README.md", "docs/guide.md", "docs/semantics.md", "docs/languages/typescript.md", "skills/temporal-typing/SKILL.md"].filter((d) =>
     fs.existsSync(path.join(REPO, d)),
   );
 

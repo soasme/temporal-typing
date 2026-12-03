@@ -1,11 +1,11 @@
 ---
 name: temporal-typing
-description: Write, review, and model-check Python behavioural specifications using Temporal Typing annotations and Tanny. Use when specifying state machines, concurrent or distributed protocols, invariants, liveness properties, refinements, or function contracts in Python, or when diagnosing Tanny counterexamples and diagnostics.
+description: Write, review, and model-check Python and TypeScript behavioural specifications using Temporal Typing annotations and Tanny. Use when specifying state machines, concurrent or distributed protocols, invariants, liveness properties, refinements, or function contracts in Python or TypeScript, or when diagnosing Tanny counterexamples and diagnostics.
 ---
 
 # Temporal Typing
 
-Write behavioural specifications directly on Python classes and functions using `temporal_typing` annotations, then statically model-check them with [Tanny](https://tanny.julin.ai/) (which translates them to TLA⁺ and checks them in process with Manyan without executing user code).
+Write behavioural specifications directly on Python or TypeScript classes and functions, in Python's type annotations (`temporal_typing`) or TypeScript's decorators and types (the `temporal-typing` npm package), then statically model-check them with [Tanny](https://tanny.julin.ai/) (which translates them to TLA⁺ and checks them in process with Manyan without executing user code).
 
 Temporal Typing is before 1.0: names and semantics may change between minor versions. Pin `temporal-typing` and `tanny` in the project, and check the installed version's docs when something here does not match.
 
@@ -24,6 +24,10 @@ Follow this loop whenever writing or editing a specification:
      ```sh
      python -m temporal_typing <path>
      ```
+   - For TypeScript, the front-end writes the models as a Temporal IR document, which Tanny checks:
+     ```sh
+     npx temporal-typing --ir <path.ts> > model.json && uvx tanny check --json model.json
+     ```
 3. **Inspect the verdict (`PASS`, `FAIL`, `ERROR`)**:
    - `PASS`: Confirm the state count is non-trivial and matches the intended reachable state space. Check `warnings` (`unannotated-mutator`, `symmetry-dropped`, `unused-domain`).
    - `FAIL`: Read the Python-level counterexample trace step by step. Inspect `kind` and `name` (`invariant`, `action-invariant`, `property`, `assumption`, `refinement`, `contract`, `deadlock`, `conformance`, `assertion`, `runtime`).
@@ -32,14 +36,14 @@ Follow this loop whenever writing or editing a specification:
 
 ## Vocabulary Quick Reference
 
-| Category | Symbols |
-| --- | --- |
-| Field & helper roles | `Constant[T]`, `State[T]`, `Ghost[T]`, `Pure[T]`; `Annotated[T, Where(pred)]` |
-| Class clauses (`@spec(...)`) | `Assume`, `Init`, `Invariant`, `ActionInvariant`, `Property`, `Fairness` |
-| Method return clauses (`Annotated[R, ...]`) | `Action`, `Requires`, `Ensures`, `Modifies`; or `-> Refines[Abstract]` |
-| Step & logic primitives | `prime`, `unchanged`, `enabled`, `implies`, `choose` |
-| Temporal & fairness primitives | `always`, `eventually`, `leads_to`, `weak_fairness`, `strong_fairness` |
-| Models | `Model`, `ModelValue`, `Symmetry` |
+| Category | Python | TypeScript |
+| --- | --- | --- |
+| Field & helper roles | `Constant[T]`, `State[T]`, `Ghost[T]`, `Pure[T]`; `Annotated[T, Where(pred)]` | `Constant<T>`, `State<T>`, `Ghost<T>`, `Pure<T>`; `Where<T, typeof pred>` |
+| Class clauses (`spec`) | `Assume`, `Init`, `Invariant`, `ActionInvariant`, `Property`, `Fairness` | `assume`, `init`, `invariant`, `actionInvariant`, `property`, `fairness` |
+| Method clauses | `Action`, `Requires`, `Ensures`, `Modifies` in `Annotated[R, ...]`; or `-> Refines[Abstract]` | `@action`, `@requires`, `@ensures`, `@modifies`; or `@refines(Abstract)` |
+| Step & logic primitives | `prime`, `unchanged`, `enabled`, `implies`, `choose` | `prime`, `unchanged`, `enabled`, `implies`, `choose`, `forall`, `exists`, `equal` |
+| Temporal & fairness primitives | `always`, `eventually`, `leads_to`, `weak_fairness`, `strong_fairness` | `always`, `eventually`, `leadsTo`, `weakFairness`, `strongFairness` |
+| Models | `Model`, `ModelValue`, `Symmetry` | `new Model(...)`, `ModelValue<"Sort">`, `symmetry(...)` |
 
 ## Authoring Rules & Common Pitfalls
 
@@ -61,7 +65,37 @@ Follow this loop whenever writing or editing a specification:
 - **Liveness requires fairness**: Temporal `Property` clauses (`eventually`, `leads_to`) fail by stuttering unless a `Fairness` clause supplies `weak_fairness(...)` or `strong_fairness(...)`.
 - **Symmetry**: Use `Symmetry(procs)` with `ModelValue` subclasses to shrink symmetric state spaces on safety checks; note that symmetry is automatically dropped when checking temporal properties (`symmetry-dropped`).
 
-## Minimal Example
+## TypeScript
+
+The declarations mean the same; the code has JavaScript's meaning:
+
+- **Predicates bind by position**: `(s: Spec, amount: Positive) => ...`; `@ensures` takes the result after the state: `(s, result, amount) => ...`.
+- **Compare collections with `equal(a, b)`**: `===` compares arrays, sets and maps by reference. `==` and `null` are refused; use `===` and `undefined`.
+- **Integers only**: `number` stops at the safe integers (past them is a failure); write `Math.floor(a / b)` or `Math.trunc(a / b)` for division.
+- **No set or map order**: iterating or spreading a `Set` or `Map` is refused; use `forall`, `exists`, `.size`, `.has`.
+- **An action with no body** is a property: `@action(pred) name!: (p: P) => void;` in an `abstract class`.
+- **Domains are keyed by the type's name as written**: `domains: { Positive: [1, 2, 3], number: range(0, 4) }`.
+
+```ts
+import { action, init, invariant, Model, prime, range, spec, type State } from "temporal-typing";
+
+@spec({
+  init: init((s: HourClock) => range(1, 13).includes(s.hr)),
+  typeOk: invariant((s: HourClock) => 1 <= s.hr && s.hr <= 12),
+})
+export class HourClock {
+  hr!: State<number>;
+
+  @action((s: HourClock) => prime(s.hr) === (s.hr !== 12 ? s.hr + 1 : 1))
+  tick(): void {
+    this.hr = this.hr !== 12 ? this.hr + 1 : 1;
+  }
+}
+
+export const clockModel = new Model(HourClock);
+```
+
+## Minimal Python Example
 
 ```python
 from dataclasses import dataclass
@@ -87,4 +121,4 @@ clock_model = Model(HourClock)
 
 ## Reference Patterns
 
-For complete patterns covering `ModelValue` + `Symmetry`, liveness + `Fairness`, `Refines[Abstract]`, and function contracts, see [references/patterns.md](references/patterns.md).
+Each language's page has the whole of it: [Python](https://temporal-typing.julin.ai/reference/python/), [TypeScript](https://temporal-typing.julin.ai/reference/typescript/). For complete Python patterns covering `ModelValue` + `Symmetry`, liveness + `Fairness`, `Refines[Abstract]`, and function contracts, see [references/patterns.md](references/patterns.md).
