@@ -6,10 +6,13 @@ calling the methods as Rust runs them, a panic a runtime failure. The
 front-end reads the same file, and a checker checks the IR: its verdict must
 be one the program found, and a PASS must count the states it counted.
 
-    python3 rust/fuzz/diff.py --tanny PATH [--runs 20] [--seed 1] [--specs 40] [--mir] [--work DIR]
+    python3 rust/fuzz/diff.py --tanny PATH [--runs 20] [--seed 1] [--specs 40] [--mir] [--playback] [--work DIR]
 
 With --mir, the front-end reads the bodies as rustc's MIR of them, which
-Charon (CHARON, else charon) writes. --work keeps each run's crate and IR.
+Charon (CHARON, else charon) writes. With --playback, each failure tanny
+finds is played back on the code as a test, which must pass: the
+counterexample's every state is one Rust reaches. --work keeps each run's
+crate and IR.
 
 Needs cargo. Prints each disagreement with its spec, and exits 1 if any.
 """
@@ -251,7 +254,8 @@ class Spec:
         def lit(t: str, v: int) -> str:
             return f"({v}{t})" if v < 0 else f"{v}{t}"
 
-        fields = ", ".join(f"#[state] {v}: {t}" for v, t in self.vars.items())
+        # public: a played-back test, at the file's root, builds the state
+        fields = ", ".join(f"#[state] pub {v}: {t}" for v, t in self.vars.items())
         clauses = [f"start = init(|s| {' && '.join(init_pred.values())})"]
         clauses += [f"{n} = invariant(|s| {c})" for n, c in invariants]
         methods = []
@@ -389,7 +393,16 @@ def spec_text(src: str, i: int) -> str:
 BEYOND = "an integer past what TLA⁺ holds"
 
 
-def run(tanny: str, seed: int, n: int, work: Path, beyond: list[str], tally: Counter[str], mir: bool = False) -> list[str]:
+def run(
+    tanny: str,
+    seed: int,
+    n: int,
+    work: Path,
+    beyond: list[str],
+    tally: Counter[str],
+    mir: bool = False,
+    replay: bool = False,
+) -> list[str]:
     rng = random.Random(seed)
     specs = [Spec(i, random.Random(rng.random())) for i in range(n)]
     src = program(specs)
@@ -451,6 +464,36 @@ def run(tanny: str, seed: int, n: int, work: Path, beyond: list[str], tally: Cou
             beyond.append(f"seed {seed} {model}")
         else:
             problems.append(f"seed {seed} {model}: tanny {said}: {v['detail'][:300]}; rustc {ref}\n{spec_text(src, i)}")
+    if replay:
+        problems += played_back(seed, crate, src, work, checked.stdout, tally)
+    return problems
+
+
+def played_back(seed: int, crate: Path, src: str, work: Path, verdicts: str, tally: Counter[str]) -> list[str]:
+    """Each failure tanny found, played back on the code as a test: one that
+    fails is a counterexample the code does not have."""
+    (work / "verdicts.json").write_text(verdicts)
+    pb = subprocess.run(
+        [str(FRONTEND), "--playback", str(work / "verdicts.json"), "src/main.rs"], cwd=crate, capture_output=True, text=True
+    )
+    if pb.returncode != 0:
+        return [f"seed {seed}: playback fails: {pb.stderr[-2000:]}"]
+    tally["not replayed"] += pb.stderr.count("not replayed")
+    main = crate / "src" / "main.rs"
+    main.write_text(src + pb.stdout)
+    tested = subprocess.run(["cargo", "test", "-q"], cwd=crate, capture_output=True, text=True, timeout=1800)
+    main.write_text(src)
+    passed = re.search(r"test result: \w+\. (\d+) passed", tested.stdout)
+    if passed is None:
+        return [f"seed {seed}: the played-back tests do not run: {tested.stderr[-3000:]}"]
+    tally["replayed"] += int(passed.group(1))
+    problems = []
+    failed = r"---- temporal_typing_playback::(model\d+)_fails_\S+ stdout ----\n(.*?)(?=\n---- |\nfailures:)"
+    for m in re.finditer(failed, tested.stdout, re.S):
+        i = int(m.group(1).removeprefix("model"))
+        problems.append(
+            f"seed {seed} {m.group(1)}: tanny's counterexample does not replay on the code: {m.group(2).strip()[-500:]}\n{spec_text(src, i)}"
+        )
     return problems
 
 
@@ -462,8 +505,9 @@ def main() -> int:
     ap.add_argument("--specs", type=int, default=40)
     ap.add_argument("--mir", action="store_true", help="read the bodies as rustc's MIR, which Charon writes")
     ap.add_argument("--work", help="the directory to write each run's crate and IR in, kept after")
+    ap.add_argument("--playback", action="store_true", help="replay each failure on the code, as a test")
     args = ap.parse_args()
-    if args.mir:
+    if args.mir or args.playback:
         subprocess.run(["cargo", "build", "-q", "-p", "temporal-typing-frontend"], cwd=RUST, check=True)
     problems: list[str] = []
     beyond: list[str] = []
@@ -471,7 +515,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(args.work) if args.work else Path(tmp)
         for r in range(args.runs):
-            found = run(args.tanny, args.seed + r, args.specs, work, beyond, tally, args.mir)
+            found = run(args.tanny, args.seed + r, args.specs, work, beyond, tally, args.mir, args.playback)
             for p in found:
                 print(p, "\n", flush=True)
             problems += found

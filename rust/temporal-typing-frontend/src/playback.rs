@@ -34,16 +34,21 @@ pub fn playback(paths: &[PathBuf], verdicts: &Json) -> Result<Playback, String> 
         .as_array()
         .ok_or("no verdicts: not the output of tanny check --json")?;
     for v in verdicts {
-        if v["verdict"] != "FAIL" || v["steps"].as_array().is_none_or(Vec::is_empty) {
+        if v["verdict"] != "FAIL" {
             continue;
         }
         let model = v["model"].as_str().unwrap_or_default();
         let file = v["file"].as_str().unwrap_or_default();
+        if v["steps"].as_array().is_none_or(Vec::is_empty) {
+            skipped.push(format!("{file}::{model}: no counterexample's steps"));
+            continue;
+        }
         let Some(m) = doc
             .models
             .iter()
             .find(|m| m.name == model && same(&doc.files[m.at.0], file))
         else {
+            skipped.push(format!("{file}::{model}: no such model in the paths"));
             continue;
         };
         let path = &doc.files[m.at.0];
@@ -73,12 +78,16 @@ fn same(a: &str, b: &str) -> bool {
 
 /// A model's specification as its source has it.
 struct Replay<'a> {
-    src: &'a syn::File,
+    /// Every item of the file, inline modules' included, each with the path
+    /// to it from the file's root: `m3::`.
+    items: Vec<(String, &'a syn::Item)>,
     model: &'a Model,
     /// The type a test's state is of: the model's `Model<T>`.
     ty: String,
-    /// The specification's struct's name, for its literal.
+    /// The specification's struct's name.
     name: String,
+    /// Its path from the file's root, for its literal.
+    path: String,
     fields: Vec<(String, syn::Type)>,
     /// Each invariant's predicate.
     invariants: BTreeMap<String, syn::ExprClosure>,
@@ -101,10 +110,14 @@ impl<'a> Replay<'a> {
         let mut fields = Vec::new();
         let mut invariants = BTreeMap::new();
         let mut actions = BTreeMap::new();
-        let mut ty = name.clone();
-        for item in &src.items {
+        let mut items = Vec::new();
+        walk(&src.items, "", &mut items);
+        let mut ty = None;
+        let mut path = None;
+        for (at, item) in &items {
             match item {
                 syn::Item::Struct(s) if s.ident == name => {
+                    path = Some(format!("{at}{name}"));
                     for f in &s.fields {
                         let Some(id) = &f.ident else {
                             return Err(format!("{name} has a field of no name"));
@@ -137,20 +150,21 @@ impl<'a> Replay<'a> {
                     if let syn::ReturnType::Type(_, t) = &f.sig.output
                         && let Some(arg) = first_arg(t)
                     {
-                        ty = arg.to_token_stream().to_string();
+                        ty = Some(format!("{at}{}", arg.to_token_stream()));
                     }
                 }
                 _ => {}
             }
         }
-        if fields.is_empty() {
+        let Some(path) = path else {
             return Err(format!("{}: no struct {name} in its file", model.name));
-        }
+        };
         Ok(Replay {
-            src,
+            items,
             model,
-            ty,
+            ty: ty.unwrap_or_else(|| path.clone()),
             name,
+            path,
             fields,
             invariants,
             actions,
@@ -252,7 +266,7 @@ impl<'a> Replay<'a> {
             };
             parts.push(format!("{f}: {v}"));
         }
-        Ok(format!("{} {{ {} }}", self.name, parts.join(", ")))
+        Ok(format!("{} {{ {} }}", self.path, parts.join(", ")))
     }
 
     fn assert_state(&self, body: &mut String, state: &Json, when: &str) -> Result<(), String> {
@@ -288,8 +302,11 @@ impl<'a> Replay<'a> {
     }
 
     fn param_names(&self, action: &str) -> Vec<String> {
-        for item in &self.src.items {
+        for (_, item) in &self.items {
             let syn::Item::Impl(i) = item else { continue };
+            if type_name(&i.self_ty).as_deref() != Some(&self.name) {
+                continue;
+            }
             for it in &i.items {
                 if let syn::ImplItem::Fn(f) = it
                     && f.sig.ident == action
@@ -430,15 +447,18 @@ impl<'a> Replay<'a> {
                     m[0].as_str().unwrap_or_default(),
                     m[1].as_str().unwrap_or_default(),
                 );
-                format!("{sort}({name:?})")
+                format!("{}({name:?})", self.qualified(sort))
             }
             _ if items("variant").is_some() => {
                 let x = items("variant").unwrap();
                 let tag = x[0].as_str().unwrap_or_default();
                 let of = x[1].as_array().cloned().unwrap_or_default();
-                let types: Vec<syn::Type> = match outer.as_deref() {
-                    Some("Option") => vec![arg(0)?],
-                    Some("Result") => vec![if tag == "Ok" { arg(0)? } else { arg(1)? }],
+                let (enum_path, types): (String, Vec<syn::Type>) = match outer.as_deref() {
+                    Some("Option") => (String::new(), vec![arg(0)?]),
+                    Some("Result") => (
+                        String::new(),
+                        vec![if tag == "Ok" { arg(0)? } else { arg(1)? }],
+                    ),
                     Some(e) => self.variant_fields(e, tag)?,
                     None => return Err(format!("a variant of type {}", ty.to_token_stream())),
                 };
@@ -449,8 +469,7 @@ impl<'a> Replay<'a> {
                     .collect::<Result<Vec<_>, _>>()?;
                 let head = match outer.as_deref() {
                     Some("Option" | "Result") => tag.to_string(),
-                    Some(e) => format!("{e}::{tag}"),
-                    None => unreachable!(),
+                    _ => format!("{enum_path}::{tag}"),
                 };
                 if xs.is_empty() {
                     head
@@ -465,7 +484,7 @@ impl<'a> Replay<'a> {
     /// A type alias of the file, resolved.
     fn resolve(&self, ty: &syn::Type) -> syn::Type {
         if let Some(n) = type_name(ty) {
-            for item in &self.src.items {
+            for (_, item) in &self.items {
                 if let syn::Item::Type(t) = item
                     && t.ident == n
                     && t.generics.params.is_empty()
@@ -477,8 +496,13 @@ impl<'a> Replay<'a> {
         ty.clone()
     }
 
-    fn variant_fields(&self, enum_name: &str, tag: &str) -> Result<Vec<syn::Type>, String> {
-        for item in &self.src.items {
+    /// An enum's variant's fields, and the enum's path from the file's root.
+    fn variant_fields(
+        &self,
+        enum_name: &str,
+        tag: &str,
+    ) -> Result<(String, Vec<syn::Type>), String> {
+        for (at, item) in &self.items {
             if let syn::Item::Enum(e) = item
                 && e.ident == enum_name
             {
@@ -487,7 +511,10 @@ impl<'a> Replay<'a> {
                     .iter()
                     .find(|v| v.ident == tag)
                     .ok_or_else(|| format!("{enum_name} has no variant {tag}"))?;
-                return Ok(v.fields.iter().map(|f| f.ty.clone()).collect());
+                return Ok((
+                    format!("{at}{enum_name}"),
+                    v.fields.iter().map(|f| f.ty.clone()).collect(),
+                ));
             }
         }
         Err(format!("no enum {enum_name} in the file"))
@@ -586,4 +613,29 @@ fn first_arg(ty: &syn::Type) -> Option<syn::Type> {
 /// An IR value as `tanny check --json` writes one.
 fn ir_json(v: &Value) -> Json {
     serde_json::to_value(v).unwrap_or(Json::Null)
+}
+
+impl Replay<'_> {
+    /// A struct's name, with its path from the file's root.
+    fn qualified(&self, name: &str) -> String {
+        self.items
+            .iter()
+            .find_map(|(at, item)| match item {
+                syn::Item::Struct(s) if s.ident == name => Some(format!("{at}{name}")),
+                _ => None,
+            })
+            .unwrap_or_else(|| name.to_string())
+    }
+}
+
+/// The items of `items` and of their inline modules, each with its path.
+fn walk<'a>(items: &'a [syn::Item], at: &str, out: &mut Vec<(String, &'a syn::Item)>) {
+    for item in items {
+        out.push((at.to_string(), item));
+        if let syn::Item::Mod(m) = item
+            && let Some((_, inner)) = &m.content
+        {
+            walk(inner, &format!("{at}{}::", m.ident), out);
+        }
+    }
 }
