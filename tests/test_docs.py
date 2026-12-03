@@ -18,7 +18,13 @@ from temporal_typing.__main__ import main
 from temporal_typing.frontend import load
 
 ROOT = Path(__file__).resolve().parent.parent
-DOCS = [ROOT / "README.md", ROOT / "docs" / "guide.md", ROOT / "docs" / "semantics.md", ROOT / "docs" / "checker.md"]
+DOCS = [
+    ROOT / "README.md",
+    ROOT / "docs" / "guide.md",
+    ROOT / "docs" / "semantics.md",
+    ROOT / "docs" / "checker.md",
+    ROOT / "docs" / "languages" / "python.md",
+]
 LAZY = __future__.annotations.compiler_flag  # a fragment may name what a later one defines, as code under this future import may
 BLOCK = re.compile(r"^```(\w*)\n(.*?)^```", re.S | re.M)
 

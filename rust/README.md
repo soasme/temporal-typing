@@ -57,62 +57,14 @@ $ tanny check hour_clock.json
 PASS examples/hour_clock.rs::hour_clock_model  12 states
 ```
 
-## What a declaration is
-
-| Rust | Meaning |
-| --- | --- |
-| `#[derive(Spec)]` on a struct | a specification, whose fields are `#[state]`, `#[constant]` or `#[ghost]` |
-| `#[spec(name = clause(\|s\| ...), ...)]` on its impl | the clauses: `assume`, `init`, `invariant`, `action_invariant`, `property`, `fairness` |
-| `#[action(pred?)]` on a method | an action: its body is the transition, and must conform to `pred` |
-| `#[action(pred)] fn name(&mut self, p: P);` | an action with no body: `pred` is the transition |
-| `#[requires]`, `#[ensures]`, `#[modifies(a, b)]` | the guard, an obligation of each step, the frame |
-| `#[pure]` on a method | an operator predicates may call |
-| `#[refines]` on a method returning another specification | a refinement mapping, as a struct literal |
-| `#[contract(requires = \|..\| .., ensures = \|result, ..\| ..)]` on a function | a function contract |
-| `#[such_that(\|x\| ...)] type Positive = i64;` | `i64`, narrowed to the values the predicate holds of |
-| `#[model_value] struct Proc(pub &'static str);`, `Proc("p1")` | a model value of a sort |
-| `pub fn m() -> Model<Spec> { Model::new()... }` | a finite model: `.constant`, `.domain::<T>(values)`, `.actions`, `.invariants`, `.properties`, `.state_constraint`, `.action_constraint`, `.check_deadlock` |
-| `Model::contract(f).domain::<T>(values)` | a finite model of a function's contract |
-
-A predicate is a closure: its first parameter is the state, and the rest
-bind the action's parameters by name (`_amount` binds `amount`). `#[ensures]`
-binds `result`. `prime(e)` is `e` after the step, `unchanged(e)` is
-`prime(e) == e`, and `enabled(s.action(args))` is whether the action may be
-taken. `always`, `eventually`, `leads_to`, `weak_fairness(s.action(..))` and
-`strong_fairness` are the temporal operators. `symmetry(set)` marks a constant
-whose model values are interchangeable. A domain is keyed by its type as
-written: `.domain::<Positive>([1, 2, 3])`; a `bool`, a fieldless enum and an
-`Option` of these need none.
-
-## Rust's meaning
-
-The front-end gives each construct Rust's meaning and refuses, as
-`unsupported`, what a checker cannot give that meaning:
-
-- An integer has its type's range. Arithmetic past it is a failure, as
-  rustc's overflow check in a debug build. `/` and `%` truncate;
-  `rem_euclid` does not. `as` between integers wraps, as do `wrapping_add`
-  and the like; `checked_add` and the like give an `Option`, and
-  `saturating_add` and the like clamp. A float is refused. Tanny checks the
-  bounds of 32-bit integers only: a wider bound is no check there.
-- `==` compares values. `Vec`, `BTreeSet`, `BTreeMap`, tuples, `Option`,
-  `String` and enums are values; `HashSet` and `HashMap` hold the same
-  values with no order.
-- A `BTreeSet` of integers iterates in order. A set of model values, or a
-  `HashSet`, has no order a checker keeps: what is made of iterating one is
-  refused unless the order cannot change it, as a count, a sum or `all`.
-- `xs[i]` and a slice out of range are failures, as is `unwrap` of `None`.
-- `panic!`, `unreachable!` and the like are failures; `assert!` and
-  `assert_eq!` are assertions.
-- An action returning `Result` is not taken where it returns `Err`, which
-  it must do before it changes the state. `Ok(v)` returns `v`.
-- A `&mut` reference, a recursive function, and a pattern that binds inside
-  a variant's field are refused.
+The declarations, and the meaning each construct has, are in
+[docs/languages/rust.md](../docs/languages/rust.md).
 
 ## The bodies as rustc compiles them
 
-A body's meaning is the compiler's, not the front-end's: the front-end reads the specification from source, as above, and each action's,
-operator's and function's body from rustc's MIR of it, which
+A body's meaning is the compiler's, not the front-end's: the front-end
+reads the specification from source, and each action's, operator's and
+function's body from rustc's MIR of it, which
 [Charon](https://github.com/AeneasVerif/charon) writes. Types, method
 calls, `match`, `?`, overflow and bounds checks are what rustc made of
 them. A reference is the place it borrows, which the borrow checker makes
@@ -129,9 +81,10 @@ Charon must be at commit `64152f2`, on `PATH` or named by `CHARON`. It
 compiles the cargo package of the current directory, as `cargo build` does
 with the arguments after `--`, and a body it did not compile is refused.
 With `--source`, the front-end reads the bodies as written instead, and
-gives them the meaning above itself, with no Charon: quicker, and the
-compiler's meaning only as far as the front-end agrees with it, which
-`make rust-fuzz` tests.
+gives them the meaning in
+[docs/languages/rust.md](../docs/languages/rust.md) itself, with no Charon:
+quicker, and the compiler's meaning only as far as the front-end agrees
+with it, which `make rust-fuzz` tests.
 
 Only the build of the verification reads MIR: `cargo build` and `cargo
 test` are as they were.
