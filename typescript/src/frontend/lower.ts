@@ -636,8 +636,11 @@ export class Lower {
     const t = node.operatorToken.kind;
     const l = (): Expr => this.expr(node.left, sc);
     const r = (): Expr => this.expr(node.right, sc);
+    // a side TypeScript knows is never evaluated, in a branch it knows is dead
+    const dead = (e: ts.Expression): boolean => (this.typeOf(e).flags & ts.TypeFlags.Never) !== 0;
     const ints = (): void => {
       for (const side of [node.left, node.right]) {
+        if (dead(side)) continue;
         const k = this.kind(side);
         if (k !== "int" && k !== "bigint") refuse("unsupported", side, `${ts.tokenToString(t)} is supported of integers only`);
       }
@@ -679,7 +682,7 @@ export class Lower {
         const none = (e: ts.Expression): boolean => this.types.isNone(this.typeOf(e));
         // a comparison with undefined is one of identity whatever the other side is
         for (const side of none(node.left) || none(node.right) ? [] : [node.left, node.right]) {
-          if (!this.types.byValue(this.typeOf(side)))
+          if (!dead(side) && !this.types.byValue(this.typeOf(side)))
             refuse("unsupported", side, "=== compares arrays, sets and maps by reference; compare them with equal(a, b)");
         }
         return op(t === ts.SyntaxKind.EqualsEqualsEqualsToken ? "eq" : "ne", l(), r());

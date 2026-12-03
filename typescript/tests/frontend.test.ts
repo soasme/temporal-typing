@@ -128,6 +128,9 @@ describe("conditions", () => {
     // tsc narrows x to never in the branch; the front-end lowers it as number
     const doc = body("number | undefined", "undefined", "this.x = undefined; if (this.x !== undefined) { this.x = this.x + 1; }");
     assert.equal(stmts(doc).length, 2);
+    // where o is undefined, `o ?? 2` is never evaluated: tsc types it never
+    const and = body("number | undefined", "undefined", "this.x = 1; const b = this.x === undefined && 3 !== (this.x ?? 2 + 1);");
+    assert.equal(stmts(and).length, 2);
   });
 
   it("a number as a condition is a comparison with 0", () => {
