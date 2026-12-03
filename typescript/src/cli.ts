@@ -54,4 +54,5 @@ if (paths.length === 0 || args.includes("--help") || args.includes("-h")) {
 const doc = load(paths);
 if (ir) console.log(toJson(doc));
 else for (const line of summary(doc, quiet)) console.log(line);
-process.exit(doc.diagnostics.some((d) => d.severity === "error") ? 1 : 0);
+// not process.exit: a pipe is written asynchronously, and exiting would cut a long document short
+process.exitCode = doc.diagnostics.some((d) => d.severity === "error") ? 1 : 0;

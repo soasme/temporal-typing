@@ -1,6 +1,7 @@
 /** The examples read without a diagnostic, run as ordinary TypeScript, and say which verdict a checker owes them. */
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -110,5 +111,26 @@ describe("README", () => {
     const doc = load(files);
     assert.deepEqual(doc.diagnostics, []);
     assert.ok(doc.models.length > 0);
+  });
+});
+
+describe("the command", () => {
+  it("writes a document longer than a pipe's buffer whole", () => {
+    // 80 specifications: some 200 KiB of IR, past the 64 KiB a pipe takes at once
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "temporal-typing-cli-"));
+    const specs = Array.from(
+      { length: 80 },
+      (_, i) => `@spec({ start: init((s: C${i}) => s.x === 0), small: invariant((s: C${i}) => s.x < 5) })
+export class C${i} { x: State<number> = 0; @action() tick(): void { this.x = (this.x + 1) % 3; } }
+export const m${i} = new Model(C${i});`,
+    );
+    const file = path.join(dir, "many.ts");
+    fs.writeFileSync(file, `import { action, init, invariant, Model, spec, type State } from "temporal-typing";\n${specs.join("\n")}\n`);
+    const cli = path.join(ROOT, "dist", "src", "cli.js");
+    const out = spawnSync(process.execPath, [cli, "--ir", file], { encoding: "utf8", maxBuffer: 1 << 26 });
+    fs.rmSync(dir, { recursive: true });
+    assert.equal(out.status, 0, out.stderr);
+    assert.ok(out.stdout.length > 1 << 16, `${out.stdout.length} characters`);
+    assert.equal(JSON.parse(out.stdout).models.length, 80);
   });
 });
