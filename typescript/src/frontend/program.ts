@@ -1,0 +1,171 @@
+/** Source files as one TypeScript program, the library's names in it, and diagnostics. */
+
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+import { type At, type Code, type Diagnostic, WARNINGS } from "./ir.js";
+
+/** The declarations' file, which every specification imports as `temporal-typing`. */
+const LIBRARY = (() => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  for (const candidate of [path.join(here, "..", "index.d.ts"), path.join(here, "..", "index.ts")]) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  throw new Error(`temporal-typing: cannot find its own declarations next to ${here}`);
+})();
+
+/** What refuses a unit: a diagnostic at a node. */
+export class Refused extends Error {
+  constructor(
+    readonly code: Code,
+    readonly node: ts.Node,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export function refuse(code: Code, node: ts.Node, message: string): never {
+  throw new Refused(code, node, message);
+}
+
+/** The `.ts` files the paths name, directories searched, in a stable order. */
+export function files(paths: readonly string[]): string[] {
+  const out: string[] = [];
+  const walk = (p: string): void => {
+    const stat = fs.statSync(p, { throwIfNoEntry: false });
+    if (stat === undefined) {
+      out.push(p);
+    } else if (stat.isDirectory()) {
+      for (const name of fs.readdirSync(p).sort()) {
+        if (name === "node_modules" || name.startsWith(".")) continue;
+        walk(path.join(p, name));
+      }
+    } else if (/\.(c|m)?tsx?$/.test(p) && !/\.d\.(c|m)?ts$/.test(p)) {
+      out.push(p);
+    } else if (paths.includes(p)) {
+      out.push(p);
+    }
+  };
+  for (const p of paths) walk(p);
+  return [...new Set(out)];
+}
+
+export class Program {
+  readonly program: ts.Program;
+  readonly checker: ts.TypeChecker;
+  readonly files: string[];
+  readonly diagnostics: { d: Diagnostic; unit: string | null }[] = [];
+  /** The module name of each file: its path from the files' common directory, without extension. */
+  private readonly modules = new Map<string, string>();
+
+  constructor(paths: readonly string[]) {
+    this.files = files(paths);
+    const options: ts.CompilerOptions = {
+      target: ts.ScriptTarget.ES2024,
+      lib: ["lib.es2024.d.ts", "lib.esnext.collection.d.ts"],
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      strict: true,
+      noEmit: true,
+      skipLibCheck: true,
+      types: [],
+      paths: { "temporal-typing": [LIBRARY] },
+    };
+    this.program = ts.createProgram(this.files, options);
+    this.checker = this.program.getTypeChecker();
+    const common = commonDirectory(this.files.map((f) => path.resolve(f)));
+    for (const f of this.files) {
+      const rel = path.relative(common, path.resolve(f)).replace(/\.(c|m)?tsx?$/, "");
+      this.modules.set(path.resolve(f), rel.split(path.sep).join("."));
+    }
+    for (const f of this.files) {
+      const source = this.program.getSourceFile(f);
+      if (source === undefined) {
+        this.add(null, "syntax-error", [this.fileIndex(f), 1, 1], `cannot read ${f}`);
+        continue;
+      }
+      const found = [...this.program.getSyntacticDiagnostics(source), ...this.program.getSemanticDiagnostics(source)];
+      for (const d of found) {
+        const { line, character } = source.getLineAndCharacterOfPosition(d.start ?? 0);
+        const message = ts.flattenDiagnosticMessageText(d.messageText, " ");
+        this.add(null, "syntax-error", [this.fileIndex(f), line + 1, character + 1], `TS${d.code}: ${message}`);
+      }
+    }
+  }
+
+  sources(): ts.SourceFile[] {
+    return this.files.map((f) => this.program.getSourceFile(f)).filter((s): s is ts.SourceFile => s !== undefined);
+  }
+
+  fileIndex(file: string): number {
+    const resolved = path.resolve(file);
+    const i = this.files.findIndex((f) => path.resolve(f) === resolved);
+    if (i >= 0) return i;
+    this.files.push(path.relative(process.cwd(), resolved));
+    return this.files.length - 1;
+  }
+
+  at(node: ts.Node): At {
+    const source = node.getSourceFile();
+    const { line, character } = source.getLineAndCharacterOfPosition(node.getStart());
+    return [this.fileIndex(source.fileName), line + 1, character + 1];
+  }
+
+  /** The dotted module name of a file. */
+  module(source: ts.SourceFile): string {
+    const resolved = path.resolve(source.fileName);
+    return this.modules.get(resolved) ?? path.basename(resolved).replace(/\.(c|m)?tsx?$/, "");
+  }
+
+  add(unit: string | null, code: Code, at: At, message: string): void {
+    const severity = WARNINGS.has(code) ? "warning" : "error";
+    if (this.diagnostics.some((x) => x.unit === unit && x.d.code === code && x.d.message === message && x.d.at.join() === at.join()))
+      return;
+    this.diagnostics.push({ d: { code, severity, at, message }, unit });
+  }
+
+  refused(unit: string | null, e: Refused): void {
+    this.add(unit, e.code, this.at(e.node), e.message);
+  }
+
+  /** The symbol a name stands for, through imports and aliases. */
+  symbol(node: ts.Node): ts.Symbol | undefined {
+    let s = this.checker.getSymbolAtLocation(node);
+    while (s !== undefined && s.flags & ts.SymbolFlags.Alias) s = this.checker.getAliasedSymbol(s);
+    return s;
+  }
+
+  /** The library's name an expression or type name stands for, if it is one. */
+  library(node: ts.Node): string | undefined {
+    const s = this.symbol(ts.isPropertyAccessExpression(node) ? node.name : ts.isQualifiedName(node) ? node.right : node);
+    const decl = s?.declarations?.[0];
+    if (s === undefined || decl === undefined) return undefined;
+    return path.resolve(decl.getSourceFile().fileName) === path.resolve(LIBRARY) ? s.name : undefined;
+  }
+
+  /** Whether a name stands for one of JavaScript's globals, as `Math`. */
+  global(node: ts.Node): boolean {
+    const decl = this.symbol(node)?.declarations?.[0];
+    return decl !== undefined && this.program.isSourceFileDefaultLibrary(decl.getSourceFile());
+  }
+
+  /** The declaration a name stands for, in the program's own files. */
+  declaration(node: ts.Node): ts.Declaration | undefined {
+    const decl = this.symbol(node)?.declarations?.[0];
+    if (decl === undefined || path.resolve(decl.getSourceFile().fileName) === path.resolve(LIBRARY)) return undefined;
+    if (this.program.isSourceFileDefaultLibrary(decl.getSourceFile())) return undefined;
+    return decl;
+  }
+}
+
+function commonDirectory(paths: string[]): string {
+  if (paths.length === 0) return process.cwd();
+  let common = path.dirname(paths[0] as string);
+  for (const p of paths) {
+    while (!(p + path.sep).startsWith(common + path.sep) && common !== path.dirname(common)) common = path.dirname(common);
+  }
+  return common;
+}

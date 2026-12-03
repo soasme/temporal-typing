@@ -102,6 +102,8 @@ API may change before 1.0 ([ROADMAP.md](ROADMAP.md)).
 - [Guide](docs/guide.md): a tour of the declarations.
 - [Semantics](docs/semantics.md): what each declaration means in TLA⁺.
 - [Checker specification](docs/checker.md): what a checker must accept, reject, check and report.
+- [Temporal IR](docs/ir.md): the JSON document a front-end of any language gives a checker.
+- [TypeScript](typescript/README.md): the same declarations as TypeScript decorators and types, unreleased.
 - [Examples](examples/): the hour clock, DieHard, a bank account, a ring
   buffer refining a queue, mutual exclusion, a semaphore, two-phase commit
   and function contracts, each with the verdict a checker owes it.

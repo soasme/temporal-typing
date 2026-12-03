@@ -1,0 +1,114 @@
+/** The examples read without a diagnostic, run as ordinary TypeScript, and say which verdict a checker owes them. */
+
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { load } from "../src/frontend/index.js";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const EXAMPLES = path.join(ROOT, "examples");
+const VERDICT = /^ \* {5}(\w+): (PASS|FAIL [\w-]+ \w+|ERROR [\w-]+)$/;
+
+function expected(file: string): Map<string, string> {
+  const text = fs.readFileSync(file, "utf8");
+  const block = text.split(" * Expected:\n", 2)[1]?.split(" */", 1)[0] ?? "";
+  const out = new Map<string, string>();
+  for (const line of block.split("\n")) {
+    if (line.trim() === "*" || line.trim() === "") continue;
+    const m = VERDICT.exec(line);
+    assert.ok(m, `not a verdict line: ${line}`);
+    out.set(m[1] as string, m[2] as string);
+  }
+  return out;
+}
+
+const names = fs
+  .readdirSync(EXAMPLES)
+  .filter((f) => f.endsWith(".ts"))
+  .map((f) => f.slice(0, -3))
+  .sort();
+
+describe("examples", () => {
+  it("are the Python examples, ported", () => {
+    const python = fs
+      .readdirSync(path.join(ROOT, "..", "examples"))
+      .filter((f) => f.endsWith(".py"))
+      .map((f) => f.slice(0, -3))
+      .sort();
+    assert.deepEqual(names, python);
+  });
+
+  const doc = load([EXAMPLES]);
+
+  it("read without a diagnostic", () => {
+    assert.deepEqual(doc.diagnostics, []);
+  });
+
+  for (const name of names) {
+    it(`${name} states a verdict for each model`, () => {
+      const file = path.join(EXAMPLES, `${name}.ts`);
+      const models = doc.models.filter((m) => doc.files[m.at[0]] !== undefined && path.resolve(doc.files[m.at[0]] as string) === file);
+      assert.deepEqual(new Set(models.map((m) => m.name)), new Set(expected(file).keys()));
+    });
+  }
+});
+
+describe("examples run as TypeScript", () => {
+  it("DieHard's counterexample is a solution", async () => {
+    const { DieHard } = await import("../examples/die_hard.js");
+    const jugs = new DieHard();
+    for (const step of ["fillBig", "pourBigToSmall", "emptySmall", "pourBigToSmall", "fillBig", "pourBigToSmall"] as const) jugs[step]();
+    assert.equal(jugs.big, 4);
+  });
+
+  it("the ring buffer is a queue", async () => {
+    const { RingBuffer } = await import("../examples/bounded_queue.js");
+    const q = new RingBuffer<string>(3);
+    q.push("a");
+    q.push("b");
+    assert.equal(q.pop(), "a");
+    q.push("c");
+    q.push("d");
+    assert.deepEqual([q.pop(), q.pop(), q.pop()], ["b", "c", "d"]);
+  });
+
+  it("the contracts' functions compute what they promise", async () => {
+    const { integerSqrt, binarySearch, clamp } = await import("../examples/contracts.js");
+    for (let n = 0; n < 50; n++) {
+      const r = integerSqrt(n);
+      assert.ok(r * r <= n && n < (r + 1) * (r + 1));
+    }
+    assert.equal(binarySearch([1, 3, 5], 3), 1);
+    assert.equal(binarySearch([1, 3, 5], 4), undefined);
+    assert.equal(clamp(9, 0, 3), 3);
+  });
+
+  it("the semaphore's actions run", async () => {
+    const { Semaphore } = await import("../examples/semaphore.js");
+    const s = new Semaphore(2);
+    assert.equal(s.acquire(), true);
+    s.release();
+    assert.equal(s.available, 2);
+  });
+});
+
+describe("README", () => {
+  it("its TypeScript reads without a diagnostic", () => {
+    const text = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
+    const blocks = [...text.matchAll(/^```ts\n(.*?)^```/gms)].map((m) => m[1] as string);
+    assert.ok(blocks.length > 0);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tt-readme-"));
+    const files = blocks.map((b, i) => {
+      const f = path.join(dir, `block${i}.ts`);
+      fs.writeFileSync(f, b);
+      return f;
+    });
+    const doc = load(files);
+    assert.deepEqual(doc.diagnostics, []);
+    assert.ok(doc.models.length > 0);
+  });
+});

@@ -1,9 +1,9 @@
 # make check: everything a release needs except the benchmark.
 PY := uv run --quiet python
 
-.PHONY: check test typecheck lint frontend coverage fuzz bench bench-check tla build-docs deploy-docs
+.PHONY: check test typecheck lint frontend typescript coverage fuzz bench bench-check tla build-docs deploy-docs
 
-check: test typecheck lint frontend
+check: test typecheck lint frontend typescript
 
 test:
 	$(PY) -m unittest discover -s tests
@@ -19,6 +19,10 @@ lint:
 
 frontend:
 	$(PY) -m temporal_typing -q examples
+
+# the TypeScript front-end's tests, and its examples read
+typescript:
+	cd typescript && { [ -d node_modules ] || npm ci; } && npm test && node dist/src/cli.js -q examples
 
 # the branch coverage of the tests, with the lines and branches they miss
 coverage:
