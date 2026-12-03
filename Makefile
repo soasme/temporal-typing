@@ -1,9 +1,9 @@
 # make check: everything a release needs except the benchmark.
 PY := uv run --quiet python
 
-.PHONY: check test typecheck lint frontend typescript coverage fuzz bench bench-check tla build-docs deploy-docs
+.PHONY: check test typecheck lint frontend typescript rust coverage fuzz bench bench-check tla build-docs deploy-docs
 
-check: test typecheck lint frontend typescript
+check: test typecheck lint frontend typescript rust
 
 test:
 	$(PY) -m unittest discover -s tests
@@ -23,6 +23,12 @@ frontend:
 # the TypeScript front-end's tests, and its examples read
 typescript:
 	cd typescript && { [ -d node_modules ] || npm ci; } && npm test && node dist/src/cli.js -q examples
+
+# the Rust front-end's tests and lints, and its examples run and read
+rust:
+	cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+	cd rust && for e in temporal-typing/examples/*.rs; do cargo run -q --example $$(basename $$e .rs) || exit 1; done
+	cd rust && cargo run -q -p temporal-typing-frontend -- -q temporal-typing/examples
 
 # the branch coverage of the tests, with the lines and branches they miss
 coverage:

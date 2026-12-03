@@ -1,0 +1,10 @@
+[package]
+name = "temporal-typing"
+description = "Behavioural specifications for Rust, written as attributes, with the semantics of TLA+."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+temporal-typing-macros.workspace = true
