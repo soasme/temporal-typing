@@ -218,7 +218,8 @@ impl<'a> Replay<'a> {
                     "        // the invariant {failed} uses a checker's primitive: the states are replayed\n"
                 )),
             },
-            "runtime" => {
+            // a failed assert! is a panic, as any other runtime failure
+            "runtime" | "assertion" => {
                 let params = self
                     .actions
                     .get(failed)
