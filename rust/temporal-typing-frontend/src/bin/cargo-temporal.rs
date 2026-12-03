@@ -48,7 +48,7 @@ fn main() -> ExitCode {
         Err(e) => return fail(&e),
     };
     let mut doc = load(&paths);
-    mir::apply_all(&mut doc, &data);
+    mir::apply(&mut doc, &data);
     let dir = std::env::temp_dir().join(format!("cargo-temporal-{}", std::process::id()));
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return fail(&e.to_string());

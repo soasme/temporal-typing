@@ -2,7 +2,8 @@
 
 Behavioural specifications for Rust, written as attributes, with the semantics
 of TLA⁺ ([docs/semantics.md](../docs/semantics.md)). The front-end reads them
-from source, never running it, and writes each model as a
+from source and each body as rustc compiles it, never running it, and writes
+each model as a
 [Temporal IR](../docs/ir.md) document that a checker, such as Tanny, checks.
 
 This is version 0.1, before 1.0: the API and the IR may change.
@@ -38,16 +39,21 @@ state does not have, or compares an `u32` with a `bool`, is a compile error
 at its place. The workspace has three crates: `temporal-typing`, the
 attributes and the `Model` builder; `temporal-typing-macros`, which they are
 made of; and `temporal-typing-frontend`, the front-end and its command
-`temporal-typing`. From a checkout, read a file:
+`temporal-typing`. The front-end reads each body as rustc's MIR of it, which
+[Charon](https://github.com/AeneasVerif/charon) writes; `make charon` builds
+Charon into `build/charon`. From a checkout, read an example:
 
 ```
-$ cd rust
-$ cargo run -q -p temporal-typing-frontend -- temporal-typing/examples/hour_clock.rs
-temporal-typing/examples/hour_clock.rs:25: hour_clock_model: HourClock; 1 action; invariants type_ok
+$ make charon
+$ cd rust/temporal-typing
+$ export CHARON=$PWD/../../build/charon/charon
+$ cargo run -q -p temporal-typing-frontend -- examples/hour_clock.rs -- --example hour_clock
+examples/hour_clock.rs:25: hour_clock_model: HourClock; 1 action; invariants type_ok
 1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
-$ cargo run -q -p temporal-typing-frontend -- --ir temporal-typing/examples/hour_clock.rs > hour_clock.json
+1 body is rustc's MIR
+$ cargo run -q -p temporal-typing-frontend -- --ir examples/hour_clock.rs -- --example hour_clock > hour_clock.json
 $ tanny check hour_clock.json
-PASS temporal-typing/examples/hour_clock.rs::hour_clock_model  12 states
+PASS examples/hour_clock.rs::hour_clock_model  12 states
 ```
 
 ## What a declaration is
@@ -104,8 +110,7 @@ The front-end gives each construct Rust's meaning and refuses, as
 
 ## The bodies as rustc compiles them
 
-With `--mir`, a body's meaning is the compiler's, not the front-end's: the
-front-end reads the specification from source, as above, and each action's,
+A body's meaning is the compiler's, not the front-end's: the front-end reads the specification from source, as above, and each action's,
 operator's and function's body from rustc's MIR of it, which
 [Charon](https://github.com/AeneasVerif/charon) writes. Types, method
 calls, `match`, `?`, overflow and bounds checks are what rustc made of
@@ -119,17 +124,13 @@ documented meaning, and a call of any other function of it is refused. As
 from source, what iterating a set of other than integers, or a map's
 values, gives in an order is refused.
 
-`--mir` needs Charon at commit `64152f2` on `PATH` (or `CHARON` naming it),
-and compiles the cargo package of the current directory, as `cargo build`
-does with the arguments after `--`:
-
-```
-$ cd rust/temporal-typing
-$ cargo run -q -p temporal-typing-frontend -- --mir examples/hour_clock.rs -- --example hour_clock
-examples/hour_clock.rs:25: hour_clock_model: HourClock; 1 action; invariants type_ok
-1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
-1 body is rustc's MIR
-```
+Charon must be at commit `64152f2`, on `PATH` or named by `CHARON`. It
+compiles the cargo package of the current directory, as `cargo build` does
+with the arguments after `--`, and a body it did not compile is refused.
+With `--source`, the front-end reads the bodies as written instead, and
+gives them the meaning above itself, with no Charon: quicker, and the
+compiler's meaning only as far as the front-end agrees with it, which
+`make rust-fuzz` tests.
 
 Only the build of the verification reads MIR: `cargo build` and `cargo
 test` are as they were.
@@ -157,7 +158,7 @@ an argument of its domain:
 
 ```
 $ cd rust/temporal-typing
-$ cargo run -q -p temporal-typing-frontend -- --ir examples/die_hard.rs > die_hard.json
+$ cargo run -q -p temporal-typing-frontend -- --ir examples/die_hard.rs -- --example die_hard > die_hard.json
 $ tanny check --json die_hard.json > verdicts.json
 $ cargo run -q -p temporal-typing-frontend -- --playback verdicts.json examples/die_hard.rs
 temporal-typing: not replayed: examples/die_hard.rs::spec_model: fill_big is not an action with a body: its step is not replayed

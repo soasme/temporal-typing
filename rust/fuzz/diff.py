@@ -6,10 +6,10 @@ calling the methods as Rust runs them, a panic a runtime failure. The
 front-end reads the same file, and a checker checks the IR: its verdict must
 be one the program found, and a PASS must count the states it counted.
 
-    python3 rust/fuzz/diff.py --tanny PATH [--runs 20] [--seed 1] [--specs 40] [--mir] [--playback] [--work DIR]
+    python3 rust/fuzz/diff.py --tanny PATH [--runs 20] [--seed 1] [--specs 40] [--source] [--playback] [--work DIR]
 
-With --mir, the front-end reads the bodies as rustc's MIR of them, which
-Charon (CHARON, else charon) writes. With --playback, each failure tanny
+The front-end reads the bodies as rustc's MIR of them, which Charon
+(CHARON, else charon) writes; with --source, as written. With --playback, each failure tanny
 finds is played back on the code as a test, which must pass: the
 counterexample's every state is one Rust reaches. --work keeps each run's
 crate and IR.
@@ -400,7 +400,7 @@ def run(
     work: Path,
     beyond: list[str],
     tally: Counter[str],
-    mir: bool = False,
+    source: bool = False,
     replay: bool = False,
 ) -> list[str]:
     rng = random.Random(seed)
@@ -423,17 +423,10 @@ def run(
     if ran.returncode != 0:
         i = len(reference)
         return [f"seed {seed}: the program stops at model{i} ({ran.returncode}): {ran.stderr[-500:]}\n{spec_text(src, i)}"]
-    if mir:
-        frontend = subprocess.run([str(FRONTEND), "--ir", "--mir", "src/main.rs"], cwd=crate, capture_output=True, text=True)
-        if frontend.returncode == 2:
-            return [f"seed {seed}: Charon refuses the program: {frontend.stderr[-3000:]}"]
-    else:
-        frontend = subprocess.run(
-            ["cargo", "run", "-q", "-p", "temporal-typing-frontend", "--", "--ir", str(main)],
-            cwd=RUST,
-            capture_output=True,
-            text=True,
-        )
+    read = [str(FRONTEND), "--ir", *(["--source"] if source else []), "src/main.rs"]
+    frontend = subprocess.run(read, cwd=crate, capture_output=True, text=True)
+    if frontend.returncode == 2:
+        return [f"seed {seed}: Charon refuses the program: {frontend.stderr[-3000:]}"]
     doc = json.loads(frontend.stdout)
     problems = []
     for d in doc["diagnostics"]:
@@ -503,19 +496,18 @@ def main() -> int:
     ap.add_argument("--runs", type=int, default=20)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--specs", type=int, default=40)
-    ap.add_argument("--mir", action="store_true", help="read the bodies as rustc's MIR, which Charon writes")
+    ap.add_argument("--source", action="store_true", help="read the bodies as written, not as rustc's MIR")
     ap.add_argument("--work", help="the directory to write each run's crate and IR in, kept after")
     ap.add_argument("--playback", action="store_true", help="replay each failure on the code, as a test")
     args = ap.parse_args()
-    if args.mir or args.playback:
-        subprocess.run(["cargo", "build", "-q", "-p", "temporal-typing-frontend"], cwd=RUST, check=True)
+    subprocess.run(["cargo", "build", "-q", "-p", "temporal-typing-frontend"], cwd=RUST, check=True)
     problems: list[str] = []
     beyond: list[str] = []
     tally: Counter[str] = Counter()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(args.work) if args.work else Path(tmp)
         for r in range(args.runs):
-            found = run(args.tanny, args.seed + r, args.specs, work, beyond, tally, args.mir, args.playback)
+            found = run(args.tanny, args.seed + r, args.specs, work, beyond, tally, args.source, args.playback)
             for p in found:
                 print(p, "\n", flush=True)
             problems += found

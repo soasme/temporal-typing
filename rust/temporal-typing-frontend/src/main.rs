@@ -1,12 +1,14 @@
-//! temporal-typing [--ir] [-q] [--mir | --llbc FILE] PATH ... [-- CARGO_ARGS]
+//! temporal-typing [--ir] [-q] [--source | --llbc FILE] PATH ... [-- CARGO_ARGS]
 //! temporal-typing --playback VERDICTS PATH ...
 //!
 //! Read the Rust files and directories given, print every diagnostic and a
 //! line for each model saying what a checker would check of it; with --ir,
-//! print the Temporal IR document instead. With --mir, the bodies are
-//! rustc's MIR of them: Charon (CHARON, else `charon`) compiles the cargo
-//! package of the current directory, `cargo build CARGO_ARGS`. With --llbc,
-//! Charon already wrote it to FILE. Exits 1 when there is an error.
+//! print the Temporal IR document instead. The bodies are rustc's MIR of
+//! them: Charon (CHARON, else `charon`) compiles the cargo package of the
+//! current directory, `cargo build CARGO_ARGS`, and a body it did not
+//! compile is refused. With --llbc, Charon already wrote it to FILE. With
+//! --source, the bodies are read as written, with no Charon. Exits 1 when
+//! there is an error.
 //!
 //! With --playback, print a test module replaying each failure of
 //! VERDICTS, as `tanny check --json` writes them, on the code: to append to
@@ -107,7 +109,7 @@ fn main() -> ExitCode {
         Some(i) => (all[..i].to_vec(), all[i + 1..].to_vec()),
         None => (all, Vec::new()),
     };
-    let mir = args.iter().any(|a| a == "--mir");
+    let source = args.iter().any(|a| a == "--source");
     let ir = args.iter().any(|a| a == "--ir");
     let quiet = args.iter().any(|a| a == "-q" || a == "--quiet");
     let value_of = |flag: &str| {
@@ -132,7 +134,7 @@ fn main() -> ExitCode {
     }
     if paths.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
         println!(
-            "usage: temporal-typing [--ir] [-q] [--mir | --llbc FILE] PATH ... [-- CARGO_ARGS]\n       temporal-typing --playback VERDICTS PATH ..."
+            "usage: temporal-typing [--ir] [-q] [--source | --llbc FILE] PATH ... [-- CARGO_ARGS]\n       temporal-typing --playback VERDICTS PATH ..."
         );
         return if paths.is_empty() {
             ExitCode::from(2)
@@ -142,10 +144,12 @@ fn main() -> ExitCode {
     }
     let mut doc = load(&paths);
     let mut from_mir = None;
-    let data = match (mir, llbc) {
-        (true, _) => Some(temporal_typing_frontend::mir::compile(&cargo)),
+    let data = match (source, llbc) {
+        (true, _) => None,
         (false, Some(llbc)) => Some(temporal_typing_frontend::mir::read(&llbc)),
-        (false, None) => None,
+        (false, None) => Some(temporal_typing_frontend::mir::compile(&cargo).map_err(|e| {
+            format!("{e}\nCharon at commit 64152f2 (`make charon`) compiles the bodies; --source reads them as written")
+        })),
     };
     if let Some(data) = data {
         match data {

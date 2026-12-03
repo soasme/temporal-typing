@@ -381,3 +381,36 @@ fn cargo_temporal_checks_the_package_s_mir() {
     );
     assert!(text.contains("no MIR of it"), "{text}");
 }
+
+/// The bodies are rustc's MIR unless --source: with no Charon, the command
+/// refuses, naming both ways, and does not read the source's meaning.
+#[test]
+fn with_no_charon_the_bodies_are_refused_unless_read_as_written() {
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_temporal-typing"))
+            .args(args)
+            .env("CHARON", "/no/charon")
+            .current_dir(root().join("temporal-typing"))
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let (code, stdout, stderr) = run(&["examples/hour_clock.rs"]);
+    assert_eq!(code, Some(2), "{stdout}");
+    assert!(stdout.is_empty(), "{stdout}");
+    assert!(
+        stderr.contains("make charon") && stderr.contains("--source"),
+        "{stderr}"
+    );
+    let (code, stdout, _) = run(&["--source", "examples/hour_clock.rs"]);
+    assert_eq!(code, Some(0), "{stdout}");
+    assert!(
+        stdout.contains("hour_clock_model: HourClock; 1 action"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("MIR"), "{stdout}");
+}

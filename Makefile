@@ -28,7 +28,7 @@ typescript:
 rust:
 	cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 	cd rust && for e in temporal-typing/examples/*.rs; do cargo run -q --example $$(basename $$e .rs) || exit 1; done
-	cd rust && cargo run -q -p temporal-typing-frontend -- -q temporal-typing/examples
+	cd rust && cargo run -q -p temporal-typing-frontend -- -q --source temporal-typing/examples
 
 # the branch coverage of the tests, with the lines and branches they miss
 coverage:
@@ -39,16 +39,16 @@ fuzz:
 	$(PY) fuzz/mutate.py --rounds 3000 --seed 1 --execute
 	$(PY) fuzz/values.py --rounds 20000 --seed 1
 
-# random Rust specifications, explored as rustc runs them and checked by TANNY through the IR
+# random Rust specifications, explored as rustc runs them, read from source and checked by TANNY through the IR
 TANNY ?= tanny
 rust-fuzz:
-	python3 rust/fuzz/diff.py --tanny $(TANNY) --runs 20 --seed 1 --playback
+	python3 rust/fuzz/diff.py --tanny $(TANNY) --runs 20 --seed 1 --source --playback
 
 # the Rust examples, tests/mir and random specifications with their bodies as rustc's MIR, which CHARON writes, checked by TANNY
 CHARON ?= charon
 rust-mir:
 	cd rust && CHARON=$(CHARON) TANNY=$(TANNY) cargo test -p temporal-typing-frontend --test examples
-	CHARON=$(CHARON) python3 rust/fuzz/diff.py --tanny $(TANNY) --runs 5 --seed 1 --mir --playback
+	CHARON=$(CHARON) python3 rust/fuzz/diff.py --tanny $(TANNY) --runs 5 --seed 1 --playback
 
 # Charon at the commit the Rust front-end reads rustc's MIR of, built into
 # build/charon with the nightly Rust it needs, which it runs with too

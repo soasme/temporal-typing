@@ -68,20 +68,11 @@ pub fn read(path: &FsPath) -> Result<CrateData, String> {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Replace each body of `doc` that `data` has rustc's MIR of with that MIR,
-/// lowered; refuse, with a diagnostic, a body the lowering cannot give its
-/// meaning. Returns how many bodies were replaced.
+/// Replace each body of `doc` with rustc's MIR of it in `data`, lowered.
+/// Refuse, with a diagnostic, a body the lowering cannot give its meaning,
+/// and a body of no MIR, which Charon did not compile: no model is checked
+/// of the source's meaning of a body. Returns how many bodies were replaced.
 pub fn apply(doc: &mut Document, data: &CrateData) -> usize {
-    replace(doc, data, false)
-}
-
-/// As `apply`, and a body of no MIR, which Charon did not compile, is
-/// refused: no model is checked of the source's meaning of a body.
-pub fn apply_all(doc: &mut Document, data: &CrateData) -> usize {
-    replace(doc, data, true)
-}
-
-fn replace(doc: &mut Document, data: &CrateData, all: bool) -> usize {
     let k = &data.translated;
     let fmt = k.into_fmt();
     let decl = |file: &str, line: usize| -> Option<&FunDecl> {
@@ -120,9 +111,7 @@ fn replace(doc: &mut Document, data: &CrateData, all: bool) -> usize {
                 continue;
             }
             let Some(f) = decl(&files[a.at.0], a.at.1) else {
-                if all {
-                    diagnostics.push(uncompiled(a.at, &a.name));
-                }
+                diagnostics.push(uncompiled(a.at, &a.name));
                 continue;
             };
             let params: Vec<String> = a.params.iter().map(|p| p.name.clone()).collect();
@@ -139,9 +128,7 @@ fn replace(doc: &mut Document, data: &CrateData, all: bool) -> usize {
         }
         for o in &mut spec.operators {
             let Some(f) = decl(&files[o.at.0], o.at.1) else {
-                if all {
-                    diagnostics.push(uncompiled(o.at, &o.name));
-                }
+                diagnostics.push(uncompiled(o.at, &o.name));
                 continue;
             };
             let params: Vec<String> = o.params.iter().map(|p| p.name.clone()).collect();
@@ -159,9 +146,7 @@ fn replace(doc: &mut Document, data: &CrateData, all: bool) -> usize {
     }
     for g in &mut doc.functions {
         let Some(f) = decl(&files[g.at.0], g.at.1) else {
-            if all {
-                diagnostics.push(uncompiled(g.at, &g.name));
-            }
+            diagnostics.push(uncompiled(g.at, &g.name));
             continue;
         };
         let params: Vec<String> = g.params.iter().map(|p| p.name.clone()).collect();
