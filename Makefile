@@ -1,7 +1,7 @@
 # make check: everything a release needs except the benchmark.
 PY := uv run --quiet python
 
-.PHONY: check test typecheck lint frontend typescript rust rust-mir coverage fuzz rust-fuzz typescript-fuzz bench bench-check tla build-docs deploy-docs
+.PHONY: check test typecheck lint frontend typescript rust rust-mir charon charon-rust coverage fuzz rust-fuzz typescript-fuzz bench bench-check tla build-docs deploy-docs
 
 check: test typecheck lint frontend typescript rust
 
@@ -49,6 +49,22 @@ CHARON ?= charon
 rust-mir:
 	cd rust && CHARON=$(CHARON) TANNY=$(TANNY) cargo test -p temporal-typing-frontend --test examples
 	CHARON=$(CHARON) python3 rust/fuzz/diff.py --tanny $(TANNY) --runs 5 --seed 1 --mir --playback
+
+# Charon at the commit the Rust front-end reads rustc's MIR of, built into
+# build/charon with the nightly Rust it needs, which it runs with too
+CHARON_REV := 64152f23c410b2b38a408bf76a0d18fc6eb99551
+CHARON_RUST := nightly-2026-11-25
+charon: charon-rust build/charon/charon
+
+charon-rust:
+	rustup toolchain install $(CHARON_RUST) --profile minimal -c rustc-dev,llvm-tools,rust-src
+
+build/charon/charon:
+	rm -rf build/charon && mkdir -p build/charon && git init -q build/charon/src
+	cd build/charon/src && git fetch -q --depth 1 https://github.com/AeneasVerif/charon $(CHARON_REV) && git checkout -q FETCH_HEAD && git submodule update -q --init --depth 1
+	cd build/charon/src/charon && cargo +$(CHARON_RUST) build --release --target-dir ../../target
+	cp build/charon/target/release/charon build/charon/target/release/charon-driver build/charon/
+	rm -rf build/charon/src build/charon/target
 
 # random TypeScript specifications, explored as node runs them and checked by TANNY through the IR
 typescript-fuzz:

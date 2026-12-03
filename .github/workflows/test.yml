@@ -91,3 +91,33 @@ jobs:
 
       - name: Test the Rust front-end
         run: make rust
+
+  # the Rust front-end's bodies as rustc's MIR, which Charon writes, checked by tanny
+  rust-mir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TANNY_REV: 40ffe8830819343e318311c77cd7a073432680b6
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Cache Charon and tanny
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/charon
+            ~/.cargo/bin/tanny
+          key: charon-tanny-${{ hashFiles('Makefile') }}-${{ env.TANNY_REV }}
+
+      - name: Build Charon
+        run: make charon
+
+      - name: Build tanny
+        run: test -x ~/.cargo/bin/tanny || cargo install --locked --git https://github.com/soasme/tanny --rev $TANNY_REV tanny
+
+      - name: Check the examples, tests/mir and random specifications through MIR
+        run: make rust-mir CHARON=$PWD/build/charon/charon TANNY=tanny
