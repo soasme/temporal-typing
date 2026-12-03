@@ -1,12 +1,15 @@
 # Guide
 
 How to write specifications with Temporal Typing. [semantics.md](semantics.md)
-is the reference; this is the tour.
+is the reference; this is the tour. Every example is given in Python and in
+TypeScript. Each language writes the same declarations in its own way, and
+they mean the same thing. Each language's page has its details:
+[Python](languages/python.md), [TypeScript](languages/typescript.md), and
+[Rust](languages/rust.md), which is experimental.
 
 ## 1. A specification is a class
 
-State is a field, a clause is a keyword of `@spec`, and an action is a
-method:
+State is a field, a clause is named in `spec`, and an action is a method:
 
 ```python
 from typing import Annotated, Protocol
@@ -29,19 +32,41 @@ class Counter(Protocol):
     def reset(self) -> Annotated[None, Action(lambda s: prime(s.x) == 0)]: ...
 
 
-model = Model(Counter)
+counter_model = Model(Counter)
+```
+
+```ts
+import { action, init, invariant, Model, prime, requires, spec, type State } from "temporal-typing";
+
+@spec({
+  init: init((s: Counter) => s.x === 0),
+  bounded: invariant((s: Counter) => 0 <= s.x && s.x <= 10),
+})
+export abstract class Counter {
+  x!: State<number>;
+
+  @requires((s: Counter) => s.x < 10)
+  @action((s: Counter) => prime(s.x) === s.x + 1)
+  increment!: () => void;
+
+  @action((s: Counter) => prime(s.x) === 0)
+  reset!: () => void;
+}
+
+export const counterModel = new Model(Counter);
 ```
 
 In every predicate `s.x` is the value now and `prime(s.x)` the value after
 the step. An action changes only what it says it changes: `increment` leaves
 every variable but `x` alone.
 
-`@spec` adds nothing to the class's type, so `Counter` is still a protocol
-any class with an `x` and the two methods satisfies.
+The declarations add nothing to the class's type. The Python `Counter` is
+still a protocol that any class with an `x` and the two methods satisfies.
+The TypeScript `Counter` is an abstract class whose actions have no body.
 
 ## 2. Code that is its own specification
 
-Give the method a body and `Action()` without a predicate, and the body is
+Give the method a body and leave out the action's predicate, and the body is
 the transition:
 
 ```python
@@ -50,22 +75,62 @@ from dataclasses import dataclass
 
 @spec(bounded=Invariant(lambda s: 0 <= s.x <= 10))
 @dataclass
-class Counter:
+class Tally:
     x: State[int] = 0  # the default is part of the initial state
 
     def increment(self) -> Annotated[None, Requires(lambda s: s.x < 10), Action()]:
         self.x += 1
 ```
 
-The class is ordinary Python: `Counter().increment()` runs, with no checking
-at run time.
+```ts
+@spec({ bounded: invariant((s: Tally) => 0 <= s.x && s.x <= 10) })
+export class Tally {
+  x: State<number> = 0; // the default is part of the initial state
 
-## 3. Code checked against its specification
+  @requires((s: Tally) => s.x < 10)
+  @action()
+  increment(): void {
+    this.x += 1;
+  }
+}
+```
+
+The class is ordinary code: `Tally().increment()` in Python and
+`new Tally().increment()` in TypeScript run, with no checking at run time.
+
+## 3. Refined types
+
+A refined type is a set comprehension: a type, narrowed to the values a
+predicate holds of. Define the type once:
+
+```python
+from temporal_typing import Constant, Where
+
+Positive = Annotated[int, Where(lambda x: x > 0, "positive")]
+NonNegative = Annotated[int, Where(lambda x: x >= 0, "non-negative")]
+```
+
+```ts
+import { type Where } from "temporal-typing";
+
+const positive = (x: number) => x > 0;
+const nonNegative = (x: number) => x >= 0;
+export type Positive = Where<number, typeof positive>;
+export type NonNegative = Where<number, typeof nonNegative>;
+```
+
+On a constant it is an assumption, on a variable an invariant, on a
+parameter a guard, and on a return type an obligation.
+
+## 4. Code checked against its specification
 
 Give the method both a body and a predicate, and the checker checks the body
 does what the predicate says, in every reachable state, for every argument:
 
 ```python
+from temporal_typing import Ensures, Modifies
+
+
 def withdraw(self, amount: Positive) -> Annotated[
     Positive,
     Requires(lambda s, amount: amount <= s.balance),
@@ -77,31 +142,35 @@ def withdraw(self, amount: Positive) -> Annotated[
     return amount
 ```
 
-If someone later changes the body to `self.balance -= amount + 1`, the
-specification and the code disagree, and the check fails with the state and
-the argument where they do. An `assert` in a body is checked the same way.
+```ts
+import { ensures, modifies } from "temporal-typing";
 
-## 4. Refined types
+@spec({})
+export class Account {
+  balance: State<number> = 0;
 
-A `Where` on a type is a set comprehension. Define the type once:
-
-```python
-from temporal_typing import Constant, Where
-
-Positive = Annotated[int, Where(lambda x: x > 0, "positive")]
-NonNegative = Annotated[int, Where(lambda x: x >= 0, "non-negative")]
+  @requires((s: Account, amount: Positive) => amount <= s.balance)
+  @action((s: Account, amount: Positive) => prime(s.balance) === s.balance - amount)
+  @ensures((s: Account, result: Positive, amount: Positive) => result === amount)
+  @modifies("balance")
+  withdraw(amount: Positive): Positive {
+    this.balance -= amount;
+    return amount;
+  }
+}
 ```
 
-On a constant it is an assumption, on a variable an invariant, on a
-parameter a guard, and on a return type an obligation.
+If someone later changes the body to subtract `amount + 1`, the
+specification and the code disagree, and the check fails with the state and
+the argument where they do. An assertion in a body is checked the same way.
 
 ## 5. Function contracts
 
-A function with `Requires` or `Ensures` is checked on its own, over the
-arguments its model gives:
+A function with a precondition or a postcondition is checked on its own,
+over the arguments its model gives:
 
 ```python
-from temporal_typing import Ensures, Pure, Requires
+from temporal_typing import Pure
 
 
 def clamp(value: int, low: int, high: int) -> Annotated[
@@ -115,10 +184,28 @@ def clamp(value: int, low: int, high: int) -> Annotated[
 clamp_model = Model(clamp, domains={int: range(-3, 4)})
 ```
 
+```ts
+import { contract, range } from "temporal-typing";
+
+export const clamp = contract(
+  {
+    requires: [(_value: number, low: number, high: number) => low <= high],
+    ensures: [(result: number, _value: number, low: number, high: number) => low <= result && result <= high],
+  },
+  function clamp(value: number, low: number, high: number): number {
+    if (value < low) return low;
+    if (value > high) return high;
+    return value;
+  },
+);
+
+export const clampModel = new Model(clamp, { domains: { number: range(-3, 4) } });
+```
+
 ## 6. Fairness and liveness
 
-A `Property` is a temporal formula; a `Fairness` clause is what the system
-may assume about the scheduler:
+A property is a temporal formula. A fairness clause is what the system may
+assume about the scheduler:
 
 ```python
 from temporal_typing import Fairness, ModelValue, Property, leads_to, strong_fairness, weak_fairness
@@ -157,35 +244,113 @@ class Mutex(Protocol):
     ]: ...
 ```
 
-`weak_fairness(s.release(p))` is `WF_vars(release(p))`: the action is called
-like a method, and `on=` gives another subscript. Strong fairness on
-`acquire` is what makes `starvation_free` hold: under weak fairness a waiting
-process can lose the lock forever.
+```ts
+import {
+  type Constant,
+  equal,
+  fairness,
+  forall,
+  leadsTo,
+  type ModelValue,
+  property,
+  strongFairness,
+  weakFairness,
+} from "temporal-typing";
+
+type Proc = ModelValue<"Proc">;
+
+@spec({
+  init: init((s: Mutex) => s.holder === undefined && equal(s.waiting, new Set())),
+  fair: fairness((s: Mutex) => forall(s.procs, (p) => strongFairness(s.acquire(p)) && weakFairness(s.release(p)))),
+  starvationFree: property((s: Mutex) => forall(s.procs, (p) => leadsTo(s.waiting.has(p), s.holder === p))),
+})
+export abstract class Mutex {
+  procs!: Constant<ReadonlySet<Proc>>;
+  holder!: State<Proc | undefined>;
+  waiting!: State<ReadonlySet<Proc>>;
+
+  @requires((s: Mutex, p: Proc) => !s.waiting.has(p) && s.holder !== p)
+  @action((s: Mutex, p: Proc) => equal(prime(s.waiting), s.waiting.union(new Set([p]))))
+  request!: (p: Proc) => void;
+
+  @requires((s: Mutex, p: Proc) => s.waiting.has(p) && s.holder === undefined)
+  @action((s: Mutex, p: Proc) => prime(s.holder) === p && equal(prime(s.waiting), s.waiting.difference(new Set([p]))))
+  acquire!: (p: Proc) => void;
+
+  @requires((s: Mutex, p: Proc) => s.holder === p)
+  @action((s: Mutex, _p: Proc) => prime(s.holder) === undefined)
+  release!: (p: Proc) => void;
+}
+```
+
+Weak fairness of `release(p)` is `WF_vars(release(p))`: the action is called
+like a method. Strong fairness on `acquire` is what makes `starvation_free`
+hold: under weak fairness a waiting process can lose the lock forever.
 
 ## 7. Refinement
 
-A ring buffer is a queue. Say how its state maps onto the queue's, and the
-checker checks every ring-buffer behaviour is a queue behaviour, fairness
-included:
+A counter that counts by twos is a counter, seen through half its value.
+Say how its state maps onto the counter's, and the checker checks that
+every behaviour of the one is a behaviour of the other, fairness included:
 
 ```python
 from temporal_typing import Refines
 
 
-def refines_queue(self) -> Refines[BoundedQueue[T]]:
-    return Refines(
-        capacity=self.capacity,
-        items=tuple(self.buf[(self.head + i) % self.capacity] for i in range(self.size)),
-    )
+@spec(even=Invariant(lambda s: s.twice % 2 == 0))
+@dataclass
+class ByTwos:
+    twice: State[int] = 0
+
+    def increment(self) -> Annotated[None, Requires(lambda s: s.twice < 20), Action()]:
+        self.twice += 2
+
+    def reset(self) -> Annotated[None, Action()]:
+        self.twice = 0
+
+    def refines_counter(self) -> Refines[Counter]:
+        return Refines(x=self.twice // 2)
+
+
+by_twos_model = Model(ByTwos)
 ```
 
-The method is real Python too: calling it gives the queue a ring buffer
-stands for, which a test can compare with a real queue. See
-[examples/bounded_queue.py](../examples/bounded_queue.py).
+```ts
+import { refines } from "temporal-typing";
+
+@spec({ even: invariant((s: ByTwos) => s.twice % 2 === 0) })
+export class ByTwos {
+  twice: State<number> = 0;
+
+  @requires((s: ByTwos) => s.twice < 20)
+  @action()
+  increment(): void {
+    this.twice += 2;
+  }
+
+  @action()
+  reset(): void {
+    this.twice = 0;
+  }
+
+  @refines(Counter)
+  refinesCounter() {
+    return { x: Math.floor(this.twice / 2) };
+  }
+}
+
+export const byTwosModel = new Model(ByTwos);
+```
+
+The mapping is real code too: calling it gives the counter that the other
+stands for, which a test can compare with a real one. A ring buffer refining
+a bounded queue is the full example:
+[examples/bounded_queue.py](../examples/bounded_queue.py) and
+[typescript/examples/bounded_queue.ts](../typescript/examples/bounded_queue.ts).
 
 ## 8. Models
 
-A model makes a specification finite: values for its constants and finite
+A model makes a specification finite: values for its constants, and finite
 domains for the types it quantifies over, keyed by type:
 
 ```python
@@ -193,30 +358,44 @@ from temporal_typing import Symmetry
 
 PROCS = frozenset({Proc("p1"), Proc("p2"), Proc("p3")})
 
-model = Model(Mutex, constants={"procs": PROCS}, domains={Proc: PROCS})
+mutex_model = Model(Mutex, constants={"procs": PROCS}, domains={Proc: PROCS})
 safety = Model(Mutex, constants={"procs": Symmetry(PROCS)}, domains={Proc: PROCS}, properties=())
-bounded = Model(Counter, state_constraint=lambda s: s.x < 5)
+bounded = Model(Tally, state_constraint=lambda s: s.x < 5)
 ```
 
-- A domain is any finite collection: `range`, `frozenset`, a list.
+```ts
+import { modelValue, symmetry } from "temporal-typing";
+
+const p1 = modelValue<Proc>("p1");
+const p2 = modelValue<Proc>("p2");
+const p3 = modelValue<Proc>("p3");
+const PROCS = new Set([p1, p2, p3]);
+
+export const mutexModel = new Model(Mutex, { constants: { procs: PROCS }, domains: { Proc: PROCS } });
+export const safety = new Model(Mutex, { constants: { procs: symmetry(p1, p2, p3) }, domains: { Proc: PROCS }, properties: [] });
+export const bounded = new Model(Tally, { stateConstraint: (s) => s.x < 5 });
+```
+
+- A domain is any finite collection of the type's values. Python keys it by
+  the type, TypeScript by the type's name as written.
 - A domain is never made up: a type the check needs and the model does not
-  give is an error. `bool`, `Literal[...]` and an `Enum` need none.
-- A `Symmetry` set lets the checker treat permutations of its model values as
+  give is an error. Booleans and enumerations need none.
+- A symmetry set lets the checker treat permutations of its model values as
   one state. It is dropped, with a warning, when the model checks a temporal
   property or a refinement, where it would hide behaviours.
-- `actions`, `invariants` and `properties` pick clauses by name. A name that
-  does not exist is an error, not a check of nothing.
-- `state_constraint` bounds the search: a result holds of the states the
+- The actions, invariants and properties of a model pick clauses by name. A
+  name that does not exist is an error, not a check of nothing.
+- A state constraint bounds the search: a result holds of the states the
   search reached.
 
 ## 9. Checking
 
-Temporal Typing does not check; checkers do, as `mypy` does for `typing`.
-`python -m temporal_typing PATH ...` reads your declarations the way every
-checker does and reports what it finds wrong with them: an unknown name, a
-predicate parameter that binds nothing, a `prime` in an `Invariant`, Python a
+Temporal Typing does not check; checkers do, as `mypy` and `tsc` do for
+types. Each language's front-end reads your declarations the way every
+checker does, and reports what it finds wrong with them: an unknown name, a
+predicate parameter that binds nothing, a `prime` in an invariant, code a
 checker cannot give its meaning to, a type with no domain. A file it reports
-nothing for is one a checker can check.
+nothing for is one a checker can check:
 
 ```
 $ python -m temporal_typing examples/bank_account.py
@@ -224,13 +403,29 @@ examples/bank_account.py:75: small_account_model: BankAccount; 2 actions; invari
 1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
 ```
 
-Predicates and bodies are a subset of Python, given its Python meaning:
-integers, booleans, strings, `None`, tuples, frozensets, dicts and model
-values; arithmetic (with `//`, not `/`), comparisons, comprehensions and the
-common builtins; in bodies, assignment, in-place changes of the state's
-lists, sets and dicts, `if`, `for`, `while`, `assert` and `raise`. `try`,
-`with`, I/O and calls into other libraries are not in it.
-[checker.md §4](checker.md) has the whole of it.
+```
+$ npx temporal-typing typescript/examples/bank_account.ts
+typescript/examples/bank_account.ts:66: smallAccountModel: BankAccount; 2 actions; invariants withinLimit, ledgerMatchesBalance, ledgerAppendOnly; state constraint
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+```
+
+With `--ir`, a front-end writes the models as a [Temporal IR](ir.md)
+document, which a checker of any language reads:
+
+```
+$ npx temporal-typing --ir typescript/examples/bank_account.ts > bank_account.json
+$ tanny check bank_account.json
+PASS typescript/examples/bank_account.ts::smallAccountModel  884 states; deposit.amount ∈ 1..3, withdraw.amount ∈ 1..3; bounded by state_constraint
+```
+
+Predicates and bodies are a part of each language, given that language's
+meaning: integers, booleans, strings, tuples or arrays, sets, maps and model
+values; arithmetic, comparisons and the common library functions; in
+bodies, assignment, changes in place of the state's collections,
+conditionals, loops, assertions and exceptions. I/O and calls into other
+libraries are not in it. Each language's page says exactly what is:
+[Python](languages/python.md), [TypeScript](languages/typescript.md),
+[Rust](languages/rust.md).
 
 What a checker's result means:
 
@@ -238,14 +433,20 @@ What a checker's result means:
   the states the constraint let it reach. A checker says which.
 - **FAIL** comes with a behaviour: the states, the actions and their
   arguments. A *conformance* failure is a step where a method's body and its
-  `Action` disagree: it names the action, its arguments, the state before,
-  and the variable or clause where the two part. Fix whichever is wrong; the
-  point is that they can no longer differ silently.
+  action's predicate disagree: it names the action, its arguments, the state
+  before, and the variable or clause where the two part. Fix whichever is
+  wrong; the point is that they can no longer differ silently.
 - **ERROR** means nothing was checked, and says why.
 
 ## 10. Type checkers
 
-The package is typed (PEP 561) and its declarations are ordinary `typing`
-constructs, so `mypy --strict`, Pyright, and `ty` check a specification like any
-other code. In Pyright's strict mode, prefer named predicate functions to
-lambdas, whose parameters it cannot infer.
+The declarations are ordinary code of each language, so its type checker
+checks a specification like any other code, predicates included.
+
+- **Python.** The package is typed (PEP 561), and the declarations are
+  ordinary `typing` constructs, so `mypy --strict`, Pyright and `ty` check
+  them. In Pyright's strict mode, prefer named predicate functions to
+  lambdas, whose parameters it cannot infer.
+- **TypeScript.** `tsc --strict` checks them: a predicate's parameter is
+  typed with the class, and `State<T>` is `T`. The front-end refuses a file
+  `tsc` does not accept.

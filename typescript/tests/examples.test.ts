@@ -134,6 +134,79 @@ describe("README", () => {
   });
 });
 
+/** Each fenced block of a Markdown text, in order: its language, and its body. */
+function fenced(text: string): { lang: string; body: string }[] {
+  return [...text.matchAll(/^```(\w*)\n(.*?)^```/gms)].map((m) => ({ lang: m[1] as string, body: m[2] as string }));
+}
+
+describe("the documents", () => {
+  const REPO = path.dirname(ROOT);
+  const DOCS = ["README.md", "docs/guide.md", "docs/semantics.md", "docs/languages/typescript.md"].filter((d) =>
+    fs.existsSync(path.join(REPO, d)),
+  );
+
+  it("each one's TypeScript, its blocks in order one module, reads without a diagnostic", () => {
+    let read = 0;
+    for (const name of DOCS) {
+      const text = fs.readFileSync(path.join(REPO, name), "utf8");
+      const blocks = fenced(text)
+        .filter((b) => b.lang === "ts")
+        .map((b) => b.body);
+      if (blocks.length === 0) continue;
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tt-docs-"));
+      const file = path.join(dir, `${path.basename(name, ".md")}.ts`);
+      fs.writeFileSync(file, blocks.join("\n"));
+      const doc = load([file]);
+      assert.deepEqual(doc.diagnostics, [], name);
+      read += 1;
+    }
+    assert.ok(read > 0);
+  });
+
+  // with TANNY naming a tanny binary: the guide's models are one in each language
+  const tanny = process.env["TANNY"];
+  it("the guide's models have the same verdicts in Python and TypeScript", { skip: tanny === undefined && "TANNY names no tanny binary" }, () => {
+    const text = fs.readFileSync(path.join(REPO, "docs/guide.md"), "utf8");
+    const of = (lang: string) =>
+      fenced(text)
+        .filter((b) => b.lang === lang)
+        .map((b) => b.body)
+        .join("\n");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tt-guide-"));
+    fs.writeFileSync(path.join(dir, "guide.py"), `from __future__ import annotations\n${of("python")}`);
+    const ts = path.join(dir, "guide.ts");
+    fs.writeFileSync(ts, of("ts"));
+    fs.writeFileSync(path.join(dir, "guide.json"), toJson(load([ts])));
+    // a model's verdict and its number of states, its name as one word
+    const verdicts = (file: string) => {
+      const out = spawnSync(tanny as string, ["check", "--json", path.join(dir, file)], { encoding: "utf8" });
+      const report = JSON.parse(out.stdout) as { verdicts: { model: string; verdict: string; detail: string }[] };
+      return report.verdicts.map((v) => `${v.model.replaceAll("_", "").toLowerCase()} ${v.verdict} ${v.detail.split(";")[0]}`).sort();
+    };
+    const python = verdicts("guide.py");
+    assert.ok(python.length > 0);
+    assert.deepEqual(verdicts("guide.json"), python);
+  });
+
+  it("each transcript of the command is what it prints", () => {
+    const cli = path.join(ROOT, "dist", "src", "cli.js");
+    let ran = 0;
+    for (const name of DOCS) {
+      const text = fs.readFileSync(path.join(REPO, name), "utf8");
+      for (const b of fenced(text).filter((b) => b.lang === "")) {
+        const lines = b.body.trimEnd().split("\n");
+        const first = lines[0] ?? "";
+        if (!first.startsWith("$ npx temporal-typing ") || first.includes(">")) continue;
+        const args = first.slice("$ npx temporal-typing ".length).split(" ");
+        const out = spawnSync(process.execPath, [cli, ...args], { cwd: REPO, encoding: "utf8" });
+        assert.deepEqual(out.stdout.trimEnd().split("\n"), lines.slice(1), `${name}: ${first}`);
+        ran += 1;
+      }
+    }
+    assert.ok(ran > 0);
+  });
+});
+
 describe("the command", () => {
   it("writes a document longer than a pipe's buffer whole", () => {
     // 80 specifications: some 200 KiB of IR, past the 64 KiB a pipe takes at once
