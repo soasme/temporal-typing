@@ -8,7 +8,7 @@ import * as path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { load } from "../src/frontend/index.js";
+import { load, toJson } from "../src/frontend/index.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXAMPLES = path.join(ROOT, "examples");
@@ -56,6 +56,26 @@ describe("examples", () => {
       assert.deepEqual(new Set(models.map((m) => m.name)), new Set(expected(file).keys()));
     });
   }
+
+  // with TANNY naming a tanny binary, tanny checks the IR and gives the verdicts
+  const tanny = process.env["TANNY"];
+  it("are given their verdicts by tanny", { skip: tanny === undefined && "TANNY names no tanny binary" }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tt-examples-"));
+    const ir = path.join(dir, "examples.json");
+    fs.writeFileSync(ir, toJson(doc));
+    const run = spawnSync(tanny as string, ["check", ir], { encoding: "utf8" });
+    fs.rmSync(dir, { recursive: true });
+    const got = new Map<string, string>();
+    // PASS examples/x.ts::model  12 states   or   FAIL examples/x.ts::model  invariant name
+    for (const line of run.stdout.split("\n").filter((l) => l !== "" && !l.startsWith(" "))) {
+      const [verdict, rest = ""] = line.split(/ (.*)/s);
+      const [unit = "", detail = ""] = rest.split("  ");
+      const model = unit.split("::").pop() as string;
+      got.set(model, verdict === "PASS" ? "PASS" : `${verdict} ${detail.split(" ").slice(0, 2).join(" ")}`);
+    }
+    const want = new Map(names.flatMap((n) => [...expected(path.join(EXAMPLES, `${n}.ts`))]));
+    assert.deepEqual(got, want, run.stdout + run.stderr);
+  });
 });
 
 describe("examples run as TypeScript", () => {
