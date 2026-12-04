@@ -89,6 +89,8 @@ jobs:
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
+        with:
+          skip-existing: true # a tag published again publishes what PyPI lacks
 
   publish-npm:
     needs: build
@@ -120,5 +122,5 @@ jobs:
           if [ "$(npm view "temporal-typing@$version" version 2>/dev/null)" = "$version" ]; then
             echo "temporal-typing@$version is on npm already"
           else
-            npm publish npm-dist/temporal-typing-*.tgz --access public --tag "$tag"
+            npm publish ./npm-dist/temporal-typing-*.tgz --access public --tag "$tag" # "./": a path, not a GitHub repository
           fi
