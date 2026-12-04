@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.8.0
+
+* Fix the front-end fuzzer's growth: a call copied into its own arguments only when it is small, where nested calls grew a file to gigabytes and CI's check job was cancelled
+* Publish the TypeScript package to npm from the release tag, with the Python package's version, and pack its compiled front-end, where the package held no code
+* Teach the agent skill TypeScript: its declarations beside Python's, its front-end and IR, the rules of JavaScript's meaning, and the hour clock
+* Say the checker specification holds for every language: each language's front-end does stage 1 and writes the Temporal IR, which a checker should read
+* Build the documentation site from docs/*.md and the README, each example in Python and TypeScript as tabs, where its pages were Python written apart
+* Define the semantics for every language: each declaration named by what it is, with its form in Python and in TypeScript
+* Introduce Temporal Typing for Python and TypeScript in the README: both installs, the hour clock and the declarations in each
+* Give every example of the guide in Python and in TypeScript, with the same verdicts, tested
+* Give each language a page of its declarations and meaning: docs/languages/python.md, typescript.md and rust.md
+* Test that tanny gives the TypeScript examples their verdicts, where TANNY names it
+* Fuzz the TypeScript front-end against node: random specifications, explored as compiled JavaScript and checked through the IR
+* Read a TypeScript condition the compiler knows is never evaluated as false
+* Do not refuse a TypeScript comparison or arithmetic whose side the compiler knows is never evaluated
+* Read a TypeScript branch the compiler knows is dead with its variables as declared
+* Write a TypeScript front-end's IR document longer than 64 KiB whole to a pipe
+* Add a TypeScript front-end: specifications as decorators and types, written out as Temporal IR
+* Define the Temporal IR: the JSON document a front-end of any language gives a checker
+* Add dedicated ty typecheck job to GitHub Actions CI
+* Tighten type signatures for ty and add pre-commit configuration and hooks
+* Publish llms-full.txt and the agent skill on the docs site, with links to Tanny and Manyan
+* Add an agent skill for writing and checking specifications with Tanny
+* Use Tanny as the product name across docs and tour
+* Use Temporal Typing as the product name across docs and tour
+* Fix mypy --strict on Python 3.15 for DictComp.value being expr | None
+* Add an experimental Rust front-end, in the repository and not released: specifications as attributes, bodies read as rustc's MIR (docs/languages/rust.md)
+
 ## 0.7.0
 
 * Add 177 Python conformance models in tests/checker/spec/ mirroring Manyan's tests/spec suite
