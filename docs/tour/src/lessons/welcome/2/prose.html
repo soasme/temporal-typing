@@ -1,0 +1,20 @@
+        <p>Every declaration in Temporal Typing is <strong>passive</strong>.</p>
+
+<p>Importing a module, decorating a class with <code>@spec</code>, constructing a
+<code>Model</code>, instantiating a class, and calling its methods never execute a single
+predicate. At runtime, <code>Lamp().toggle()</code> runs as ordinary Python with zero overhead.</p>
+
+<p>The package is fully typed (PEP 561) and uses standard <code>typing.Annotated</code>
+constructs, so <code>mypy --strict</code> and Pyright check specified classes just like any
+other Python code. Expression primitives such as <code>prime</code> and <code>always</code>
+are never called at runtime — they exist for a checker to read from source.</p>
+
+<p>Just as <code>typing</code> declares types and leaves checking to <code>mypy</code>,
+Temporal Typing declares behaviour and provides a shared front-end
+(<code>python -m temporal_typing</code>) that reads your source without executing it.</p>
+
+<div class="callout try">
+  <strong>Try it:</strong> Click <strong>Check</strong>. Notice how <code>on: State[bool] = False</code>
+  provides the initial state, and <code>Action()</code> with no predicate tells the checker to
+  treat the Python method body itself as the transition.
+</div>

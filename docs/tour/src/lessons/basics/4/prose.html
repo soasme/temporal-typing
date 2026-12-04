@@ -1,0 +1,16 @@
+        <p>A model checker explores reachable states breadth-first, so when an <code>Invariant</code>
+fails, it gives you a <strong>shortest counterexample trace</strong> from an initial state to
+the violation.</p>
+
+<p>In the movie <em>Die Hard with a Vengeance</em> (and Leslie Lamport's famous TLA⁺ lecture),
+you have a 3-gallon jug and a 5-gallon jug and must measure out exactly 4 gallons.</p>
+
+<p>How do we ask a model checker to solve the puzzle? Claim the opposite as an invariant:
+<code>not_solved=Invariant(lambda s: s.big != 4)</code>. When the checker disproves
+<code>not_solved</code>, its counterexample trace <em>is</em> the shortest solution!</p>
+
+<div class="callout try">
+  <strong>Try it:</strong> Click <strong>Check</strong> to watch the checker discover the
+  6-step solution to the DieHard puzzle. Then change <code>s.big != 4</code> to
+  <code>s.big != 6</code> (impossible!) and verify that the model now passes.
+</div>

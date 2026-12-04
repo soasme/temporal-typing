@@ -1,0 +1,19 @@
+        <p>A <code>Fairness</code> clause tells the checker what we assume about the scheduler.</p>
+
+<p><code>weak_fairness(s.release())</code> — TLA⁺'s <code>WF<sub>vars</sub>(release)</code> —
+says: <em>if <code>release()</code> stays continuously enabled, it must eventually happen.</em></p>
+
+<p>Notice the syntax: inside <code>Fairness</code> (and <code>enabled</code>), actions are
+written like method calls on <code>s</code> — <code>s.release()</code>. You can optionally pass
+<code>on=e</code> to specify a different TLA⁺ subscript (<code>WF<sub>e</sub>(A)</code>),
+defaulting to all state and ghost variables.</p>
+
+<p>When <code>available == 0</code>, <code>acquire()</code> is disabled and
+<code>release()</code> stays continuously enabled until it fires. So weak fairness on
+<code>release()</code> eliminates the stuttering loop and makes <code>progress</code> hold!</p>
+
+<div class="callout try">
+  <strong>Try it:</strong> Click <strong>Check</strong> to verify <code>progress</code> passes.
+  Then comment out the <code>fair=Fairness(...)</code> line and check again to watch the
+  stuttering counterexample return!
+</div>

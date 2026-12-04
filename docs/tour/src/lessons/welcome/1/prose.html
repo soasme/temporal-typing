@@ -1,0 +1,25 @@
+        <p>Welcome to <strong>A Tour of Temporal Typing</strong>.</p>
+
+<p>Python's <code>typing</code> module says what <em>values</em> a program takes and gives.
+Temporal Typing says how its <em>state may change</em>: invariants, actions,
+contracts, fairness, temporal properties, and refinement — with the semantics of
+<a href="https://lamport.azurewebsites.net/tla/tla.html" target="_blank" rel="noopener">TLA⁺</a>.</p>
+
+<p>The specification sits directly on the Python code it describes, so the two cannot drift
+apart silently. On the right is Leslie Lamport's classic <code>HourClock</code> — a clock
+that shows only the hour from 1 to 12.</p>
+
+<p>The tour is interactive. Click <strong>Check</strong> (or press <kbd>Shift</kbd>+<kbd>Enter</kbd>)
+to run <a href="https://github.com/soasme/tanny" target="_blank" rel="noopener">Tanny</a>
+(WebAssembly + Manyan) right in your browser. Switch to the <strong>TLA⁺</strong> tab at any
+time to inspect the generated TLA⁺ module and <code>.cfg</code> for your edited Python.</p>
+
+<div class="callout try">
+  <strong>Try it:</strong> Click <strong>Check</strong> to verify all 12 reachable states.
+  Then break the implementation by changing <code>self.hr != 12</code> to <code>self.hr != 13</code>
+  in the method body and click <strong>Check</strong> again — watch the checker catch the
+  mismatch between code and specification. Click <strong>Reset</strong> to restore the original code.
+</div>
+
+<p>Navigate with the <kbd>&lt;</kbd> and <kbd>&gt;</kbd> buttons below (or
+<kbd>PageUp</kbd> / <kbd>PageDown</kbd>), or open the Table of Contents from the top-right menu.</p>

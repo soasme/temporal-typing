@@ -1,0 +1,160 @@
+"""Render A Tour of Temporal Typing from docs/tour/src/ into a site directory.
+
+docs/tour/src/modules.json lists the modules and their lessons; each lesson's
+prose, code and TLA+ are files of docs/tour/src/lessons/<module>/<n>/.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "docs" / "tour" / "src"
+
+
+@dataclass(frozen=True)
+class Module:
+    slug: str
+    title: str
+    description: str
+    count: int
+
+
+@dataclass(frozen=True)
+class Lesson:
+    module: Module
+    num: int
+    title: str
+    model: str
+    mode: str
+    prose: str
+    code: str
+    tla: str
+    hint: str | None
+    solution: str | None
+
+    @property
+    def path(self) -> str:
+        return f"{self.module.slug}/{self.num}.html"
+
+
+def _read(d: Path, name: str) -> str | None:
+    return (d / name).read_text(encoding="utf-8") if (d / name).is_file() else None
+
+
+def lessons() -> list[Lesson]:
+    """Every lesson of the tour, in order."""
+    out: list[Lesson] = []
+    for m in json.loads((SRC / "modules.json").read_text(encoding="utf-8")):
+        module = Module(m["slug"], m["title"], m["description"], len(m["lessons"]))
+        for num, entry in enumerate(m["lessons"], 1):
+            d = SRC / "lessons" / module.slug / str(num)
+            out.append(
+                Lesson(
+                    module=module,
+                    num=num,
+                    title=entry["title"],
+                    model=entry["model"],
+                    mode=entry["mode"],
+                    prose=(d / "prose.html").read_text(encoding="utf-8"),
+                    code=(d / "lesson.py").read_text(encoding="utf-8"),
+                    tla=(d / "lesson.tla").read_text(encoding="utf-8"),
+                    hint=_read(d, "hint.txt"),
+                    solution=_read(d, "solution.py"),
+                )
+            )
+    return out
+
+
+def _href(frm: Lesson, to: Lesson) -> str:
+    """The link from one lesson's page to another's."""
+    return f"{to.num}.html" if frm.module == to.module else f"../{to.path}"
+
+
+def _toc(all_lessons: list[Lesson], cur: Lesson) -> str:
+    parts = ['    <a class="toc-overview" href="../index.html">Tour Overview &amp; All Modules</a>\n']
+    for module in dict.fromkeys(lesson.module for lesson in all_lessons):
+        items = []
+        for lesson in all_lessons:
+            if lesson.module != module:
+                continue
+            current = ' class="current"' if lesson == cur else ""
+            items.append(
+                f'<li><a href="{_href(cur, lesson)}"{current}><span class="toc-num">{lesson.num}.</span>'
+                f"<span>{html.escape(lesson.title, quote=False)}</span></a></li>"
+            )
+        parts.append(
+            f'<div class="toc-mod">\n<div class="toc-mod-title">{html.escape(module.title, quote=False)}</div>\n'
+            '<ul class="toc-list">\n' + "\n".join(items) + "\n</ul></div>\n"
+        )
+    return "".join(parts)
+
+
+def _pager(all_lessons: list[Lesson], i: int) -> str:
+    cur = all_lessons[i]
+    if i > 0:
+        p = all_lessons[i - 1]
+        prev = f'<a class="pager-btn" href="{_href(cur, p)}" title="Previous (PageUp): {html.escape(p.title)}">&larr; Prev</a>'
+    else:
+        prev = '<span class="pager-btn disabled">&larr; Prev</span>'
+    if i + 1 < len(all_lessons):
+        n = all_lessons[i + 1]
+        nxt = f'<a class="pager-btn" href="{_href(cur, n)}" title="Next (PageDown): {html.escape(n.title)}">Next &rarr;</a>'
+    else:
+        nxt = '<a class="pager-btn" href="../index.html" title="Back to Tour Overview">Overview &rarr;</a>'
+    return f'        {prev}\n        <span class="pager-pos">{i + 1} / {len(all_lessons)}</span>\n        {nxt}\n'
+
+
+def _page(template: str, all_lessons: list[Lesson], i: int) -> str:
+    lesson = all_lessons[i]
+    module = lesson.module
+    config = {
+        "module": module.slug,
+        "num": lesson.num,
+        "title": lesson.title,
+        "code": lesson.code,
+        "tla": lesson.tla,
+        "hint": lesson.hint,
+        "solution": lesson.solution,
+        "checker": {"mode": lesson.mode, "model": lesson.model},
+        "prevUrl": _href(lesson, all_lessons[i - 1]) if i > 0 else None,
+        "nextUrl": _href(lesson, all_lessons[i + 1]) if i + 1 < len(all_lessons) else None,
+    }
+    hint = '<button class="btn" id="btn-hint" type="button">Hint</button>' if lesson.hint else ""
+    solution = '<button class="btn" id="btn-solution" type="button">Solution</button>' if lesson.solution else ""
+    mod_title = html.escape(module.title)
+    title = html.escape(lesson.title)
+    values = {
+        "style": (SRC / "tour.css").read_text(encoding="utf-8"),
+        "script": (SRC / "tour.js").read_text(encoding="utf-8"),
+        "config": json.dumps(config).replace("</", "<\\/"),
+        "title": title,
+        "prose": lesson.prose,
+        "pager": _pager(all_lessons, i),
+        "toc": _toc(all_lessons, lesson),
+        "tla": html.escape(lesson.tla),
+        "buttons": f"          {hint}\n          {solution}\n",
+        "description": f"{mod_title} — {title}: interactive Temporal Typing lesson with in-browser Tanny WebAssembly model checking and TLA+ translation.",
+        "module_description": html.escape(module.description),
+        "path": lesson.path,
+        "crumb": f"{mod_title} &middot; {lesson.num}/{module.count}",
+        "kicker": f"{mod_title} &middot; Page {lesson.num} of {module.count}",
+    }
+    out = template
+    for key, value in values.items():
+        out = out.replace("{{" + key + "}}", value)
+    return out
+
+
+def build(out_dir: Path) -> int:
+    """Write every lesson's page under out_dir; return how many."""
+    template = (SRC / "template.html").read_text(encoding="utf-8")
+    all_lessons = lessons()
+    for i, lesson in enumerate(all_lessons):
+        dest = out_dir / lesson.path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(_page(template, all_lessons, i), encoding="utf-8")
+    return len(all_lessons)

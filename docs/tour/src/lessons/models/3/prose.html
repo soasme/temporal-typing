@@ -1,0 +1,23 @@
+        <p>Real state spaces grow exponentially with the number of nodes or processes.
+<code>Model</code> gives you four precision tools to keep checking fast and sound:</p>
+
+<ul>
+  <li><strong><code>Symmetry(S)</code></strong>: tells the checker that permuting a set of
+      <code>ModelValue</code>s maps behaviours to behaviours (TLC's <code>SYMMETRY</code>),
+      collapsing symmetric states into one. Because symmetry reduction is unsound for liveness,
+      it is automatically dropped (with a <code>symmetry-dropped</code> warning) when a model
+      checks any <code>Property</code> or <code>Refines</code>.</li>
+  <li><strong>Slicing</strong>: pass <code>actions=(...)</code>, <code>invariants=(...)</code>,
+      or <code>properties=()</code> to check a subset by name — e.g., a fast safety-only model
+      with <code>Symmetry</code> alongside a full liveness model!</li>
+  <li><strong><code>state_constraint</code> / <code>action_constraint</code></strong>: bound
+      otherwise-infinite state spaces (verdicts explicitly note the constraint).</li>
+  <li><strong><code>check_deadlock=False</code></strong>: allow valid terminating states.</li>
+</ul>
+
+<div class="callout try">
+  <strong>Try it:</strong> Click <strong>Check</strong> to compare <code>full_model</code>
+  (8 states) against <code>safety_model</code> (4 states under symmetry!). Now delete
+  <code>properties=(),</code> from <code>safety_model</code> and click <strong>Check</strong>
+  to see the <code>WARN [symmetry-dropped]</code> diagnostic!
+</div>

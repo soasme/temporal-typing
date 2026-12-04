@@ -1,0 +1,162 @@
+[
+  {
+    "slug": "welcome",
+    "lessons": [
+      {
+        "title": "Hello, Temporal Typing",
+        "model": "hour_clock_model",
+        "mode": "bfs"
+      },
+      {
+        "title": "Plain Python, Zero Cost",
+        "model": "lamp_model",
+        "mode": "bfs"
+      },
+      {
+        "title": "TLA⁺ Semantics & Verdicts",
+        "model": "countdown_model",
+        "mode": "bfs"
+      }
+    ],
+    "title": "Welcome",
+    "description": "Start here: your first specification, plain Python execution, and TLA⁺ semantics."
+  },
+  {
+    "slug": "basics",
+    "lessons": [
+      {
+        "title": "A Specification Is a Class",
+        "model": "counter_model",
+        "mode": "bfs"
+      },
+      {
+        "title": "Initial States & Defaults",
+        "model": "thermostat_model",
+        "mode": "bfs"
+      },
+      {
+        "title": "Actions, Guards, and prime",
+        "model": "tank_model",
+        "mode": "bfs"
+      },
+      {
+        "title": "Invariants & Counterexamples (DieHard)",
+        "model": "die_hard_model",
+        "mode": "bfs"
+      },
+      {
+        "title": "Constants, Assumptions & Levels",
+        "model": "limiter_model",
+        "mode": "bfs"
+      },
+      {
+        "title": "Exercise: Traffic Light",
+        "model": "light_model",
+        "mode": "bfs"
+      }
+    ],
+    "title": "Specifications & State",
+    "description": "Classes as state machines: State, Init, Action, Requires, Invariant, Constant, Assume, and counterexamples."
+  },
+  {
+    "slug": "code",
+    "lessons": [
+      {
+        "title": "Code as Its Own Specification",
+        "model": "counter_model",
+        "mode": "bfs"
+      },
+      {
+        "title": "Conformance: Code Meets Spec",
+        "model": "semaphore_model",
+        "mode": "bfs"
+      },
+      {
+        "title": "Refined Types (Where)",
+        "model": "wallet_model",
+        "mode": "bfs"
+      },
+      {
+        "title": "Ghost State, Pure & ActionInvariant",
+        "model": "small_account_model",
+        "mode": "bank_account"
+      },
+      {
+        "title": "Function Contracts",
+        "model": "clamp_model",
+        "mode": "contract"
+      },
+      {
+        "title": "Exercise: Conforming Vault",
+        "model": "vault_model",
+        "mode": "bfs"
+      }
+    ],
+    "title": "Code, Contracts & Types",
+    "description": "Verify real Python bodies, conformance, refined types with Where, Ghost state, Pure operators, and function contracts."
+  },
+  {
+    "slug": "temporal",
+    "lessons": [
+      {
+        "title": "Model Values & Parameterized Actions",
+        "model": "mutex_safety_model",
+        "mode": "mutex_safety"
+      },
+      {
+        "title": "Temporal Properties & Stuttering",
+        "model": "unfair_model",
+        "mode": "semaphore_temporal"
+      },
+      {
+        "title": "Weak Fairness",
+        "model": "fair_model",
+        "mode": "semaphore_temporal"
+      },
+      {
+        "title": "Strong Fairness",
+        "model": "mutex_model",
+        "mode": "mutex_temporal"
+      },
+      {
+        "title": "Case Study: Two-Phase Commit",
+        "model": "two_phase_model",
+        "mode": "two_phase"
+      }
+    ],
+    "title": "Liveness & Fairness",
+    "description": "Model values, temporal properties, stuttering, weak fairness, strong fairness, and Two-Phase Commit."
+  },
+  {
+    "slug": "models",
+    "lessons": [
+      {
+        "title": "Refinement (Refines[A])",
+        "model": "ring_buffer_model",
+        "mode": "ring_buffer"
+      },
+      {
+        "title": "Finite Models & Domains",
+        "model": "worker_model",
+        "mode": "worker"
+      },
+      {
+        "title": "Symmetry, Constraints & Slicing",
+        "model": "full_model",
+        "mode": "cluster_symmetry"
+      },
+      {
+        "title": "Front-End Diagnostics & Subset",
+        "model": "broken_model",
+        "mode": "bfs"
+      },
+      {
+        "title": "Where to Go From Here",
+        "model": "playground_model",
+        "mode": "bfs"
+      }
+    ],
+    "title": "Refinement & Models",
+    "description": "Refinement mappings, finite domains, symmetry reduction, constraints, front-end diagnostics, and next steps."
+  }
+]

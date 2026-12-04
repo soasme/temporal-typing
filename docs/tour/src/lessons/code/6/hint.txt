@@ -1,0 +1,1 @@
+In deposit, add Requires(lambda s, amount: s.balance + amount <= s.capacity) before Action(...). In withdraw, change return amount - 1 to return amount.

@@ -1,0 +1,23 @@
+        <p>A <code>Model</code> is the Python equivalent of a TLC <code>.cfg</code> file: it makes a
+specification finite by giving concrete values for its <code>constants</code> and finite
+collections (<code>range</code>, <code>frozenset</code>, <code>list</code>) for the types it
+quantifies over in <code>domains</code>.</p>
+
+<p>When resolving the domain of a parameter's type, the front-end checks in strict order:</p>
+
+<ol>
+  <li>Exact entry in <code>domains</code> (including a type alias like <code>Priority</code>).</li>
+  <li><code>Optional[T]</code> / <code>T | None</code>: the domain of <code>T</code> plus <code>None</code>.</li>
+  <li>Inherently finite types: <code>bool</code>, <code>Literal[...]</code>, and <code>Enum</code> — these need no entry!</li>
+  <li>The underlying base type under any <code>Where</code> clauses (e.g., <code>int</code> for <code>Priority</code>), then narrowed by <code>Where</code>.</li>
+</ol>
+
+<p><strong>Golden rule:</strong> A checker <em>never</em> invents a domain. If an action
+quantifies over a type with no domain, the front-end rejects the model with
+<code>missing-domain</code>.</p>
+
+<div class="callout try">
+  <strong>Try it:</strong> Notice <code>Status</code> (a <code>Literal[...]</code>) needs no domain,
+  while <code>Priority</code> does. Delete <code>, domains={Priority: range(1, 4)}</code> from
+  <code>worker_model</code> and click <strong>Check</strong> to see <code>ERROR [missing-domain]</code>!
+</div>

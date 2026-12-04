@@ -1,0 +1,22 @@
+        <p>What happens when you give an action <strong>both</strong> an <code>Action(predicate)</code>
+<em>and</em> a Python body?</p>
+
+<p>That declares a <strong>conformance obligation</strong>. In every reachable state, for every
+argument where <code>Requires</code> holds, the checker verifies that the step produced by
+running the Python body:</p>
+
+<ul>
+  <li>satisfies the <code>Action</code> predicate,</li>
+  <li>satisfies every <code>Ensures</code> clause (where <code>result</code> binds the return value),</li>
+  <li>changes only the variables permitted by <code>Modifies</code>, and</li>
+  <li>satisfies every <code>assert</code> it reaches.</li>
+</ul>
+
+<p>If someone edits the implementation later and forgets the spec (or vice versa), the check
+fails immediately with the exact state and action where the two part ways.</p>
+
+<div class="callout try">
+  <strong>Try it:</strong> Change <code>self.available -= 1</code> to <code>self.available -= 2</code>
+  (or change <code>return True</code> to <code>return False</code>) and click <strong>Check</strong>
+  to see a <code>FAIL conformance</code> report!
+</div>

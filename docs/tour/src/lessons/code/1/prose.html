@@ -1,0 +1,16 @@
+        <p>You do not have to write every transition twice. Give a method a real Python body and
+<code>Action()</code> with no predicate, and the checker uses the <strong>Python body itself</strong>
+as the transition.</p>
+
+<p>Everything inside the body keeps its exact Python semantics: floor division (<code>//</code>),
+negative indexing, short-circuiting <code>and</code>/<code>or</code>, and mutation of state
+attributes. An <code>assert</code> statement inside an action body is verified across every
+reachable state — a failing <code>assert</code> is reported as <code>FAIL assertion</code>,
+and a <code>raise</code> on a reachable path fails too.</p>
+
+<div class="callout try">
+  <strong>Try it:</strong> Remove <code>Requires(lambda s: s.x &gt; 0),</code> from
+  <code>decrement</code> and click <strong>Check</strong>. From the initial state
+  <code>x = 0</code>, <code>decrement()</code> immediately hits <code>assert self.x &gt;= 0</code>
+  and fails with an <code>assertion</code> trace!
+</div>

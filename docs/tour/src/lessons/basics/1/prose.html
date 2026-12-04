@@ -1,0 +1,20 @@
+        <p>A specification is a Python class — a <code>Protocol</code>, a <code>@dataclass</code>,
+a plain class, or a <code>Generic</code>.</p>
+
+<ul>
+  <li><strong>State variables</strong> are fields annotated with <code>State[T]</code>.</li>
+  <li><strong>Class clauses</strong> are named keyword arguments to <code>@spec(...)</code>,
+      each taking a predicate <code>lambda s: ...</code> where <code>s</code> is the state.</li>
+  <li><strong>Actions</strong> are methods whose return annotation carries <code>Action(...)</code>.</li>
+</ul>
+
+<p>When a method body is <code>...</code>, the method is abstract: its <code>Action</code>
+predicate <em>is</em> the transition. Because <code>@spec</code> does not alter the class's
+type, <code>Counter</code> remains a normal <code>Protocol</code> that any matching Python class
+satisfies.</p>
+
+<div class="callout try">
+  <strong>Try it:</strong> Change the guard in <code>increment</code> from <code>s.x &lt; 10</code>
+  to <code>s.x &lt;= 10</code> and click <strong>Check</strong>. Watch the checker reach
+  <code>x = 11</code> and fail <code>bounded</code>.
+</div>

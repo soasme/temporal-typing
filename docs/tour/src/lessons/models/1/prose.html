@@ -1,0 +1,25 @@
+        <p>A ring buffer is an efficient circular-array implementation of a bounded FIFO queue. How do
+we prove every behaviour of <code>RingBuffer[T]</code> is a legal behaviour of
+<code>BoundedQueue[T]</code>?</p>
+
+<p>Write a <strong>refinement mapping</strong> method annotated <code>-&gt; Refines[BoundedQueue[T]]</code>
+returning <code>Refines(v=e, ...)</code> for each abstract constant and variable:</p>
+
+<pre><code>def refines_queue(self) -&gt; Refines[BoundedQueue[T]]:
+    return Refines(
+        capacity=self.capacity,
+        items=tuple(self.buf[(self.head + i) % self.capacity] for i in range(self.size)),
+    )</code></pre>
+
+<p>The checker verifies <code>C!Spec =&gt; A!Spec</code> under that mapping: abstract
+<code>Init</code>, stuttering-allowed <code>&#9633;[A!Next]</code>, abstract
+<code>Fairness</code>, and every abstract <code>Invariant</code> and <code>Property</code>
+(including <code>makes_space</code>!). And because <code>refines_queue</code> is real Python,
+unit tests can call it directly too.</p>
+
+<div class="callout try">
+  <strong>Try it:</strong> Click <strong>Check</strong> to verify all 45 states of
+  <code>RingBuffer</code> refine <code>BoundedQueue</code>. Then introduce a wrap-around bug in
+  <code>pop</code> — change <code>(self.head + 1) % self.capacity</code> to
+  <code>(self.head + 2) % self.capacity</code> — and watch <code>FAIL refinement</code> catch it!
+</div>

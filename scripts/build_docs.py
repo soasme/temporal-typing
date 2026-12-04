@@ -10,6 +10,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import build_tour
 from _docs_content import REDIRECTS, build_pages
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1264,8 +1265,12 @@ def build(out_dir: Path) -> None:
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Copy tour, raw markdown docs, skills, and examples
-    shutil.copytree(ROOT / "docs", out_dir, dirs_exist_ok=True)
+    # Copy raw markdown docs, skills, and examples; render the tour from docs/tour/src
+    tour_src = ROOT / "docs" / "tour" / "src"
+    shutil.copytree(
+        ROOT / "docs", out_dir, dirs_exist_ok=True, ignore=lambda d, _names: ["src"] if Path(d) == tour_src.parent else []
+    )
+    build_tour.build(out_dir / "tour")
     if (ROOT / "skills").is_dir():
         shutil.copytree(ROOT / "skills", out_dir / "skills", dirs_exist_ok=True)
     # Point deployed tour doc links at rendered HTML docs instead of raw .md / repo-root paths

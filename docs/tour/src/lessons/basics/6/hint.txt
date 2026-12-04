@@ -1,0 +1,1 @@
+Swap the first two transitions: when self.color == "red", set self.color = "green"; when self.color == "green", set self.color = "yellow"; otherwise set self.color = "red".

@@ -1,0 +1,3 @@
+Import ActionInvariant instead of Invariant, use ActionInvariant(lambda s: prime(s.x) >= s.x), and give step() a body such as:
+        if self.x < 5:
+            self.x += 1

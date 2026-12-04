@@ -1,0 +1,26 @@
+        <p>Here is a complete distributed protocol in ~90 lines of Python: Lamport's
+<strong>Two-Phase Commit</strong>.</p>
+
+<p>A transaction manager (<code>tm_state</code>) coordinates a set of resource managers
+(<code>rms</code>), each stored in a finite map <code>dict[RM, RMState]</code> updated with
+Python's dict spread syntax <code>{**s.rm_state, r: "prepared"}</code>:</p>
+
+<ul>
+  <li><strong>Safety (<code>consistent</code>)</strong>: no resource manager commits while
+      another aborts.</li>
+  <li><strong>Safety (<code>commit_requires_all_prepared</code>)</strong>: the TM never commits
+      unless every RM has prepared.</li>
+  <li><strong>Liveness (<code>decision_propagates</code>)</strong>: once the TM commits, every
+      RM eventually commits.</li>
+</ul>
+
+<p>Because a finished transaction has no more actions enabled, we set
+<code>check_deadlock=False</code> on the model.</p>
+
+<div class="callout exercise">
+  <strong>Explore &amp; Break It:</strong> First click <strong>Check</strong> to verify all 38
+  states pass. Then try weakening <code>tm_commit</code>'s guard by removing
+  <code>and s.tm_prepared == s.rms</code> — click <strong>Check</strong> to see the checker
+  find a premature commit! (Or comment out <code>rm_rcv_commit</code>'s fairness to break
+  <code>decision_propagates</code>.)
+</div>
