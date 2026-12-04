@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+* Fix the release workflow's npm pack: make the folder it packs into, where the v0.8.0 build failed and nothing was published
+
 ## 0.8.0
 
 * Fix the front-end fuzzer's growth: a call copied into its own arguments only when it is small, where nested calls grew a file to gigabytes and CI's check job was cancelled
