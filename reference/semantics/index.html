@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Semantics — Temporal Typing</title>
+<meta name="description" content="What every declaration means in TLA⁺, whatever the language it is written in.">
+<link rel="canonical" href="https://temporal-typing.julin.ai/reference/semantics/">
+<link rel="icon" type="image/svg+xml" href="../../assets/logo.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Temporal Typing">
+<meta property="og:title" content="Semantics — Temporal Typing">
+<meta property="og:description" content="What every declaration means in TLA⁺, whatever the language it is written in.">
+<meta property="og:url" content="https://temporal-typing.julin.ai/reference/semantics/">
+<meta property="og:image" content="https://temporal-typing.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Temporal Typing: behavioural specifications for Python and TypeScript">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Semantics — Temporal Typing">
+<meta name="twitter:description" content="What every declaration means in TLA⁺, whatever the language it is written in.">
+<meta name="twitter:image" content="https://temporal-typing.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Semantics", "description": "What every declaration means in TLA⁺, whatever the language it is written in.", "url": "https://temporal-typing.julin.ai/reference/semantics/", "image": "https://temporal-typing.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Temporal Typing", "url": "https://temporal-typing.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://temporal-typing.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Reference"}, {"@type": "ListItem", "position": 3, "name": "Semantics", "item": "https://temporal-typing.julin.ai/reference/semantics/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("tt-docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><svg class="brand-mark" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+  <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
+  <polygon points="12,6.2 17.8,12 12,17.8 6.2,12" stroke="var(--accent)" stroke-width="1.9" stroke-linejoin="miter"/>
+  <circle cx="12" cy="12" r="1.5" fill="var(--accent)"/>
+</svg><span>Temporal Typing</span><span class="version-tag">0.8.1</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Get Started</a><a href="../../guide/specifications/index.html">Guide</a><a href="../../reference/python/index.html" class="active">Reference</a><a href="../../examples/index.html">Examples</a><a href="../../tour/welcome/1.html">Tour</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a><a class="eco-link" href="https://manyan.julin.ai/">Manyan &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/temporal-typing" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../../index.html">Temporal Typing</a></li><li><a href="../../get-started/why/index.html">Why Temporal Typing</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Guide</div><ul class="nav-list"><li><a href="../../guide/specifications/index.html">A Specification Is a Class</a></li><li><a href="../../guide/code/index.html">Code That Is Its Own Specification</a></li><li><a href="../../guide/types/index.html">Refined Types</a></li><li><a href="../../guide/conformance/index.html">Code Checked Against Its Specification</a></li><li><a href="../../guide/contracts/index.html">Function Contracts</a></li><li><a href="../../guide/fairness/index.html">Fairness and Liveness</a></li><li><a href="../../guide/refinement/index.html">Refinement</a></li><li><a href="../../guide/models/index.html">Models</a></li><li><a href="../../guide/checking/index.html">Checking</a></li><li><a href="../../guide/type-checkers/index.html">Type Checkers</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Examples</div><ul class="nav-list"><li><a href="../../examples/index.html">Examples</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Languages</div><ul class="nav-list"><li><a href="../../reference/python/index.html">Python</a></li><li><a href="../../reference/typescript/index.html">TypeScript</a></li><li><a href="../../reference/rust/index.html">Rust (experimental)</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/semantics/index.html" class="active">Semantics</a></li><li><a href="../../reference/ir/index.html">Temporal IR</a></li><li><a href="../../reference/checker/index.html">Checker Specification</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../benchmarks/index.html">Benchmarks</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../../tour/welcome/1.html">A Tour of Temporal Typing &nearr;</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="../../index.html" class="active">Temporal Typing</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="https://manyan.julin.ai/">Manyan &nearr;</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Reference</div>
+      <h1>Semantics</h1>
+      <p>This document defines what Temporal Typing declarations mean, in TLA⁺
+(<em>Specifying Systems</em>, Lamport 2002), whatever the language they are written
+in. <a href="../../reference/checker/">checker.md</a> defines what a checker must do with them, and
+each language's page how it writes them: <a href="../../reference/python/">Python</a>,
+<a href="../../reference/typescript/">TypeScript</a>, <a href="../../reference/rust/">Rust</a>.</p>
+<p>Declarations are passive. Importing a module, decorating a class,
+constructing a clause or a model, instantiating a class and calling its
+methods never run a predicate. The expression primitives (<code>prime</code>,
+<code>always</code>, ...) fail if the program calls them.</p>
+<p>A declaration is named here by what it is: a <em>variable</em>, an <em>action</em>, an
+<code>Init</code> clause. The tables give its form in Python and in TypeScript.</p>
+<h2 id="1-units">1. Units<a class="anchor" href="#1-units" aria-label="Link to 1. Units">#</a></h2>
+<p>A <strong>specification</strong> is a class: in Python plain, a <code>@dataclass</code>, a
+<code>typing.Protocol</code> or <code>Generic</code>; in TypeScript a class, abstract or not,
+generic or not. Its declarations are:</p>
+<table>
+<thead>
+<tr>
+<th>Declaration</th>
+<th>Python</th>
+<th>TypeScript</th>
+<th>TLA⁺</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>constant</td>
+<td><code>c: Constant[T]</code></td>
+<td><code>c: Constant&lt;T&gt;</code>, or a <code>readonly</code> constructor parameter</td>
+<td><code>CONSTANT c</code></td>
+</tr>
+<tr>
+<td>variable, ghost variable</td>
+<td><code>v: State[T]</code>, <code>g: Ghost[T]</code></td>
+<td><code>v: State&lt;T&gt;</code>, <code>g: Ghost&lt;T&gt;</code></td>
+<td><code>VARIABLE v</code>, <code>VARIABLE g</code></td>
+</tr>
+<tr>
+<td>clauses</td>
+<td><code>@spec(name=Clause(...), ...)</code></td>
+<td><code>@spec({ name: clause(...) })</code></td>
+<td>named clauses (§4)</td>
+</tr>
+<tr>
+<td>operator</td>
+<td>a method or property returning <code>Pure[T]</code></td>
+<td>a method or getter returning <code>Pure&lt;T&gt;</code></td>
+<td>operator <code>op</code></td>
+</tr>
+<tr>
+<td>action</td>
+<td>a method whose return type is <code>Annotated[R, Action(...), ...]</code></td>
+<td>a method or property with <code>@action(...)</code></td>
+<td>action <code>act</code> (§5)</td>
+</tr>
+<tr>
+<td>refinement mapping</td>
+<td>a method returning <code>Refines[A]</code></td>
+<td>a method with <code>@refines(A)</code></td>
+<td>refinement mapping (§8)</td>
+</tr>
+</tbody>
+</table>
+<p>A <strong>contract</strong> is a module-level function with a precondition or a
+postcondition (§7): in Python, <code>Requires</code> or <code>Ensures</code> in its return type;
+in TypeScript, <code>contract({ requires, ensures }, function f() {...})</code>.</p>
+<p>A <strong>model</strong> (§9) names one specification or contract and makes it finite.</p>
+<p>Ghost variables are variables the specification keeps and the
+implementation need not: a history, a prophecy. They are in <code>vars</code> like any
+other.</p>
+<h3 id="inheritance">Inheritance<a class="anchor" href="#inheritance" aria-label="Link to Inheritance">#</a></h3>
+<p>A class has the declarations of its bases, in the language's order of
+resolution. A method that overrides an action of a base keeps the base's
+clauses: the override's body must conform to the base's action predicate
+and satisfy its guards, postconditions and frame. A base's clauses become
+the subclass's own, assumptions included. Inheritance is composition, not
+refinement; refinement is §8's.</p>
+<h2 id="2-levels">2. Levels<a class="anchor" href="#2-levels" aria-label="Link to 2. Levels">#</a></h2>
+<p>Every expression has a TLA⁺ level, and every clause allows up to one:</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Allows</th>
+<th>Clauses</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0, constant</td>
+<td>constants, constant operators</td>
+<td><code>Assume</code>, a refined type of a constant</td>
+</tr>
+<tr>
+<td>1, state</td>
+<td>level 0 and variables</td>
+<td><code>Init</code>, <code>Invariant</code>, guards, other refined types, operators, a model's state constraint</td>
+</tr>
+<tr>
+<td>2, action</td>
+<td>level 1 and <code>prime</code>, <code>unchanged</code>, <code>enabled</code>, the result</td>
+<td><code>Action</code>, <code>ActionInvariant</code>, postconditions, a model's action constraint</td>
+</tr>
+<tr>
+<td>3, temporal</td>
+<td>level 2 and <code>always</code>, <code>eventually</code>, leads-to, weak and strong fairness</td>
+<td><code>Property</code>, <code>Fairness</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>enabled(A)</code> is a state-level expression, so an invariant may use it. Weak
+and strong fairness belong in a <code>Fairness</code> clause only.</p>
+<h2 id="3-values-and-types">3. Values and types<a class="anchor" href="#3-values-and-types" aria-label="Link to 3. Values and types">#</a></h2>
+<p>A declared type gives the set of values a name takes:</p>
+<table>
+<thead>
+<tr>
+<th>Values</th>
+<th>Python</th>
+<th>TypeScript</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>integers</td>
+<td><code>int</code></td>
+<td><code>number</code> (the safe integers), <code>bigint</code></td>
+</tr>
+<tr>
+<td>booleans, strings</td>
+<td><code>bool</code>, <code>str</code></td>
+<td><code>boolean</code>, <code>string</code></td>
+</tr>
+<tr>
+<td>no value</td>
+<td><code>None</code></td>
+<td><code>undefined</code></td>
+</tr>
+<tr>
+<td>finite sequences</td>
+<td><code>tuple[T, ...]</code>, <code>list[T]</code></td>
+<td><code>readonly T[]</code>, <code>T[]</code>, tuples</td>
+</tr>
+<tr>
+<td>finite sets</td>
+<td><code>frozenset[T]</code>, <code>set[T]</code></td>
+<td><code>ReadonlySet&lt;T&gt;</code>, <code>Set&lt;T&gt;</code></td>
+</tr>
+<tr>
+<td>finite functions</td>
+<td><code>dict[K, V]</code></td>
+<td><code>ReadonlyMap&lt;K, V&gt;</code>, <code>Map&lt;K, V&gt;</code></td>
+</tr>
+<tr>
+<td>a value or none</td>
+<td><code>Optional[T]</code>, <code>T \| None</code></td>
+<td><code>T \| undefined</code></td>
+</tr>
+<tr>
+<td>enumerated values</td>
+<td><code>Literal["a", "b"]</code>, an <code>Enum</code></td>
+<td>a union of literals</td>
+</tr>
+<tr>
+<td>the model values of a sort</td>
+<td>a <code>ModelValue</code> subclass</td>
+<td><code>ModelValue&lt;"Sort"&gt;</code></td>
+</tr>
+<tr>
+<td>the values the model gives</td>
+<td>a type variable</td>
+<td>a type parameter</td>
+</tr>
+</tbody>
+</table>
+<p>No other type, a class's included, has values a checker can give it.</p>
+<p>A <strong>refined type</strong>, <code>T</code> narrowed by a predicate <code>p</code>, is <code>{x \in T : p(x)}</code>:
+in Python <code>Annotated[T, Where(p)]</code>, in TypeScript <code>Where&lt;T, typeof p&gt;</code>.
+Several are conjoined. Where it sits decides what it obliges:</p>
+<table>
+<thead>
+<tr>
+<th>Position</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a constant's type</td>
+<td>an assumption: <code>ASSUME p(c)</code></td>
+</tr>
+<tr>
+<td>a variable's type</td>
+<td>an invariant: <code>[]p(v)</code></td>
+</tr>
+<tr>
+<td>an action or function parameter's type</td>
+<td>part of the guard: only such arguments are taken</td>
+</tr>
+<tr>
+<td>a return type</td>
+<td>an obligation on the result</td>
+</tr>
+</tbody>
+</table>
+<p>Values have their source language's meaning, not TLA⁺'s where the two
+differ: how integer division rounds, how a remainder takes its sign, how
+far integers go, how sequences are indexed, what a condition counts as
+true. An error in the checked behaviour (an index out of range, a missing
+key, division by zero, an arithmetic overflow, a failed assertion) is a
+failure of the specification, not an undefined value. Each language's page
+says what its meaning is.</p>
+<h2 id="4-class-clauses">4. Class clauses<a class="anchor" href="#4-class-clauses" aria-label="Link to 4. Class clauses">#</a></h2>
+<p>The class's clauses are named by their key. The predicate's one parameter,
+<code>s</code>, is the specification's state.</p>
+<table>
+<thead>
+<tr>
+<th>Clause</th>
+<th>Python</th>
+<th>TypeScript</th>
+<th>Means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Assume</code></td>
+<td><code>Assume(p)</code></td>
+<td><code>assume(p)</code></td>
+<td><code>ASSUME p</code>, of the constants</td>
+</tr>
+<tr>
+<td><code>Init</code></td>
+<td><code>Init(p)</code></td>
+<td><code>init(p)</code></td>
+<td><code>p</code> holds in the initial state</td>
+</tr>
+<tr>
+<td><code>Invariant</code></td>
+<td><code>Invariant(p)</code></td>
+<td><code>invariant(p)</code></td>
+<td><code>[]p</code></td>
+</tr>
+<tr>
+<td><code>ActionInvariant</code></td>
+<td><code>ActionInvariant(p)</code></td>
+<td><code>actionInvariant(p)</code></td>
+<td><code>[][p]_vars</code>: every step satisfies <code>p</code>, over <code>s.x</code> and <code>prime(s.x)</code></td>
+</tr>
+<tr>
+<td><code>Property</code></td>
+<td><code>Property(p)</code></td>
+<td><code>property(p)</code></td>
+<td>the temporal formula <code>p</code> holds of every behaviour</td>
+</tr>
+<tr>
+<td><code>Fairness</code></td>
+<td><code>Fairness(p)</code></td>
+<td><code>fairness(p)</code></td>
+<td><code>p</code>, of weak and strong fairness, is assumed</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Init</strong> is the conjunction of the <code>Init</code> clauses and, for each variable with
+a default (<code>x: State[int] = 0</code>, <code>x: State&lt;number&gt; = 0</code>, a dataclass field's
+default), <code>x = default</code>. A constructor is ordinary code and does not take
+part. A variable that has no default and that no <code>Init</code> clause mentions is
+an error.</p>
+<p><strong>Spec</strong> is</p>
+<p>$$\text{Init} \land \square[\text{Next}]_{\text{vars}} \land \text{Fairness}$$</p>
+<p>where <code>vars</code> is every variable and ghost variable, <code>Next</code> is §5's, and
+<code>Fairness</code> is the conjunction of the <code>Fairness</code> clauses. Each <code>Assume</code>,
+<code>Invariant</code>, <code>ActionInvariant</code> and <code>Property</code> is then a claim about <code>Spec</code>.</p>
+<h2 id="5-actions">5. Actions<a class="anchor" href="#5-actions" aria-label="Link to 5. Actions">#</a></h2>
+<p>A method is an action when it carries an action clause:</p>
+<div class="code-tabs"><div class="code-wrap" data-lang="python"><div class="code-head"><span class="code-label" data-plain>python</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-kw">def</span> withdraw(self, amount: Positive) -&gt; <span class="tok-bi">Annotated</span>[
+    Positive,                                      <span class="tok-cmt"># what the method returns</span>
+    <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s, amount: amount &lt;= s.balance),
+    <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s, amount: <span class="tok-tt">prime</span>(s.balance) == s.balance - amount),
+    <span class="tok-tt">Ensures</span>(<span class="tok-kw">lambda</span> s, amount, result: result == amount),
+    <span class="tok-tt">Modifies</span>(<span class="tok-str">&quot;balance&quot;</span>),
+]:
+    self.balance -= amount
+    <span class="tok-kw">return</span> amount
+</code></pre></div><div class="code-wrap" data-lang="ts"><div class="code-head"><span class="code-label" data-plain>ts</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-kw">import</span> { <span class="tok-tt">action</span>, <span class="tok-tt">ensures</span>, <span class="tok-tt">modifies</span>, <span class="tok-tt">prime</span>, <span class="tok-tt">requires</span>, <span class="tok-tt">spec</span>, <span class="tok-kw">type</span> <span class="tok-tt">State</span>, <span class="tok-kw">type</span> <span class="tok-tt">Where</span> } <span class="tok-kw">from</span> <span class="tok-str">&quot;temporal-typing&quot;</span>;
+
+<span class="tok-kw">const</span> positive = (x: <span class="tok-bi">number</span>) =&gt; x &gt; <span class="tok-num">0</span>;
+<span class="tok-kw">type</span> Positive = <span class="tok-tt">Where</span>&lt;<span class="tok-bi">number</span>, <span class="tok-kw">typeof</span> positive&gt;;
+
+<span class="tok-dec">@spec</span>({})
+<span class="tok-kw">export</span> <span class="tok-kw">class</span> Account {
+  balance: <span class="tok-tt">State</span>&lt;<span class="tok-bi">number</span>&gt; = <span class="tok-num">0</span>;
+
+  <span class="tok-dec">@requires</span>((s: Account, amount: Positive) =&gt; amount &lt;= s.balance)
+  <span class="tok-dec">@action</span>((s: Account, amount: Positive) =&gt; <span class="tok-tt">prime</span>(s.balance) === s.balance - amount)
+  <span class="tok-dec">@ensures</span>((s: Account, result: Positive, amount: Positive) =&gt; result === amount)
+  <span class="tok-dec">@modifies</span>(<span class="tok-str">&quot;balance&quot;</span>)
+  withdraw(amount: Positive): Positive {
+    <span class="tok-kw">this</span>.balance -= amount;
+    <span class="tok-kw">return</span> amount;
+  }
+}
+</code></pre></div></div>
+<p>A predicate binds its first parameter to the state and the others to the
+method's parameters: by name in Python, with <code>result</code> for the return value
+in a postcondition; by position in TypeScript, with the result after the
+state in a postcondition. A predicate may leave out parameters it does not
+use (in TypeScript, those after the last it uses). In every predicate,
+<code>s.x</code> is the value before the step and <code>prime(s.x)</code> the value after it.</p>
+<table>
+<thead>
+<tr>
+<th>Clause</th>
+<th>Python</th>
+<th>TypeScript</th>
+<th>At most</th>
+<th>Means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>guard</td>
+<td><code>Requires(p)</code></td>
+<td><code>@requires(p)</code></td>
+<td>any number, conjoined</td>
+<td>the action is enabled only where <code>p</code> holds</td>
+</tr>
+<tr>
+<td>action</td>
+<td><code>Action(p)</code>, <code>Action()</code></td>
+<td><code>@action(p)</code>, <code>@action()</code></td>
+<td>one</td>
+<td>the action's transition, below</td>
+</tr>
+<tr>
+<td>postcondition</td>
+<td><code>Ensures(p)</code></td>
+<td><code>@ensures(p)</code></td>
+<td>any number, conjoined</td>
+<td>every step of the action satisfies <code>p</code></td>
+</tr>
+<tr>
+<td>frame</td>
+<td><code>Modifies("v", ...)</code></td>
+<td><code>@modifies("v", ...)</code></td>
+<td>one</td>
+<td>the action changes no variable but these</td>
+</tr>
+</tbody>
+</table>
+<h3 id="transition">Transition<a class="anchor" href="#transition" aria-label="Link to Transition">#</a></h3>
+<p>The <strong>body</strong> is the method's code. A method with no code has none: in
+Python a body of <code>...</code> (with or without a docstring), in TypeScript a
+property declared with a function type (<code>name!: (p: P) =&gt; void</code>). A body that does nothing (<code>pass</code>, <code>{}</code>) is a body: it
+changes nothing.</p>
+<ul>
+<li>With a body, the body is the transition: running it from the state <code>s</code>
+  with arguments <code>args</code> gives the next state. A path that raises or throws
+  gives no next state: the call fails.</li>
+<li>With no body, the action's predicate is the transition. An action with
+  neither is an error.</li>
+</ul>
+<p>For each action $A$ with parameters $p_1, \dots, p_k$ of types $T_1,\dots,T_k$:</p>
+<p>$$A^{\exists} \triangleq \exists p_1 \in D_1, \dots, p_k \in D_k : \text{Guard}_A \land \text{Transition}_A \land \text{Frame}_A$$</p>
+<p>where $D_i$ is the domain of $T_i$ (§9), and $\text{Next} \triangleq \bigvee_A A^{\exists}$.</p>
+<h3 id="frame">Frame<a class="anchor" href="#frame" aria-label="Link to Frame">#</a></h3>
+<p>An action changes only the variables in its frame, and leaves every other
+variable unchanged:</p>
+<ol>
+<li>with a frame clause, the variables it lists;</li>
+<li>otherwise, with a body, the variables the body assigns or changes in
+   place;</li>
+<li>otherwise, the variables its predicate puts under <code>prime(...)</code>.</li>
+</ol>
+<p>A ghost variable the body does not assign takes the value the predicate
+gives it, so an implementation need not keep a ghost.</p>
+<h3 id="conformance">Conformance<a class="anchor" href="#conformance" aria-label="Link to Conformance">#</a></h3>
+<p>An action with both a predicate and a body claims the body implements the
+predicate. In every reachable state, for every argument in the domains where
+the guard holds, the step the body takes satisfies the action's predicate,
+every postcondition, the refined return type, the frame, and every
+assertion the body reaches. This is how a specification and the code it
+describes are kept from drifting apart.</p>
+<h2 id="6-operators">6. Operators<a class="anchor" href="#6-operators" aria-label="Link to 6. Operators">#</a></h2>
+<p>A method, property, getter or function returning <code>Pure[T]</code> (Python) or
+<code>Pure&lt;T&gt;</code> (TypeScript) is an operator: predicates may use it
+(<code>s.available</code>), and its body must not change state.</p>
+<h2 id="7-contracts">7. Contracts<a class="anchor" href="#7-contracts" aria-label="Link to 7. Contracts">#</a></h2>
+<p>A function with a precondition or a postcondition is checked on its own:
+for every argument tuple in the domains where every precondition and
+parameter refinement holds, the body returns, and the result satisfies
+every postcondition and the return type's refinement. Its predicates bind
+the function's parameters, and the result, as an action's do (§5).</p>
+<h2 id="8-refinement">8. Refinement<a class="anchor" href="#8-refinement" aria-label="Link to 8. Refinement">#</a></h2>
+<p>A refinement mapping of a class <code>C</code> onto a specification <code>A</code> gives each of
+<code>A</code>'s constants and variables as an expression over <code>C</code>'s: in Python a
+method annotated <code>-&gt; Refines[A]</code> that returns <code>Refines(v=e, ...)</code>, in
+TypeScript a method with <code>@refines(A)</code> that returns <code>{ v: e, ... }</code>. It
+claims</p>
+<p>$$C!\text{Spec} \implies \overline{A}!\text{Spec}$$</p>
+<p>under the mapping, which is all of:</p>
+<ol>
+<li><code>A</code>'s <code>Init</code>,</li>
+<li><code>[][A!Next]_(A!vars)</code>, so <code>C</code> may take a step <code>A</code> stutters on,</li>
+<li>every <code>Fairness</code> of <code>A</code>,</li>
+<li>every <code>Invariant</code>, <code>ActionInvariant</code> and <code>Property</code> of <code>A</code>.</li>
+</ol>
+<h2 id="9-models">9. Models<a class="anchor" href="#9-models" aria-label="Link to 9. Models">#</a></h2>
+<p>A model is a TLC <code>.cfg</code> written in the language: <code>Model(spec, ...)</code> in
+Python, <code>new Model(spec, { ... })</code> in TypeScript.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Python</th>
+<th>TypeScript</th>
+<th>Means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>spec</td>
+<td><code>spec</code></td>
+<td><code>spec</code></td>
+<td>the specification class or contract function</td>
+</tr>
+<tr>
+<td>constants</td>
+<td><code>constants</code></td>
+<td><code>constants</code></td>
+<td>a value for each constant, by name; a constant's default is used where none is given</td>
+</tr>
+<tr>
+<td>domains</td>
+<td><code>domains</code></td>
+<td><code>domains</code></td>
+<td>a finite collection for each type the check quantifies over</td>
+</tr>
+<tr>
+<td>actions</td>
+<td><code>actions</code></td>
+<td><code>actions</code></td>
+<td>the actions in <code>Next</code>, by name; all when absent</td>
+</tr>
+<tr>
+<td>invariants</td>
+<td><code>invariants</code></td>
+<td><code>invariants</code></td>
+<td>the invariants and action invariants checked, by name; all when absent</td>
+</tr>
+<tr>
+<td>properties</td>
+<td><code>properties</code></td>
+<td><code>properties</code></td>
+<td>the properties checked, by name; all when absent</td>
+</tr>
+<tr>
+<td>state constraint</td>
+<td><code>state_constraint</code></td>
+<td><code>stateConstraint</code></td>
+<td><code>CONSTRAINT</code>: the search does not go past a state where it is false</td>
+</tr>
+<tr>
+<td>action constraint</td>
+<td><code>action_constraint</code></td>
+<td><code>actionConstraint</code></td>
+<td><code>ACTION_CONSTRAINT</code>, of a step</td>
+</tr>
+<tr>
+<td>deadlock</td>
+<td><code>check_deadlock</code></td>
+<td><code>checkDeadlock</code></td>
+<td>whether a reachable state with no next state is a failure</td>
+</tr>
+</tbody>
+</table>
+<h3 id="domains">Domains<a class="anchor" href="#domains" aria-label="Link to Domains">#</a></h3>
+<p>Domains are keyed by type: in Python by the type itself (<code>int</code>, <code>Proc</code>, an
+alias such as <code>Positive</code>, a type variable <code>T</code>), in TypeScript by the type's
+name as written (<code>"number"</code>, <code>"Proc"</code>, <code>"Positive"</code>, <code>"T"</code>). The domain of a
+declared type is the first that applies:</p>
+<ol>
+<li>the entry for the type as written, alias included (<code>Positive</code>);</li>
+<li>for a value-or-none type, the domain of the value's type and none;</li>
+<li>for booleans and enumerated values, all their values;</li>
+<li>the entry for the type under its refinements (<code>int</code> or <code>number</code> for
+   <code>Positive</code>).</li>
+</ol>
+<p>A refinement then narrows the domain. A type with no domain, where the
+check needs one, is an error: a checker does not make one up.</p>
+<h3 id="symmetry">Symmetry<a class="anchor" href="#symmetry" aria-label="Link to Symmetry">#</a></h3>
+<p>A constant whose value is a symmetry set (<code>Symmetry(values)</code> in Python,
+<code>symmetry(a, b, c)</code> in TypeScript) declares that permuting its model values
+maps behaviours to behaviours (TLC's <code>SYMMETRY Permutations(S)</code>). The
+reduction is unsound for temporal properties, so a model that checks a
+property or a refinement does not use it.</p>
+<h2 id="10-expression-primitives">10. Expression primitives<a class="anchor" href="#10-expression-primitives" aria-label="Link to 10. Expression primitives">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Primitive</th>
+<th>Python</th>
+<th>TypeScript</th>
+<th>TLA⁺</th>
+<th>Level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>implication</td>
+<td><code>implies(p, q)</code></td>
+<td><code>implies(p, q)</code></td>
+<td><code>p =&gt; q</code></td>
+<td>any</td>
+</tr>
+<tr>
+<td>choice</td>
+<td><code>choose(S, pred)</code>, <code>choose(S)</code></td>
+<td><code>choose(S, pred)</code>, <code>choose(S)</code></td>
+<td><code>CHOOSE x \in S : pred(x)</code>, <code>: TRUE</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td>next value</td>
+<td><code>prime(e)</code></td>
+<td><code>prime(e)</code></td>
+<td><code>e'</code></td>
+<td>2</td>
+</tr>
+<tr>
+<td>unchanged</td>
+<td><code>unchanged(e, ...)</code></td>
+<td><code>unchanged(e, ...)</code></td>
+<td><code>UNCHANGED &lt;&lt;e, ...&gt;&gt;</code></td>
+<td>2</td>
+</tr>
+<tr>
+<td>enabled</td>
+<td><code>enabled(s.a(args))</code></td>
+<td><code>enabled(s.a(args))</code></td>
+<td><code>ENABLED a(args)</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td>always</td>
+<td><code>always(p)</code></td>
+<td><code>always(p)</code></td>
+<td><code>[]p</code></td>
+<td>3</td>
+</tr>
+<tr>
+<td>eventually</td>
+<td><code>eventually(p)</code></td>
+<td><code>eventually(p)</code></td>
+<td><code>&lt;&gt;p</code></td>
+<td>3</td>
+</tr>
+<tr>
+<td>leads to</td>
+<td><code>leads_to(p, q)</code></td>
+<td><code>leadsTo(p, q)</code></td>
+<td><code>p ~&gt; q</code></td>
+<td>3</td>
+</tr>
+<tr>
+<td>weak fairness</td>
+<td><code>weak_fairness(s.a(args), on=e)</code></td>
+<td><code>weakFairness(s.a(args))</code></td>
+<td><code>WF_e(a(args))</code>, <code>e</code> being <code>vars</code> when omitted</td>
+<td>3</td>
+</tr>
+<tr>
+<td>strong fairness</td>
+<td><code>strong_fairness(s.a(args), on=e)</code></td>
+<td><code>strongFairness(s.a(args))</code></td>
+<td><code>SF_e(a(args))</code></td>
+<td>3</td>
+</tr>
+</tbody>
+</table>
+<p>Inside predicates, quantifiers over finite collections are <code>\A</code> and <code>\E</code>:
+<code>all(...)</code> and <code>any(...)</code> in Python, <code>forall(S, p)</code>, <code>exists(S, p)</code>,
+<code>every</code> and <code>some</code> in TypeScript. Comprehensions and their like are set,
+sequence and function constructors, and the rest of the language means what
+the language means, within the part of it each language's page gives.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../reference/rust/index.html">&larr; Rust (experimental)</a>
+        <a class="pager-link" href="../../reference/ir/index.html">Temporal IR &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#1-units">1. Units</a></li><li class="toc-h3"><a href="#inheritance">Inheritance</a></li><li><a href="#2-levels">2. Levels</a></li><li><a href="#3-values-and-types">3. Values and types</a></li><li><a href="#4-class-clauses">4. Class clauses</a></li><li><a href="#5-actions">5. Actions</a></li><li class="toc-h3"><a href="#transition">Transition</a></li><li class="toc-h3"><a href="#frame">Frame</a></li><li class="toc-h3"><a href="#conformance">Conformance</a></li><li><a href="#6-operators">6. Operators</a></li><li><a href="#7-contracts">7. Contracts</a></li><li><a href="#8-refinement">8. Refinement</a></li><li><a href="#9-models">9. Models</a></li><li class="toc-h3"><a href="#domains">Domains</a></li><li class="toc-h3"><a href="#symmetry">Symmetry</a></li><li><a href="#10-expression-primitives">10. Expression primitives</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search concepts, API symbols, diagnostics..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

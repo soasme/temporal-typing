@@ -1,0 +1,51 @@
+# Temporal Typing
+
+> Behavioural specifications for Python and TypeScript, written in the language's own types and annotations, with the semantics of TLA+.
+
+Full single-file reference: [https://temporal-typing.julin.ai/llms-full.txt](https://temporal-typing.julin.ai/llms-full.txt)
+
+## Agent Skill
+- [Temporal Typing Skill](https://temporal-typing.julin.ai/skills/temporal-typing/SKILL.md): Concise instructions for coding agents writing, reviewing, and model-checking specifications with Tanny.
+- [Specification Patterns](https://temporal-typing.julin.ai/skills/temporal-typing/references/patterns.md): Copy-ready patterns for concurrency, fairness, refinement, and contracts.
+
+## Documentation
+- [Temporal Typing](https://temporal-typing.julin.ai/): Behavioural specifications for Python and TypeScript, written in the language's own types and annotations, with the semantics of TLA+.
+- [Why Temporal Typing](https://temporal-typing.julin.ai/get-started/why/): Why behavioural specifications belong on the code, in the language's own annotations.
+- [Installation](https://temporal-typing.julin.ai/get-started/install/): Install Temporal Typing for Python from PyPI or for TypeScript from npm.
+- [Quick Start](https://temporal-typing.julin.ai/get-started/quickstart/): Lamport's hour clock in Python and in TypeScript, read by the front-end and checked by Tanny.
+- [A Specification Is a Class](https://temporal-typing.julin.ai/guide/specifications/): State is a field, a clause is named in spec, and an action is a method.
+- [Code That Is Its Own Specification](https://temporal-typing.julin.ai/guide/code/): An action with a body and no predicate: the body is the transition.
+- [Refined Types](https://temporal-typing.julin.ai/guide/types/): A type narrowed by a predicate: an assumption, an invariant, a guard or an obligation by where it sits.
+- [Code Checked Against Its Specification](https://temporal-typing.julin.ai/guide/conformance/): An action with both a body and a predicate: the checker checks the body does what the predicate says.
+- [Function Contracts](https://temporal-typing.julin.ai/guide/contracts/): A function with a precondition or a postcondition, checked over the arguments its model gives.
+- [Fairness and Liveness](https://temporal-typing.julin.ai/guide/fairness/): Temporal properties, and the fairness a system may assume of its scheduler.
+- [Refinement](https://temporal-typing.julin.ai/guide/refinement/): A mapping of one specification's state onto another's, checked behaviour by behaviour.
+- [Models](https://temporal-typing.julin.ai/guide/models/): Constants, domains, symmetry and constraints: what makes a specification finite.
+- [Checking](https://temporal-typing.julin.ai/guide/checking/): The front-ends, the Temporal IR, and what PASS, FAIL and ERROR mean.
+- [Type Checkers](https://temporal-typing.julin.ai/guide/type-checkers/): mypy, Pyright, ty and tsc check a specification as any other code.
+- [Examples](https://temporal-typing.julin.ai/examples/): Eight specifications, each in Python and in TypeScript, with the verdict a checker owes it.
+- [Python](https://temporal-typing.julin.ai/reference/python/): The declarations in Python, and the meaning of the Python a checker reads.
+- [TypeScript](https://temporal-typing.julin.ai/reference/typescript/): The declarations in TypeScript, and the meaning of the TypeScript a checker reads.
+- [Rust (experimental)](https://temporal-typing.julin.ai/reference/rust/): The declarations in Rust, and the meaning of its code: experimental, and not released.
+- [Semantics](https://temporal-typing.julin.ai/reference/semantics/): What every declaration means in TLA⁺, whatever the language it is written in.
+- [Temporal IR](https://temporal-typing.julin.ai/reference/ir/): The JSON document a front-end of any language gives a checker.
+- [Checker Specification](https://temporal-typing.julin.ai/reference/checker/): What a checker must accept, reject, check and report.
+- [Roadmap](https://temporal-typing.julin.ai/roadmap/): Where Temporal Typing is going, release by release.
+- [Benchmarks](https://temporal-typing.julin.ai/benchmarks/): The Python front-end's timings, and the declarations' cost at run time: none.
+- [Changelog](https://temporal-typing.julin.ai/changelog/): Release history for Temporal Typing.
+
+## Interactive Tour
+- [A Tour of Temporal Typing](https://temporal-typing.julin.ai/tour/): 25 interactive lessons running real Tanny + Manyan in WebAssembly.
+
+## Raw Markdown Reference
+- [Guide](https://temporal-typing.julin.ai/guide.md)
+- [Python](https://temporal-typing.julin.ai/languages/python.md)
+- [TypeScript](https://temporal-typing.julin.ai/languages/typescript.md)
+- [Temporal IR](https://temporal-typing.julin.ai/ir.md)
+- [Semantics](https://temporal-typing.julin.ai/semantics.md)
+- [Checker Specification](https://temporal-typing.julin.ai/checker.md)
+- [Benchmarks](https://temporal-typing.julin.ai/benchmark.md)
+
+## Ecosystem
+- [Tanny](https://tanny.julin.ai/): Static model checker for Temporal Typing specifications.
+- [Manyan](https://manyan.julin.ai/): Fast, embeddable TLA+ model checker in C11.

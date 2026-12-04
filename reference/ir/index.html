@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Temporal IR — Temporal Typing</title>
+<meta name="description" content="The JSON document a front-end of any language gives a checker.">
+<link rel="canonical" href="https://temporal-typing.julin.ai/reference/ir/">
+<link rel="icon" type="image/svg+xml" href="../../assets/logo.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Temporal Typing">
+<meta property="og:title" content="Temporal IR — Temporal Typing">
+<meta property="og:description" content="The JSON document a front-end of any language gives a checker.">
+<meta property="og:url" content="https://temporal-typing.julin.ai/reference/ir/">
+<meta property="og:image" content="https://temporal-typing.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Temporal Typing: behavioural specifications for Python and TypeScript">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Temporal IR — Temporal Typing">
+<meta name="twitter:description" content="The JSON document a front-end of any language gives a checker.">
+<meta name="twitter:image" content="https://temporal-typing.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Temporal IR", "description": "The JSON document a front-end of any language gives a checker.", "url": "https://temporal-typing.julin.ai/reference/ir/", "image": "https://temporal-typing.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Temporal Typing", "url": "https://temporal-typing.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://temporal-typing.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Reference"}, {"@type": "ListItem", "position": 3, "name": "Temporal IR", "item": "https://temporal-typing.julin.ai/reference/ir/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("tt-docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><svg class="brand-mark" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+  <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
+  <polygon points="12,6.2 17.8,12 12,17.8 6.2,12" stroke="var(--accent)" stroke-width="1.9" stroke-linejoin="miter"/>
+  <circle cx="12" cy="12" r="1.5" fill="var(--accent)"/>
+</svg><span>Temporal Typing</span><span class="version-tag">0.8.1</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Get Started</a><a href="../../guide/specifications/index.html">Guide</a><a href="../../reference/python/index.html" class="active">Reference</a><a href="../../examples/index.html">Examples</a><a href="../../tour/welcome/1.html">Tour</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a><a class="eco-link" href="https://manyan.julin.ai/">Manyan &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/temporal-typing" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../../index.html">Temporal Typing</a></li><li><a href="../../get-started/why/index.html">Why Temporal Typing</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Guide</div><ul class="nav-list"><li><a href="../../guide/specifications/index.html">A Specification Is a Class</a></li><li><a href="../../guide/code/index.html">Code That Is Its Own Specification</a></li><li><a href="../../guide/types/index.html">Refined Types</a></li><li><a href="../../guide/conformance/index.html">Code Checked Against Its Specification</a></li><li><a href="../../guide/contracts/index.html">Function Contracts</a></li><li><a href="../../guide/fairness/index.html">Fairness and Liveness</a></li><li><a href="../../guide/refinement/index.html">Refinement</a></li><li><a href="../../guide/models/index.html">Models</a></li><li><a href="../../guide/checking/index.html">Checking</a></li><li><a href="../../guide/type-checkers/index.html">Type Checkers</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Examples</div><ul class="nav-list"><li><a href="../../examples/index.html">Examples</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Languages</div><ul class="nav-list"><li><a href="../../reference/python/index.html">Python</a></li><li><a href="../../reference/typescript/index.html">TypeScript</a></li><li><a href="../../reference/rust/index.html">Rust (experimental)</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/semantics/index.html">Semantics</a></li><li><a href="../../reference/ir/index.html" class="active">Temporal IR</a></li><li><a href="../../reference/checker/index.html">Checker Specification</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../benchmarks/index.html">Benchmarks</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../../tour/welcome/1.html">A Tour of Temporal Typing &nearr;</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="../../index.html" class="active">Temporal Typing</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="https://manyan.julin.ai/">Manyan &nearr;</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Reference</div>
+      <h1>Temporal IR</h1>
+      <p>The Temporal IR is how a language front-end hands Temporal Typing
+declarations to a checker. A front-end reads a language's source (Python,
+TypeScript, Rust), resolves it and refuses what no checker could check; what
+is left it writes as one JSON document. A checker reads the document and
+never the source language.</p>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>source  ──front-end──▶  Temporal IR (JSON)  ──checker──▶  PASS / FAIL / ERROR
+</code></pre></div>
+<p>The IR has no syntax of any language. Every operator says what it does, so
+the language's meaning is chosen by the front-end, where the language is
+known: Python's <code>//</code> floors and JavaScript's <code>Math.trunc(a / b)</code> truncates,
+and the IR has an operator for each. A checker gives each operator the
+meaning this document gives it and nothing else.</p>
+<p>Version 0. Until 1.0 the IR may change; a document names its version, and a
+checker refuses a version it does not read.</p>
+<h2 id="1-the-document">1. The document<a class="anchor" href="#1-the-document" aria-label="Link to 1. The document">#</a></h2>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{
+  &quot;temporal_ir&quot;: 0,
+  &quot;language&quot;: &quot;typescript&quot;,
+  &quot;files&quot;: [&quot;examples/hour_clock.ts&quot;],
+  &quot;specs&quot;: [],
+  &quot;functions&quot;: [],
+  &quot;models&quot;: [],
+  &quot;diagnostics&quot;: []
+}
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>temporal_ir</code></td>
+<td>The version, <code>0</code>.</td>
+</tr>
+<tr>
+<td><code>language</code></td>
+<td><code>python</code>, <code>typescript</code> or <code>rust</code>: how a checker prints values (§8).</td>
+</tr>
+<tr>
+<td><code>files</code></td>
+<td>The source files, in the order <code>at</code> refers to them.</td>
+</tr>
+<tr>
+<td><code>specs</code></td>
+<td>Specifications (§3).</td>
+</tr>
+<tr>
+<td><code>functions</code></td>
+<td>Contracts, and the functions predicates and bodies call (§3.5).</td>
+</tr>
+<tr>
+<td><code>models</code></td>
+<td>Models (§4).</td>
+</tr>
+<tr>
+<td><code>diagnostics</code></td>
+<td>What the front-end found wrong (§5).</td>
+</tr>
+</tbody>
+</table>
+<p>A place in the source, <code>at</code>, is <code>[file, line, column]</code>: an index into
+<code>files</code>, then a line and a column counting from 1.</p>
+<p>Names are as the source spells them. A qualified name (<code>qualname</code>) is unique
+in a document: the front-end prefixes a name with its module
+(<code>hour_clock.HourClock</code>).</p>
+<h2 id="2-values-and-types">2. Values and types<a class="anchor" href="#2-values-and-types" aria-label="Link to 2. Values and types">#</a></h2>
+<h3 id="values">Values<a class="anchor" href="#values" aria-label="Link to Values">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>JSON</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>an integer</td>
+<td>a number, with no fraction or exponent, of 64 bits</td>
+</tr>
+<tr>
+<td>a boolean</td>
+<td><code>true</code>, <code>false</code></td>
+</tr>
+<tr>
+<td>a string</td>
+<td>a string</td>
+</tr>
+<tr>
+<td>none (<code>None</code>, <code>undefined</code>)</td>
+<td><code>null</code></td>
+</tr>
+<tr>
+<td>a tuple</td>
+<td><code>{"tuple": [v, ...]}</code></td>
+</tr>
+<tr>
+<td>a sequence</td>
+<td><code>{"seq": [v, ...]}</code></td>
+</tr>
+<tr>
+<td>a set</td>
+<td><code>{"set": [v, ...]}</code>, each value once</td>
+</tr>
+<tr>
+<td>a map</td>
+<td><code>{"map": [[k, v], ...]}</code>, each key once</td>
+</tr>
+<tr>
+<td>a model value</td>
+<td><code>{"model": ["Proc", "p1"]}</code>: its sort and name</td>
+</tr>
+<tr>
+<td>a variant</td>
+<td><code>{"variant": ["Some", [v, ...]]}</code>: its tag and fields</td>
+</tr>
+</tbody>
+</table>
+<p>Values are equal when they are the same kind of value with equal parts. A
+set's and a map's order means nothing. A model value is equal only to
+itself. A variant is a value of a tagged union: Rust's <code>enum</code> and <code>Option</code>.</p>
+<h3 id="types">Types<a class="anchor" href="#types" aria-label="Link to Types">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>JSON</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>integers</td>
+<td><code>{"t": "int"}</code></td>
+</tr>
+<tr>
+<td>booleans, strings, none</td>
+<td><code>{"t": "bool"}</code>, <code>{"t": "str"}</code>, <code>{"t": "none"}</code></td>
+</tr>
+<tr>
+<td>sequences of <code>T</code></td>
+<td><code>{"t": "seq", "of": T}</code></td>
+</tr>
+<tr>
+<td>tuples</td>
+<td><code>{"t": "tuple", "of": [T, ...]}</code></td>
+</tr>
+<tr>
+<td>sets of <code>T</code></td>
+<td><code>{"t": "set", "of": T}</code></td>
+</tr>
+<tr>
+<td>maps from <code>K</code> to <code>V</code></td>
+<td><code>{"t": "map", "key": K, "value": V}</code></td>
+</tr>
+<tr>
+<td>any of several types</td>
+<td><code>{"t": "union", "of": [T, ...]}</code></td>
+</tr>
+<tr>
+<td>those values</td>
+<td><code>{"t": "literal", "of": [v, ...]}</code></td>
+</tr>
+<tr>
+<td>a sort's model values</td>
+<td><code>{"t": "sort", "name": "Proc"}</code></td>
+</tr>
+<tr>
+<td>a tagged union</td>
+<td><code>{"t": "variants", "name": "Option", "cases": [{"tag": "None", "of": []}, {"tag": "Some", "of": [T]}]}</code></td>
+</tr>
+<tr>
+<td>a type variable</td>
+<td><code>{"t": "var", "name": "T"}</code></td>
+</tr>
+</tbody>
+</table>
+<p>Any type may have <code>"name"</code>, the type as the source writes it (<code>i32</code>,
+<code>list</code>, <code>ReadonlySet</code>), which a checker uses only to print values (§8).</p>
+<p>A type says which values a checker gives a name. What a checker checks is in
+the expressions: a bounded integer is checked where it is computed (§6.2),
+not by its type.</p>
+<h2 id="3-specifications">3. Specifications<a class="anchor" href="#3-specifications" aria-label="Link to 3. Specifications">#</a></h2>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{
+  &quot;name&quot;: &quot;Account&quot;,
+  &quot;qualname&quot;: &quot;bank.Account&quot;,
+  &quot;at&quot;: [0, 12, 1],
+  &quot;constants&quot;: [Field],
+  &quot;variables&quot;: [Field],
+  &quot;init&quot;: [Pred],
+  &quot;clauses&quot;: [Clause],
+  &quot;operators&quot;: [Routine],
+  &quot;actions&quot;: [Action],
+  &quot;refinements&quot;: [Refinement]
+}
+</code></pre></div>
+<p>A specification's bases are merged into it by the front-end: it holds every
+declaration it has, its own and inherited (semantics.md §1).</p>
+<h3 id="31-fields">3.1 Fields<a class="anchor" href="#31-fields" aria-label="Link to 3.1 Fields">#</a></h3>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{&quot;name&quot;: &quot;balance&quot;, &quot;type&quot;: T, &quot;ghost&quot;: false, &quot;wheres&quot;: [Where], &quot;at&quot;: [0, 14, 5]}
+</code></pre></div>
+<p>A constant or a variable. A variable's <code>ghost</code> is true for a <code>Ghost</code>. A
+constant may have <code>"default"</code>, a value: the constant's value where the model
+gives none.</p>
+<p>A <code>Where</code> is a predicate of one value:</p>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{&quot;bind&quot;: &quot;x&quot;, &quot;expr&quot;: E, &quot;at&quot;: [0, 3, 30], &quot;description&quot;: &quot;positive&quot;}
+</code></pre></div>
+<p><code>expr</code> reads the value as the local <code>bind</code>. On a constant it is an
+assumption, on a variable an invariant, on a parameter part of the guard,
+on a return type an obligation on the result (semantics.md §3).</p>
+<h3 id="32-predicates-and-clauses">3.2 Predicates and clauses<a class="anchor" href="#32-predicates-and-clauses" aria-label="Link to 3.2 Predicates and clauses">#</a></h3>
+<p>A predicate is an expression (§6) with its place:</p>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{&quot;expr&quot;: E, &quot;at&quot;: [0, 20, 9], &quot;description&quot;: &quot;a note the source gives&quot;}
+</code></pre></div>
+<p>The front-end binds its names: the state's variables are <code>var</code>, its
+constants <code>const</code>, an action's parameters <code>param</code>, its return value
+<code>result</code>. Nothing in the IR binds by position.</p>
+<p><code>init</code> is the initial-state predicate, as a list to conjoin: each <code>Init</code>
+clause, and <code>var = default</code> for each variable that has a default and that
+no <code>Init</code> clause mentions.</p>
+<p>A clause:</p>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{&quot;kind&quot;: &quot;invariant&quot;, &quot;name&quot;: &quot;type_ok&quot;, &quot;pred&quot;: Pred}
+</code></pre></div>
+<p><code>kind</code> is <code>assume</code>, <code>invariant</code>, <code>action_invariant</code>, <code>property</code> or
+<code>fairness</code>, with the meaning of semantics.md §4.</p>
+<h3 id="33-actions">3.3 Actions<a class="anchor" href="#33-actions" aria-label="Link to 3.3 Actions">#</a></h3>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{
+  &quot;name&quot;: &quot;withdraw&quot;,
+  &quot;params&quot;: [Param],
+  &quot;returns&quot;: T,
+  &quot;return_wheres&quot;: [Where],
+  &quot;requires&quot;: [Pred],
+  &quot;pred&quot;: Pred,
+  &quot;ensures&quot;: [Pred],
+  &quot;frame&quot;: [&quot;balance&quot;],
+  &quot;body&quot;: [Stmt],
+  &quot;at&quot;: [0, 30, 5]
+}
+</code></pre></div>
+<p>A parameter is <code>{"name": "amount", "type": T, "wheres": [Where]}</code>.</p>
+<p><code>pred</code> is the <code>Action</code> predicate, or <code>null</code>. <code>body</code> is the statements, or
+<code>null</code> for an action with none; then <code>pred</code> is its transition. <code>frame</code> is
+the variables the action may change (checker.md §3). Every other variable
+is unchanged. The meaning is semantics.md §5's: the guard is <code>requires</code> and
+the parameters' <code>wheres</code>; with a body, the body is the transition and is
+checked to conform to <code>pred</code>, <code>ensures</code>, <code>return_wheres</code> and the frame.</p>
+<h3 id="34-operators">3.4 Operators<a class="anchor" href="#34-operators" aria-label="Link to 3.4 Operators">#</a></h3>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{&quot;name&quot;: &quot;available&quot;, &quot;params&quot;: [Param], &quot;returns&quot;: T, &quot;body&quot;: [Stmt], &quot;at&quot;: [0, 40, 5]}
+</code></pre></div>
+<p>An operator is a <code>Pure</code> method: a predicate or body applies it to the state
+(<code>apply</code>, §6). Its body reads the state and changes nothing.</p>
+<h3 id="35-functions">3.5 Functions<a class="anchor" href="#35-functions" aria-label="Link to 3.5 Functions">#</a></h3>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{
+  &quot;name&quot;: &quot;clamp&quot;,
+  &quot;qualname&quot;: &quot;contracts.clamp&quot;,
+  &quot;params&quot;: [Param],
+  &quot;returns&quot;: T,
+  &quot;return_wheres&quot;: [Where],
+  &quot;requires&quot;: [Pred],
+  &quot;ensures&quot;: [Pred],
+  &quot;body&quot;: [Stmt],
+  &quot;at&quot;: [0, 5, 1]
+}
+</code></pre></div>
+<p>A function with <code>requires</code> or <code>ensures</code> is a contract (semantics.md §7).
+Any function is a routine a predicate or body may <code>apply</code> by its qualified
+name; its body reads no state.</p>
+<h3 id="36-refinements">3.6 Refinements<a class="anchor" href="#36-refinements" aria-label="Link to 3.6 Refinements">#</a></h3>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{&quot;name&quot;: &quot;as_queue&quot;, &quot;target&quot;: &quot;queue.Queue&quot;, &quot;mapping&quot;: [[&quot;items&quot;, E]], &quot;at&quot;: [0, 60, 5]}
+</code></pre></div>
+<p><code>target</code> is the qualified name of the specification refined, and <code>mapping</code>
+gives an expression over this specification's state for each of the
+target's variables and the constants this specification does not share by
+name (semantics.md §8).</p>
+<h2 id="4-models">4. Models<a class="anchor" href="#4-models" aria-label="Link to 4. Models">#</a></h2>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{
+  &quot;name&quot;: &quot;small_account_model&quot;,
+  &quot;at&quot;: [0, 80, 1],
+  &quot;spec&quot;: &quot;bank.Account&quot;,
+  &quot;contract&quot;: null,
+  &quot;constants&quot;: [[&quot;limit&quot;, 3]],
+  &quot;domains&quot;: [[&quot;Account.deposit.amount&quot;, [1, 2, 3]]],
+  &quot;actions&quot;: [&quot;deposit&quot;, &quot;withdraw&quot;],
+  &quot;invariants&quot;: [&quot;non_negative&quot;],
+  &quot;properties&quot;: [],
+  &quot;symmetry&quot;: [],
+  &quot;state_constraint&quot;: Pred,
+  &quot;action_constraint&quot;: null,
+  &quot;check_deadlock&quot;: true,
+  &quot;diagnostics&quot;: [0, 3]
+}
+</code></pre></div>
+<p>A model checks one specification (<code>spec</code>) or one contract (<code>contract</code>), by
+qualified name; both are <code>null</code> when what it names could not be read. The
+front-end resolves everything a model leaves out: <code>constants</code> binds every
+constant, defaults included; <code>actions</code>, <code>invariants</code> and <code>properties</code> are
+the names checked, all of them where the source gives none; <code>domains</code> gives
+the values of each parameter quantified over, by
+<code>Spec.action.parameter</code> (or <code>function.parameter</code> for a contract), before
+the parameter's <code>wheres</code> narrow them.</p>
+<p><code>symmetry</code> names the constants whose model values the check may permute.</p>
+<p><code>diagnostics</code> are the indexes of the diagnostics of what the model reads
+(checker.md §1). With an error among them, the model's verdict is ERROR and
+nothing else in it need be read.</p>
+<h2 id="5-diagnostics">5. Diagnostics<a class="anchor" href="#5-diagnostics" aria-label="Link to 5. Diagnostics">#</a></h2>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>{&quot;code&quot;: &quot;unsupported&quot;, &quot;severity&quot;: &quot;error&quot;, &quot;at&quot;: [0, 7, 9], &quot;message&quot;: &quot;try is not supported in a body&quot;}
+</code></pre></div>
+<p><code>code</code> is one of checker.md §9's. An error no model lists is an error
+outside every model, such as a file that does not parse: a checker reports it
+and exits as checker.md §8 says.</p>
+<h2 id="6-expressions">6. Expressions<a class="anchor" href="#6-expressions" aria-label="Link to 6. Expressions">#</a></h2>
+<p>An expression is an object whose <code>k</code> says what it is.</p>
+<table>
+<thead>
+<tr>
+<th><code>k</code></th>
+<th>Fields</th>
+<th>Is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lit</code></td>
+<td><code>v</code></td>
+<td>the value <code>v</code></td>
+</tr>
+<tr>
+<td><code>var</code></td>
+<td><code>name</code>, <code>primed</code></td>
+<td>a state variable; after the step when <code>primed</code></td>
+</tr>
+<tr>
+<td><code>const</code></td>
+<td><code>name</code></td>
+<td>a constant</td>
+</tr>
+<tr>
+<td><code>param</code></td>
+<td><code>name</code></td>
+<td>a parameter</td>
+</tr>
+<tr>
+<td><code>local</code></td>
+<td><code>name</code></td>
+<td>a local, a bound name, or a <code>Where</code>'s <code>bind</code></td>
+</tr>
+<tr>
+<td><code>result</code></td>
+<td></td>
+<td>the return value, in <code>ensures</code> and <code>return_wheres</code></td>
+</tr>
+<tr>
+<td><code>op</code></td>
+<td><code>op</code>, <code>args</code>, <code>range</code>?</td>
+<td>an operator of §6.1</td>
+</tr>
+<tr>
+<td><code>if</code></td>
+<td><code>cond</code>, <code>then</code>, <code>else</code></td>
+<td><code>then</code> if <code>cond</code> holds, else <code>else</code>; only one is evaluated</td>
+</tr>
+<tr>
+<td><code>let</code></td>
+<td><code>name</code>, <code>value</code>, <code>body</code></td>
+<td><code>body</code> with the local <code>name</code> bound to <code>value</code></td>
+</tr>
+<tr>
+<td><code>fn</code></td>
+<td><code>params</code>, <code>body</code></td>
+<td>a function, only as an operator's argument</td>
+</tr>
+<tr>
+<td><code>apply</code></td>
+<td><code>operator</code> or <code>function</code>, <code>args</code></td>
+<td>a spec's operator, applied to the state, or a function, by qualified name</td>
+</tr>
+<tr>
+<td><code>tuple</code>, <code>seq</code>, <code>set</code></td>
+<td><code>items</code></td>
+<td>a display</td>
+</tr>
+<tr>
+<td><code>map</code></td>
+<td><code>entries</code></td>
+<td>a map display, <code>[[k, v], ...]</code>; a later key wins</td>
+</tr>
+<tr>
+<td><code>variant</code></td>
+<td><code>tag</code>, <code>of</code></td>
+<td>a variant, its fields <code>of</code></td>
+</tr>
+<tr>
+<td><code>case</code></td>
+<td><code>of</code>, <code>arms</code>, <code>else</code>?</td>
+<td>the first arm whose <code>tag</code> is <code>of</code>'s: <code>{"tag", "binds", "body"}</code>, its fields bound to the locals <code>binds</code>; else <code>else</code>; a failure when neither</td>
+</tr>
+<tr>
+<td><code>fail</code></td>
+<td><code>message</code></td>
+<td>a failure (§6.3)</td>
+</tr>
+<tr>
+<td><code>prime</code></td>
+<td><code>arg</code></td>
+<td><code>arg</code> after the step</td>
+</tr>
+<tr>
+<td><code>unchanged</code></td>
+<td><code>args</code></td>
+<td>each of <code>args</code> is unchanged by the step</td>
+</tr>
+<tr>
+<td><code>enabled</code></td>
+<td><code>action</code>, <code>args</code></td>
+<td>the action, with those arguments, can take a step</td>
+</tr>
+<tr>
+<td><code>always</code>, <code>eventually</code></td>
+<td><code>arg</code></td>
+<td><code>[]arg</code>, <code>&lt;&gt;arg</code></td>
+</tr>
+<tr>
+<td><code>leads_to</code></td>
+<td><code>args</code></td>
+<td><code>args[0] ~&gt; args[1]</code></td>
+</tr>
+<tr>
+<td><code>fair</code></td>
+<td><code>strong</code>, <code>action</code>, <code>args</code>, <code>on</code>?</td>
+<td><code>WF_on(action(args))</code>, <code>SF_</code> when <code>strong</code>; <code>on</code> is every variable when absent</td>
+</tr>
+</tbody>
+</table>
+<p>The levels are semantics.md §2's, and the front-end has checked them.</p>
+<h3 id="61-operators">6.1 Operators<a class="anchor" href="#61-operators" aria-label="Link to 6.1 Operators">#</a></h3>
+<p>Each operator evaluates every argument, left to right, then does what the
+table says, except <code>and</code>, <code>or</code> and <code>implies</code>, which evaluate their second
+argument only where the first does not decide. <code>S</code> is a set, <code>s</code> a
+sequence, <code>m</code> a map, <code>f</code> a <code>fn</code>.</p>
+<p><strong>Logic and equality</strong></p>
+<table>
+<thead>
+<tr>
+<th>Operator</th>
+<th>Is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>not(a)</code>, <code>and(a, b)</code>, <code>or(a, b)</code>, <code>implies(a, b)</code></td>
+<td>of booleans</td>
+</tr>
+<tr>
+<td><code>eq(a, b)</code>, <code>ne(a, b)</code></td>
+<td>equality of values (§2)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Integers</strong></p>
+<table>
+<thead>
+<tr>
+<th>Operator</th>
+<th>Is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int.add</code>, <code>int.sub</code>, <code>int.mul</code>, <code>int.neg</code>, <code>int.abs</code></td>
+<td>arithmetic</td>
+</tr>
+<tr>
+<td><code>int.pow(a, n)</code></td>
+<td><code>a</code> to the <code>n</code>, <code>n</code> ≥ 0; <code>0</code> to the <code>0</code> is 1</td>
+</tr>
+<tr>
+<td><code>int.div_floor(a, b)</code>, <code>int.mod_floor(a, b)</code></td>
+<td>Python's <code>//</code> and <code>%</code>: the quotient rounded down, the remainder with <code>b</code>'s sign</td>
+</tr>
+<tr>
+<td><code>int.div_trunc(a, b)</code>, <code>int.rem_trunc(a, b)</code></td>
+<td>Rust's and JavaScript's: the quotient rounded towards zero, the remainder with <code>a</code>'s sign</td>
+</tr>
+<tr>
+<td><code>int.lt</code>, <code>int.le</code>, <code>int.gt</code>, <code>int.ge</code></td>
+<td>comparison</td>
+</tr>
+<tr>
+<td><code>int.min(a, b)</code>, <code>int.max(a, b)</code></td>
+<td>the smaller, the larger</td>
+</tr>
+<tr>
+<td><code>int.wrap(a)</code></td>
+<td><code>a</code> brought into <code>range</code> as two's complement wraps it</td>
+</tr>
+</tbody>
+</table>
+<p>Division or remainder by zero fails. An integer operator with <code>"range":
+[lo, hi]</code> fails when its result is outside <code>lo..hi</code>: <code>i32</code>'s and
+JavaScript's safe integers check that way. A bound beyond 64 bits is no
+bound.</p>
+<p><strong>Sequences</strong> (indexes count from 0)</p>
+<table>
+<thead>
+<tr>
+<th>Operator</th>
+<th>Is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>seq.len(s)</code></td>
+<td>the length</td>
+</tr>
+<tr>
+<td><code>seq.at(s, i)</code></td>
+<td>the element at <code>i</code>; fails out of range</td>
+</tr>
+<tr>
+<td><code>seq.at_py(s, i)</code></td>
+<td>Python's <code>s[i]</code>: a negative <code>i</code> counts from the end</td>
+</tr>
+<tr>
+<td><code>seq.set(s, i, v)</code></td>
+<td><code>s</code> with <code>v</code> at <code>i</code>; fails out of range</td>
+</tr>
+<tr>
+<td><code>seq.set_py(s, i, v)</code></td>
+<td>Python's <code>s[i] = v</code></td>
+</tr>
+<tr>
+<td><code>seq.slice(s, lo, hi)</code></td>
+<td>the elements from <code>lo</code> up to <code>hi</code>; fails unless <code>0 ≤ lo ≤ hi ≤ len</code></td>
+</tr>
+<tr>
+<td><code>seq.slice_py(s, lo, hi)</code></td>
+<td>Python's <code>s[lo:hi]</code>, which clamps; <code>lo</code>, <code>hi</code> may be none</td>
+</tr>
+<tr>
+<td><code>seq.concat(s, t)</code>, <code>seq.append(s, v)</code></td>
+<td><code>s</code> then <code>t</code>; <code>s</code> then <code>v</code></td>
+</tr>
+<tr>
+<td><code>seq.first(s)</code>, <code>seq.last(s)</code></td>
+<td>fail on an empty sequence</td>
+</tr>
+<tr>
+<td><code>seq.drop_last(s)</code>, <code>seq.drop_first(s)</code></td>
+<td>fail on an empty sequence</td>
+</tr>
+<tr>
+<td><code>seq.contains(s, v)</code>, <code>seq.count(s, v)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>seq.index_of(s, v)</code></td>
+<td>the first index of <code>v</code>, or <code>-1</code></td>
+</tr>
+<tr>
+<td><code>seq.reverse(s)</code>, <code>seq.sort(s)</code></td>
+<td><code>sort</code> orders integers ascending</td>
+</tr>
+<tr>
+<td><code>seq.range(a, b)</code></td>
+<td><code>a, a+1, ..., b-1</code></td>
+</tr>
+<tr>
+<td><code>seq.repeat(s, n)</code></td>
+<td><code>s</code>, <code>n</code> times</td>
+</tr>
+<tr>
+<td><code>seq.zip(s, t)</code>, <code>seq.enumerate(s)</code></td>
+<td>sequences of 2-tuples</td>
+</tr>
+<tr>
+<td><code>seq.elems(s)</code></td>
+<td>the set of its elements</td>
+</tr>
+<tr>
+<td><code>seq.sum(s)</code>, <code>seq.min(s)</code>, <code>seq.max(s)</code></td>
+<td>of integers; <code>min</code> and <code>max</code> fail on an empty sequence</td>
+</tr>
+<tr>
+<td><code>seq.map(s, f)</code>, <code>seq.filter(s, f)</code>, <code>seq.flat_map(s, f)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>seq.all(s, f)</code>, <code>seq.any(s, f)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>seq.fold(s, init, f)</code></td>
+<td><code>f(...f(f(init, s[0]), s[1])...)</code>, <code>f</code> of two parameters</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Sets</strong></p>
+<table>
+<thead>
+<tr>
+<th>Operator</th>
+<th>Is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>set.card(S)</code>, <code>set.contains(S, v)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>set.union</code>, <code>set.inter</code>, <code>set.diff</code>, <code>set.symdiff</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>set.subset(S, T)</code>, <code>set.psubset(S, T)</code></td>
+<td><code>S ⊆ T</code>, <code>S ⊂ T</code></td>
+</tr>
+<tr>
+<td><code>set.insert(S, v)</code>, <code>set.discard(S, v)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>set.remove(S, v)</code></td>
+<td>fails when <code>v</code> is not in <code>S</code></td>
+</tr>
+<tr>
+<td><code>set.range(a, b)</code></td>
+<td>the integers <code>a..b-1</code></td>
+</tr>
+<tr>
+<td><code>set.sorted(S)</code></td>
+<td>the sequence of its integers, ascending</td>
+</tr>
+<tr>
+<td><code>set.sum(S)</code>, <code>set.min(S)</code>, <code>set.max(S)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>set.map(S, f)</code>, <code>set.filter(S, f)</code>, <code>set.all(S, f)</code>, <code>set.any(S, f)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>set.choose(S, f)</code></td>
+<td>an element <code>f</code> holds of, the same each time (TLA⁺'s <code>CHOOSE</code>); fails when there is none</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Maps</strong></p>
+<table>
+<thead>
+<tr>
+<th>Operator</th>
+<th>Is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>map.len(m)</code>, <code>map.has(m, k)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>map.get(m, k)</code></td>
+<td>the value at <code>k</code>; fails when <code>k</code> is not a key</td>
+</tr>
+<tr>
+<td><code>map.get_or(m, k, d)</code></td>
+<td>the value at <code>k</code>, else <code>d</code></td>
+</tr>
+<tr>
+<td><code>map.put(m, k, v)</code></td>
+<td><code>m</code> with <code>k</code> mapped to <code>v</code></td>
+</tr>
+<tr>
+<td><code>map.del(m, k)</code></td>
+<td><code>m</code> without <code>k</code>; fails when <code>k</code> is not a key</td>
+</tr>
+<tr>
+<td><code>map.remove(m, k)</code></td>
+<td><code>m</code> without <code>k</code>, if it is one</td>
+</tr>
+<tr>
+<td><code>map.keys(m)</code>, <code>map.items(m)</code></td>
+<td>sets: of keys, of 2-tuples</td>
+</tr>
+<tr>
+<td><code>map.values(m)</code></td>
+<td>the sequence of its values, in an order of no meaning</td>
+</tr>
+<tr>
+<td><code>map.from_set(S, f)</code></td>
+<td>the map of each <code>k</code> in <code>S</code> to <code>f(k)</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Tuples and variants</strong></p>
+<table>
+<thead>
+<tr>
+<th>Operator</th>
+<th>Is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tuple.get(t, i)</code></td>
+<td>the field <code>i</code> of a tuple, <code>i</code> a literal</td>
+</tr>
+<tr>
+<td><code>variant.is(v, tag)</code></td>
+<td>whether <code>v</code>'s tag is <code>tag</code>, a literal string</td>
+</tr>
+</tbody>
+</table>
+<h3 id="62-bounded-integers">6.2 Bounded integers<a class="anchor" href="#62-bounded-integers" aria-label="Link to 6.2 Bounded integers">#</a></h3>
+<p>A front-end whose integers are bounded gives each operator that can leave
+the bounds a <code>range</code>. Rust's <code>a + b</code> of <code>i32</code> is
+<code>{"k": "op", "op": "int.add", "args": [a, b], "range": [-2147483648, 2147483647]}</code>,
+and fails as Rust's debug build panics. <code>wrapping_add</code> is
+<code>int.wrap(int.add(a, b))</code> with the <code>range</code> on <code>int.wrap</code>.</p>
+<h3 id="63-failures">6.3 Failures<a class="anchor" href="#63-failures" aria-label="Link to 6.3 Failures">#</a></h3>
+<p>An operator that fails, <code>fail</code>, and the statements <code>fail</code> and <code>assert</code> (§7)
+end the behaviour being checked with a FAIL of kind <code>runtime</code> (or
+<code>assertion</code>), naming the action whose step failed. A failure is never an
+undefined value and never a step that is not taken.</p>
+<h2 id="7-statements">7. Statements<a class="anchor" href="#7-statements" aria-label="Link to 7. Statements">#</a></h2>
+<p>A body is a list of statements, run in order over the state and the locals.
+A later statement reads what an earlier one wrote.</p>
+<table>
+<thead>
+<tr>
+<th><code>k</code></th>
+<th>Fields</th>
+<th>Is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>assign</code></td>
+<td><code>var</code> or <code>local</code>, <code>value</code></td>
+<td>the variable, or the local, is now <code>value</code></td>
+</tr>
+<tr>
+<td><code>if</code></td>
+<td><code>cond</code>, <code>then</code>, <code>else</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>case</code></td>
+<td><code>of</code>, <code>arms</code>, <code>else</code>?</td>
+<td>as the expression, with statements</td>
+</tr>
+<tr>
+<td><code>while</code></td>
+<td><code>cond</code>, <code>body</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>for</code></td>
+<td><code>var</code>, <code>over</code>, <code>body</code></td>
+<td><code>body</code> once for each element of the sequence <code>over</code>, in order, with the local <code>var</code> bound to it</td>
+</tr>
+<tr>
+<td><code>break</code>, <code>continue</code></td>
+<td></td>
+<td>of the innermost loop</td>
+</tr>
+<tr>
+<td><code>return</code></td>
+<td><code>value</code>?</td>
+<td>the routine ends, returning <code>value</code>, or none</td>
+</tr>
+<tr>
+<td><code>assert</code></td>
+<td><code>cond</code>, <code>at</code></td>
+<td>an obligation: a FAIL of kind <code>assertion</code> where <code>cond</code> does not hold</td>
+</tr>
+<tr>
+<td><code>refuse</code></td>
+<td><code>at</code></td>
+<td>the call fails, and the step is not taken: Python's <code>raise</code>, JavaScript's <code>throw</code></td>
+</tr>
+<tr>
+<td><code>fail</code></td>
+<td><code>message</code>, <code>at</code></td>
+<td>a failure (§6.3): Rust's <code>panic!</code></td>
+</tr>
+</tbody>
+</table>
+<p>A routine that reaches its end returns none. A loop the checker finds has
+not stopped is a failure. Locals need no declaration; a local read before it
+is assigned is a failure.</p>
+<h2 id="8-printing">8. Printing<a class="anchor" href="#8-printing" aria-label="Link to 8. Printing">#</a></h2>
+<p>A checker prints a counterexample in the source language's terms
+(checker.md §8), with each type's <code>name</code> where the language has several
+types for one IR type:</p>
+<table>
+<thead>
+<tr>
+<th>IR</th>
+<th><code>python</code></th>
+<th><code>typescript</code></th>
+<th><code>rust</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>none</td>
+<td><code>None</code></td>
+<td><code>undefined</code></td>
+<td><code>()</code></td>
+</tr>
+<tr>
+<td><code>true</code></td>
+<td><code>True</code></td>
+<td><code>true</code></td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td>a string</td>
+<td><code>'a'</code></td>
+<td><code>"a"</code></td>
+<td><code>"a"</code></td>
+</tr>
+<tr>
+<td>a sequence</td>
+<td><code>(1, 2)</code>, <code>[1, 2]</code> for a <code>list</code></td>
+<td><code>[1, 2]</code></td>
+<td><code>[1, 2]</code></td>
+</tr>
+<tr>
+<td>a tuple</td>
+<td><code>(1, 2)</code></td>
+<td><code>[1, 2]</code></td>
+<td><code>(1, 2)</code></td>
+</tr>
+<tr>
+<td>a set</td>
+<td><code>frozenset({1, 2})</code></td>
+<td><code>Set {1, 2}</code></td>
+<td><code>{1, 2}</code></td>
+</tr>
+<tr>
+<td>a map</td>
+<td><code>{1: 'a'}</code></td>
+<td><code>Map {1 =&gt; "a"}</code></td>
+<td><code>{1: "a"}</code></td>
+</tr>
+<tr>
+<td>a model value</td>
+<td><code>Proc('p1')</code></td>
+<td><code>"p1"</code>, as the string it is</td>
+<td><code>Proc("p1")</code></td>
+</tr>
+<tr>
+<td>a variant</td>
+<td></td>
+<td></td>
+<td><code>Some(1)</code>, <code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-what-a-checker-must-do">9. What a checker must do<a class="anchor" href="#9-what-a-checker-must-do" aria-label="Link to 9. What a checker must do">#</a></h2>
+<p>A checker conforms to this version when it reads every document a front-end
+of this version writes, gives every expression and statement the meaning
+this document gives it, and gives each model the verdict checker.md §8
+says. A construct the IR has and a checker cannot check is an ERROR that
+names the checker, never a PASS. The conformance cases of each front-end
+(<code>tests/checker</code> for Python) are written again in each other front-end's
+language, with the same verdicts.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../reference/semantics/index.html">&larr; Semantics</a>
+        <a class="pager-link" href="../../reference/checker/index.html">Checker Specification &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#1-the-document">1. The document</a></li><li><a href="#2-values-and-types">2. Values and types</a></li><li class="toc-h3"><a href="#values">Values</a></li><li class="toc-h3"><a href="#types">Types</a></li><li><a href="#3-specifications">3. Specifications</a></li><li class="toc-h3"><a href="#31-fields">3.1 Fields</a></li><li class="toc-h3"><a href="#32-predicates-and-clauses">3.2 Predicates and clauses</a></li><li class="toc-h3"><a href="#33-actions">3.3 Actions</a></li><li class="toc-h3"><a href="#34-operators">3.4 Operators</a></li><li class="toc-h3"><a href="#35-functions">3.5 Functions</a></li><li class="toc-h3"><a href="#36-refinements">3.6 Refinements</a></li><li><a href="#4-models">4. Models</a></li><li><a href="#5-diagnostics">5. Diagnostics</a></li><li><a href="#6-expressions">6. Expressions</a></li><li class="toc-h3"><a href="#61-operators">6.1 Operators</a></li><li class="toc-h3"><a href="#62-bounded-integers">6.2 Bounded integers</a></li><li class="toc-h3"><a href="#63-failures">6.3 Failures</a></li><li><a href="#7-statements">7. Statements</a></li><li><a href="#8-printing">8. Printing</a></li><li><a href="#9-what-a-checker-must-do">9. What a checker must do</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search concepts, API symbols, diagnostics..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

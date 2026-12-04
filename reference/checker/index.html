@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checker Specification — Temporal Typing</title>
+<meta name="description" content="What a checker must accept, reject, check and report.">
+<link rel="canonical" href="https://temporal-typing.julin.ai/reference/checker/">
+<link rel="icon" type="image/svg+xml" href="../../assets/logo.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Temporal Typing">
+<meta property="og:title" content="Checker Specification — Temporal Typing">
+<meta property="og:description" content="What a checker must accept, reject, check and report.">
+<meta property="og:url" content="https://temporal-typing.julin.ai/reference/checker/">
+<meta property="og:image" content="https://temporal-typing.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Temporal Typing: behavioural specifications for Python and TypeScript">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Checker Specification — Temporal Typing">
+<meta name="twitter:description" content="What a checker must accept, reject, check and report.">
+<meta name="twitter:image" content="https://temporal-typing.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Checker Specification", "description": "What a checker must accept, reject, check and report.", "url": "https://temporal-typing.julin.ai/reference/checker/", "image": "https://temporal-typing.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Temporal Typing", "url": "https://temporal-typing.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://temporal-typing.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Reference"}, {"@type": "ListItem", "position": 3, "name": "Checker Specification", "item": "https://temporal-typing.julin.ai/reference/checker/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("tt-docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><svg class="brand-mark" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+  <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
+  <polygon points="12,6.2 17.8,12 12,17.8 6.2,12" stroke="var(--accent)" stroke-width="1.9" stroke-linejoin="miter"/>
+  <circle cx="12" cy="12" r="1.5" fill="var(--accent)"/>
+</svg><span>Temporal Typing</span><span class="version-tag">0.8.1</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Get Started</a><a href="../../guide/specifications/index.html">Guide</a><a href="../../reference/python/index.html" class="active">Reference</a><a href="../../examples/index.html">Examples</a><a href="../../tour/welcome/1.html">Tour</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a><a class="eco-link" href="https://manyan.julin.ai/">Manyan &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/temporal-typing" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../../index.html">Temporal Typing</a></li><li><a href="../../get-started/why/index.html">Why Temporal Typing</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Guide</div><ul class="nav-list"><li><a href="../../guide/specifications/index.html">A Specification Is a Class</a></li><li><a href="../../guide/code/index.html">Code That Is Its Own Specification</a></li><li><a href="../../guide/types/index.html">Refined Types</a></li><li><a href="../../guide/conformance/index.html">Code Checked Against Its Specification</a></li><li><a href="../../guide/contracts/index.html">Function Contracts</a></li><li><a href="../../guide/fairness/index.html">Fairness and Liveness</a></li><li><a href="../../guide/refinement/index.html">Refinement</a></li><li><a href="../../guide/models/index.html">Models</a></li><li><a href="../../guide/checking/index.html">Checking</a></li><li><a href="../../guide/type-checkers/index.html">Type Checkers</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Examples</div><ul class="nav-list"><li><a href="../../examples/index.html">Examples</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Languages</div><ul class="nav-list"><li><a href="../../reference/python/index.html">Python</a></li><li><a href="../../reference/typescript/index.html">TypeScript</a></li><li><a href="../../reference/rust/index.html">Rust (experimental)</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/semantics/index.html">Semantics</a></li><li><a href="../../reference/ir/index.html">Temporal IR</a></li><li><a href="../../reference/checker/index.html" class="active">Checker Specification</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../benchmarks/index.html">Benchmarks</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../../tour/welcome/1.html">A Tour of Temporal Typing &nearr;</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="../../index.html" class="active">Temporal Typing</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="https://manyan.julin.ai/">Manyan &nearr;</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Reference</div>
+      <h1>Checker Specification</h1>
+      <p>Temporal Typing declares; a <em>checker</em> verifies. This document says what a
+checker must do to verify source annotated with Temporal Typing, in any
+language, so that any checker (one built on Manyan, TLC, Apalache, or
+something else) gives the same verdict on the same source.</p>
+<p><a href="../../reference/semantics/">semantics.md</a> defines what the declarations <em>mean</em>. This
+document defines what a checker must <em>do</em> with them: how it finds them, which
+code it must accept, what it must reject, and what it must report. Where a
+rule is of a language, it is given for Python; each other language's page
+gives the same rule for its own code (<a href="../../reference/typescript/">TypeScript</a>,
+<a href="../../reference/rust/">Rust</a>).</p>
+<p>The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.</p>
+<p>The one rule behind every section: <strong>a checker never reports PASS for a
+check it did not make.</strong> Whatever it skips, guesses or cannot translate, it
+says so.</p>
+<hr />
+<h2 id="1-pipeline">1. Pipeline<a class="anchor" href="#1-pipeline" aria-label="Link to 1. Pipeline">#</a></h2>
+<p>A checker runs these stages:</p>
+<ol>
+<li><strong>Read.</strong> Parse the files, never importing or executing them, resolve
+   their names and imports (§2), and extract every specification, contract
+   and model (§3). Reject what §3, §4 and §6 say to reject.</li>
+<li><strong>Translate.</strong> Give each model a meaning in the checker's backend, usually
+   a TLA⁺ module and <code>.cfg</code> (§5).</li>
+<li><strong>Check.</strong> Run the backend over the finite model the <code>Model</code> describes (§7).</li>
+<li><strong>Report.</strong> Give one verdict per model (§8).</li>
+</ol>
+<p>Stage 1 is the same for every checker, and each language's <strong>front-end</strong>
+implements it (§10): <code>temporal_typing.frontend</code> for Python, the
+<code>temporal-typing</code> command for TypeScript. Each writes what it reads as a
+<a href="../../reference/ir/">Temporal IR</a> document, the same for every language. A checker SHOULD
+read the IR rather than repeat stage 1; a checker that reads a language's
+source itself MUST give the same diagnostics as that language's front-end.</p>
+<p>A model whose reading has errors gets an ERROR verdict; the other models go
+on. A model is refused for the errors of what it reads (its specification or
+contract, their bases, refinement targets and the functions they call, and
+the model itself) and for errors outside any unit in its files, such as a
+syntax error or an unbound name.</p>
+<h2 id="2-resolving-names">2. Resolving names<a class="anchor" href="#2-resolving-names" aria-label="Link to 2. Resolving names">#</a></h2>
+<ul>
+<li>A checker MUST work from source alone (<code>ast</code> or equivalent). It MUST NOT
+  import, execute or evaluate user modules, predicates or bodies. It MAY
+  compile them, which runs nothing, to find what only the compiler rejects.</li>
+<li>It MUST recognise every way of naming the library: <code>from temporal_typing
+  import Init</code>, <code>from temporal_typing import Init as I</code>, <code>import
+  temporal_typing as t</code> then <code>t.Init</code>, and <code>typing.Annotated</code> under any alias,
+  from <code>typing</code> or <code>typing_extensions</code>.</li>
+<li>A name read that nothing binds, or a top-level name read before the
+  statement that binds it, is an ERROR (<code>unknown-name</code>): the file would not
+  import.</li>
+<li>A specification referenced from another file (<code>Refines[Abs]</code> where <code>Abs</code> is
+  imported, a base class, a <code>Model</code> whose specification is imported) MUST be
+  resolved by following the import to its source, relative to the file and to
+  the search roots the user gives. If it cannot be, the unit is an ERROR
+  (<code>unresolved-import</code>). It MUST NOT be skipped. An import nothing uses, or
+  one a plain class uses, is not an error: it may be installed where the code
+  runs.</li>
+<li>A module is known by its dotted name, as Python knows it, so a
+  specification's qualified name is unique. A file whose module name is
+  already read from another file (<code>a/spec.py</code> and <code>b/spec.py</code>, outside any
+  package) is an ERROR (<code>duplicate-module</code>), and nothing in it is read.</li>
+<li>Inheritance follows Python's MRO: a specification has its bases'
+  declarations, and a method that overrides a base's action keeps the base's
+  clauses (<a href="../../reference/semantics/">semantics.md §1</a>).</li>
+<li>Only annotations that name <code>temporal_typing</code>, directly or through a
+  module-level alias, are read. A class with none is not a specification and
+  is left alone.</li>
+</ul>
+<h2 id="3-extracting">3. Extracting<a class="anchor" href="#3-extracting" aria-label="Link to 3. Extracting">#</a></h2>
+<p>The units are those of <a href="../../reference/semantics/">semantics.md §1</a>: a specification class
+and a contract function. For each specification a checker builds:</p>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>From</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Constants</td>
+<td><code>Constant[T]</code> fields, with their defaults</td>
+</tr>
+<tr>
+<td>Variables</td>
+<td><code>State[T]</code> and <code>Ghost[T]</code> fields, with their defaults</td>
+</tr>
+<tr>
+<td>Operators</td>
+<td><code>Pure[T]</code> methods and properties</td>
+</tr>
+<tr>
+<td>Clauses</td>
+<td><code>@spec(name=Clause(...))</code>, merged along the MRO</td>
+</tr>
+<tr>
+<td>Actions</td>
+<td>Every method whose return annotation carries <code>Action</code>, with its parameters, <code>Requires</code>, predicate, body, <code>Ensures</code>, <code>Modifies</code> and frame</td>
+</tr>
+<tr>
+<td>Refinements</td>
+<td>Every method returning <code>Refines[A]</code>, with its mapping</td>
+</tr>
+</tbody>
+</table>
+<p>A method body that is <code>...</code> (with or without a docstring) is no body: the
+action's transition is its predicate. <code>pass</code> is a body that changes nothing.</p>
+<h3 id="binding-predicate-parameters">Binding predicate parameters<a class="anchor" href="#binding-predicate-parameters" aria-label="Link to Binding predicate parameters">#</a></h3>
+<ul>
+<li>In a class clause, the one parameter is the state.</li>
+<li>In a method's clause, the first parameter is the state. The others bind
+  <strong>by name</strong> to the method's parameters, plus <code>result</code> in <code>Ensures</code>.</li>
+<li>In a contract's clause, every parameter binds by name to a function
+  parameter, plus <code>result</code> in <code>Ensures</code>.</li>
+<li>A parameter that names nothing is an ERROR (<code>bad-binding</code>), at the lambda.</li>
+</ul>
+<h3 id="frames">Frames<a class="anchor" href="#frames" aria-label="Link to Frames">#</a></h3>
+<p>An action's frame is the variables it may change: its <code>Modifies</code> if it has
+one; else the variables its body writes, directly or through the methods it
+calls, and the <code>Ghost</code> variables its predicate primes; else, with no body,
+the variables its predicate primes. Every other variable is unchanged.</p>
+<h2 id="4-the-python-a-checker-accepts">4. The Python a checker accepts<a class="anchor" href="#4-the-python-a-checker-accepts" aria-label="Link to 4. The Python a checker accepts">#</a></h2>
+<p>A checker MUST give every construct it accepts <strong>its Python meaning</strong>. Where
+the backend's operator differs from Python's, the checker encodes Python's.
+Everything else it MUST reject as <code>unsupported</code>, at the construct's line, in
+Python terms (<code>try is not supported in a body</code>), never as a dump of the
+syntax tree.</p>
+<h3 id="41-values">4.1 Values<a class="anchor" href="#41-values" aria-label="Link to 4.1 Values">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Python</th>
+<th>Meaning a checker must keep</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int</code></td>
+<td>Unbounded integers. <code>//</code> floors, and <code>%</code> takes the divisor's sign (<code>-7 % 3 == 2</code>, <code>7 % -3 == -2</code>). <code>/</code> gives a float: reject.</td>
+</tr>
+<tr>
+<td><code>bool</code></td>
+<td><code>True</code> and <code>False</code>. Python's <code>bool</code> is an <code>int</code> (<code>True == 1</code>, <code>True + 1 == 2</code>): a checker either encodes that or rejects mixing <code>bool</code> with <code>int</code>.</td>
+</tr>
+<tr>
+<td><code>None</code></td>
+<td>One value, distinct from every other. <code>Optional[T]</code> and <code>T \| None</code> are <code>T</code> or <code>None</code>.</td>
+</tr>
+<tr>
+<td><code>str</code></td>
+<td>Atoms compared by equality. String methods: reject.</td>
+</tr>
+<tr>
+<td><code>tuple[T, ...]</code>, <code>list[T]</code></td>
+<td>Sequences indexed from 0, compared by value. A negative index counts from the end. A slice clamps its bounds as Python does. An index out of range is a failure in the checked behaviour (§8), not an undefined value.</td>
+</tr>
+<tr>
+<td><code>frozenset[T]</code>, <code>set[T]</code></td>
+<td>Finite sets, with <code>\|</code>, <code>&amp;</code>, <code>-</code>, <code>^</code>, <code>&lt;=</code>, <code>&lt;</code>, <code>in</code> and the methods of the same meaning.</td>
+</tr>
+<tr>
+<td><code>dict[K, V]</code></td>
+<td>Finite functions. A missing key is a failure in the checked behaviour. <code>in</code> tests keys.</td>
+</tr>
+<tr>
+<td><code>ModelValue</code> subclasses</td>
+<td>Atoms equal only to themselves: same sort and same name.</td>
+</tr>
+<tr>
+<td><code>Literal[...]</code>, an <code>Enum</code></td>
+<td>Those values.</td>
+</tr>
+</tbody>
+</table>
+<p>A bare container (<code>list</code>, <code>dict</code>) says nothing of what it holds: reject.
+Any other type, a class's included, is <code>unsupported</code>. Equality between values
+of different types is <code>False</code> in Python. A checker whose backend rejects such
+comparisons MUST rule them out statically or encode them.</p>
+<h3 id="42-expressions">4.2 Expressions<a class="anchor" href="#42-expressions" aria-label="Link to 4.2 Expressions">#</a></h3>
+<p>Arithmetic, comparisons (chained ones too), <code>not</code>, <code>and</code>, <code>or</code>, conditional
+expressions, subscripts and slices, displays and comprehensions over finite
+collections, <code>*</code> inside a display, the builtins <code>len</code>, <code>min</code>, <code>max</code>, <code>abs</code>,
+<code>sum</code>, <code>all</code>, <code>any</code>, <code>range</code>, <code>enumerate</code>, <code>sorted</code>, <code>reversed</code>, <code>zip</code>,
+<code>tuple</code>, <code>list</code>, <code>set</code>, <code>frozenset</code> and <code>dict</code>, and the value methods
+<code>union</code>, <code>intersection</code>, <code>difference</code>, <code>symmetric_difference</code>, <code>issubset</code>,
+<code>issuperset</code>, <code>isdisjoint</code>, <code>keys</code>, <code>values</code>, <code>items</code>, <code>get</code>, <code>index</code>,
+<code>count</code> and <code>copy</code>, with the meanings in <a href="../../reference/semantics/">semantics.md §3</a>. In
+addition:</p>
+<ul>
+<li><strong>Truthiness.</strong> <code>if xs:</code>, <code>while n:</code> and <code>not d</code> test emptiness or zero as
+  Python does. A checker encodes it or rejects it. It MUST NOT pass a
+  collection where the backend wants a boolean.</li>
+<li><strong><code>and</code> / <code>or</code></strong> give one of their operands. Where the operands are not
+  booleans (<code>a or 7</code>), a checker encodes that or rejects it.</li>
+<li><strong>A set's order.</strong> Python iterates a set in the order of its hashes,
+  for a <code>str</code> another in each run. Where that order is seen, a checker MUST
+  reject: a set into a <code>tuple</code> or <code>list</code>, a list comprehension or generator
+  over a set, <code>*</code> of a set in a sequence's display, a <code>for</code> loop over a set,
+  a dict comprehension over a set that may give a key twice. Where it is
+  not (<code>sorted</code>, <code>len</code>, <code>sum</code>, <code>min</code>, <code>max</code>, <code>all</code>, <code>any</code>, <code>set</code>,
+  <code>frozenset</code>, <code>in</code>, a set comprehension), it is Python's.</li>
+<li><code>is</code> and <code>is not</code> compare with <code>None</code>, <code>True</code> or <code>False</code> only.</li>
+<li><code>/</code>, <code>@</code>, <code>&lt;&lt;</code>, <code>&gt;&gt;</code>, <code>~</code>, <code>:=</code>, f-strings, lambdas outside <code>choose</code>,
+  floats, and calls to anything not named here are <code>unsupported</code>.</li>
+</ul>
+<p>In a predicate, a call to an action is <code>misplaced-clause</code> except inside
+<code>enabled</code>, <code>weak_fairness</code> and <code>strong_fairness</code>; the last two belong in a
+<code>Fairness</code> clause only. A predicate calls <code>Pure</code> operators, not other
+methods.</p>
+<h3 id="43-statements-in-a-body">4.3 Statements in a body<a class="anchor" href="#43-statements-in-a-body" aria-label="Link to 4.3 Statements in a body">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Statement</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>self.x = e</code>, <code>self.x += e</code>, local assignment, tuple unpacking</td>
+<td>Sequential: a later statement reads what an earlier one wrote. Assigning a constant is <code>bad-write</code>; assigning a name the specification does not declare is <code>unknown-name</code>.</td>
+</tr>
+<tr>
+<td><code>self.items.append(v)</code>, <code>self.d[k] = v</code>, <code>del self.d[k]</code>, <code>self.items.pop()</code> and the other in-place changes of lists, sets and dicts</td>
+<td>The state variable changes.</td>
+</tr>
+<tr>
+<td>An in-place change of a local that may share its value (a parameter, or <code>xs = self.items</code>)</td>
+<td><code>unsupported</code>: change a copy (<code>xs = list(xs)</code>).</td>
+</tr>
+<tr>
+<td><code>if</code> / <code>elif</code> / <code>else</code>, <code>return</code></td>
+<td>Branches of the transition.</td>
+</tr>
+<tr>
+<td><code>for v in &lt;finite collection&gt;</code>, <code>while c</code></td>
+<td>The loop, run to completion; <code>break</code> and <code>continue</code> keep their meaning. A checker MUST bound or detect non-termination and report it.</td>
+</tr>
+<tr>
+<td><code>assert c</code></td>
+<td>A proof obligation: in every reachable pre-state where the action is enabled, <code>c</code> holds on that path. A failure is a FAIL of kind <code>assertion</code>. A checker MUST NOT drop an <code>assert</code>.</td>
+</tr>
+<tr>
+<td><code>raise E(...)</code></td>
+<td>That path gives no successor: the call fails. A <code>raise</code> after a write to state on the same path is <code>unsupported</code>.</td>
+</tr>
+<tr>
+<td>A call to an action or a method on <code>self</code></td>
+<td>Its body runs in place, and an action's <code>Requires</code> becomes an obligation at the call site. Recursion is <code>unsupported</code>.</td>
+</tr>
+<tr>
+<td>A call to a <code>Pure</code> operator or a module-level function</td>
+<td>Its value. The function's body is checked as a <code>Pure</code> body.</td>
+</tr>
+<tr>
+<td><code>try</code>, <code>with</code>, <code>match</code>, <code>global</code>, <code>nonlocal</code>, <code>import</code>, nested <code>def</code> or <code>class</code>, <code>async</code>, <code>yield</code>, <code>await</code>, a value computed and thrown away</td>
+<td><code>unsupported</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>Pure</code> body follows the same rules and MUST NOT write state, directly or
+through what it calls (<code>bad-write</code>).</p>
+<p>A public method that writes state but carries no <code>Action</code> is not checked:
+the front-end warns (<code>unannotated-mutator</code>).</p>
+<h2 id="5-translation">5. Translation<a class="anchor" href="#5-translation" aria-label="Link to 5. Translation">#</a></h2>
+<p>This section uses TLA⁺. A checker with another backend MUST check the same
+obligations.</p>
+<h3 id="51-specification">5.1 Specification<a class="anchor" href="#51-specification" aria-label="Link to 5.1 Specification">#</a></h3>
+<ul>
+<li><strong>Init</strong> is the conjunction of the <code>Init</code> clauses, with each variable's
+  class-level default where no <code>Init</code> clause mentions it. <code>__init__</code> takes no
+  part. A variable with neither is an ERROR (<code>no-init</code>).</li>
+<li><strong>Next</strong> is the disjunction of the actions, each quantified over its
+  parameters' domains, as in <a href="../../reference/semantics/">semantics.md §5</a>. An action's
+  transition comes from its <strong>body</strong> when it has one and from its predicate
+  otherwise, with its frame (§3). In a <em>spec-only</em> run, a checker uses the
+  predicates and ignores the bodies.</li>
+<li><strong>Spec</strong> is <code>Init /\ [][Next]_vars /\ Fairness</code>, with the <code>Fairness</code>
+  clauses conjoined.</li>
+</ul>
+<h3 id="52-obligations">5.2 Obligations<a class="anchor" href="#52-obligations" aria-label="Link to 5.2 Obligations">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Obligation</th>
+<th>Checked as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Each <code>Assume</code>, and <code>Where</code> on a <code>Constant</code></td>
+<td><code>ASSUME</code></td>
+</tr>
+<tr>
+<td>Each <code>Invariant</code>, and <code>Where</code> on a variable</td>
+<td><code>INVARIANT</code></td>
+</tr>
+<tr>
+<td>Each <code>ActionInvariant</code></td>
+<td><code>PROPERTY [][A]_vars</code></td>
+</tr>
+<tr>
+<td>Each <code>Property</code></td>
+<td><code>PROPERTY</code></td>
+</tr>
+<tr>
+<td><strong>Conformance</strong> of an action with both a predicate and a body</td>
+<td>For every parameter value in the domain: <code>Requires =&gt; Pred</code> with each <code>prime(v)</code> the body's new value of <code>v</code>, together with the action's <code>Ensures</code>, the <code>Where</code> of its result, and its frame.</td>
+</tr>
+<tr>
+<td>A contract</td>
+<td>For every argument tuple in the domains: <code>Requires /\ Where(args) =&gt; Ensures /\ Where(result)</code> with <code>result</code> the body's value</td>
+</tr>
+<tr>
+<td>Each <code>assert</code></td>
+<td>§4.3</td>
+</tr>
+</tbody>
+</table>
+<h3 id="53-refinement">5.3 Refinement<a class="anchor" href="#53-refinement" aria-label="Link to 5.3 Refinement">#</a></h3>
+<p>For a specification <code>C</code> and each <code>Refines[A]</code> mapping <code>m</code>, a checker MUST
+check <strong>all</strong> of <code>C!Spec =&gt; A!Spec</code> under <code>m</code>:</p>
+<ol>
+<li><code>A</code>'s <code>Init</code> under <code>m</code>,</li>
+<li><code>[][A!Next]_(A!vars)</code> under <code>m</code>,</li>
+<li><strong>every <code>Fairness</code> clause of <code>A</code></strong> under <code>m</code>,</li>
+<li><code>A</code>'s invariants and properties under <code>m</code>.</li>
+</ol>
+<p>A mapping MUST say what each of <code>A</code>'s variables is (<code>missing-mapping</code>). An
+<code>A</code> constant it does not map is <code>C</code>'s constant of the same name, or else a
+<code>missing-mapping</code> error. If a checker cannot check one of the four, the
+verdict is ERROR, not PASS.</p>
+<h3 id="54-symmetry">5.4 Symmetry<a class="anchor" href="#54-symmetry" aria-label="Link to 5.4 Symmetry">#</a></h3>
+<p>A checker MUST NOT apply a symmetry when the model checks a <code>Property</code> or a
+refinement, as TLC's reduction is unsound there. It MUST then warn that the
+symmetry was dropped (<code>symmetry-dropped</code>).</p>
+<h2 id="6-models">6. Models<a class="anchor" href="#6-models" aria-label="Link to 6. Models">#</a></h2>
+<ul>
+<li>Every name in a <code>Model</code> MUST exist: <code>actions</code>, <code>invariants</code> and
+  <code>properties</code> entries and <code>constants</code> keys. A name that does not is an ERROR
+  (<code>unknown-name</code>). This catches typos, which otherwise check nothing.</li>
+<li>Every constant without a default MUST be bound in <code>constants</code>
+  (<code>unbound-constant</code>), with a value of its type (<code>bad-domain</code>).</li>
+<li><strong>Domains.</strong> Every parameter a model quantifies over MUST get a finite
+  domain: an entry in <code>Model.domains</code>, keyed by the parameter's type (its
+  alias as written, then the type under its <code>Where</code>), or from the type itself
+  when it is <code>bool</code>, <code>None</code>, a <code>Literal</code> or an <code>Enum</code>. An <code>Optional[T]</code> or
+  union gets the domains of its parts. A <code>Where</code> narrows a domain; it does not
+  supply one. A checker MUST NOT make up a domain. A missing one is an ERROR
+  (<code>missing-domain</code>), an empty one is <code>vacuous</code>, and a value not of the key's
+  type is <code>bad-domain</code>. A domain no parameter uses is a warning
+  (<code>unused-domain</code>).</li>
+<li>A contract is checked through a <code>Model</code> whose specification is the
+  function. It takes <code>domains</code> only.</li>
+<li><code>state_constraint</code>, <code>action_constraint</code> and <code>check_deadlock</code> are passed to
+  the backend with their <code>.cfg</code> meaning. The constraints are predicates of
+  one state and of one step.</li>
+<li>A model built with <code>dataclasses.replace(model, ...)</code> is a model too.</li>
+</ul>
+<h2 id="7-checking">7. Checking<a class="anchor" href="#7-checking" aria-label="Link to 7. Checking">#</a></h2>
+<p>A checker runs the backend once per <code>Model</code>, each in isolation: no shared
+working directory, no change to the process's current directory, safe to run
+in parallel.</p>
+<h2 id="8-verdicts">8. Verdicts<a class="anchor" href="#8-verdicts" aria-label="Link to 8. Verdicts">#</a></h2>
+<p>Each model gets one verdict.</p>
+<p><strong>PASS</strong> MUST say what was checked: the number of initial and distinct
+states, the domains, whether a constraint bounded the search, and which
+symmetries were applied or dropped. For example:</p>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>PASS bank_account.py::small_account_model  884 states; deposit.amount, withdraw.amount ∈ 1..3; bounded by state_constraint
+</code></pre></div>
+<p><strong>Vacuity.</strong> Zero initial states is an ERROR (<code>vacuous</code>), not a PASS. An
+action that is never enabled SHOULD be a warning.</p>
+<p><strong>FAIL</strong> MUST name its kind and what failed:</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Names</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>assumption</code></td>
+<td>The <code>Assume</code> or <code>Where</code></td>
+</tr>
+<tr>
+<td><code>invariant</code></td>
+<td>The <code>Invariant</code> or the variable's <code>Where</code></td>
+</tr>
+<tr>
+<td><code>action-invariant</code></td>
+<td>The <code>ActionInvariant</code></td>
+</tr>
+<tr>
+<td><code>conformance</code></td>
+<td>The action, its parameter values, and the conjunct that failed (predicate, <code>Ensures</code>, frame on variable <code>v</code>)</td>
+</tr>
+<tr>
+<td><code>contract</code></td>
+<td>The function, its arguments and its result</td>
+</tr>
+<tr>
+<td><code>assertion</code></td>
+<td>The action and the <code>assert</code> line</td>
+</tr>
+<tr>
+<td><code>refinement</code></td>
+<td>The abstract specification and the part: init, step, fairness, invariant, property</td>
+</tr>
+<tr>
+<td><code>property</code></td>
+<td>The <code>Property</code></td>
+</tr>
+<tr>
+<td><code>deadlock</code></td>
+<td>The state</td>
+</tr>
+<tr>
+<td><code>runtime</code></td>
+<td>An index out of range, a missing key, or a division by zero in the checked behaviour</td>
+</tr>
+</tbody>
+</table>
+<p>and give the trace in Python terms: variable names as declared, values as
+Python would print them (tuples, frozensets, dicts, <code>None</code>, model values by
+name), and for each step the action and its parameter values.</p>
+<p><strong>ERROR</strong> is either a user error with a diagnostic of §9 at a <code>file:line</code>,
+or an <strong>internal</strong> error: the backend rejected what the checker generated.
+An internal error is the checker's bug and MUST be reported as such, never as
+the user's FAIL.</p>
+<p>Warnings go with the verdict and do not change it.</p>
+<p>A command-line checker SHOULD exit 0 when every verdict is PASS, 1 when any is
+FAIL, and 2 when any is ERROR. It SHOULD also give its verdicts in a
+machine-readable form.</p>
+<h2 id="9-diagnostics">9. Diagnostics<a class="anchor" href="#9-diagnostics" aria-label="Link to 9. Diagnostics">#</a></h2>
+<p>Every diagnostic has a code, a <code>file:line:column</code>, and a message in Python
+terms. These are all of them:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>syntax-error</code></td>
+<td>The file does not parse or does not compile, or cannot be read</td>
+</tr>
+<tr>
+<td><code>unresolved-import</code></td>
+<td>A specification, base or refined class is imported from a module no search root holds; a relative import goes above its package</td>
+</tr>
+<tr>
+<td><code>duplicate-module</code></td>
+<td>A file has the module name of a file already read, as two <code>spec.py</code> outside any package do: Python has one module of a name</td>
+</tr>
+<tr>
+<td><code>unknown-name</code></td>
+<td>A name nothing binds or that is read before its binding; a member a specification does not have; a name in a <code>Model</code> its specification does not have; a name <code>temporal_typing</code>, <code>typing</code>, <code>typing_extensions</code>, <code>dataclasses</code> or <code>enum</code> does not have</td>
+</tr>
+<tr>
+<td><code>bad-binding</code></td>
+<td>A clause's parameter binds nothing, or a clause takes the wrong parameters; an override changes an action's parameters</td>
+</tr>
+<tr>
+<td><code>bad-clause</code></td>
+<td>A clause takes no predicate it can use: not a lambda or a module-level function, a description not a string literal; <code>@spec</code> without its clauses</td>
+</tr>
+<tr>
+<td><code>role-conflict</code></td>
+<td>One field has two roles, a <code>ClassVar</code> has a role, <code>Pure</code> marks a field, a method is both an action and <code>Pure</code>, or a base's role changes in a subclass</td>
+</tr>
+<tr>
+<td><code>level-error</code></td>
+<td>An expression above its clause's level (<a href="../../reference/semantics/">semantics.md §2</a>): <code>prime</code> in an <code>Invariant</code>, a variable in an <code>Assume</code>, <code>eventually</code> in an <code>Ensures</code></td>
+</tr>
+<tr>
+<td><code>misplaced-clause</code></td>
+<td>A clause where it does not belong: a class clause on a method or as an attribute, <code>Requires</code> on a method without <code>Action</code>, an action called in a predicate, <code>weak_fairness</code> outside <code>Fairness</code>, <code>Refines</code> outside a refinement method, <code>Action(...)</code> outside <code>Annotated</code>, <code>@dataclass(slots=True)</code> above <code>@spec</code>, which makes a class <code>@spec</code> did not see; a library name other than <code>@spec</code> of a class used as a decorator</td>
+</tr>
+<tr>
+<td><code>duplicate-clause</code></td>
+<td>Two clauses, two <code>Action</code>s or two <code>Modifies</code> with one name; a clause named as a member; <code>@spec</code> applied twice; a name given twice in a <code>Model</code> or <code>Modifies</code></td>
+</tr>
+<tr>
+<td><code>no-init</code></td>
+<td>A variable has no initial value; of a <code>Protocol</code>, its implementations give one</td>
+</tr>
+<tr>
+<td><code>no-actions</code></td>
+<td>A model has no action</td>
+</tr>
+<tr>
+<td><code>no-transition</code></td>
+<td>An action has neither a body nor a predicate</td>
+</tr>
+<tr>
+<td><code>missing-type</code></td>
+<td>A parameter has no annotation</td>
+</tr>
+<tr>
+<td><code>missing-domain</code></td>
+<td>A parameter the model quantifies over has no domain</td>
+</tr>
+<tr>
+<td><code>unbound-constant</code></td>
+<td>A constant with no default is not bound in <code>constants</code></td>
+</tr>
+<tr>
+<td><code>vacuous</code></td>
+<td>A domain is empty</td>
+</tr>
+<tr>
+<td><code>bad-domain</code></td>
+<td>A domain or constant holds a value not of its type, or is not a finite collection; a <code>Symmetry</code> holds something other than model values</td>
+</tr>
+<tr>
+<td><code>bad-model</code></td>
+<td>A <code>Model</code> field that does not exist or has the wrong form; a model of something that is no specification or contract</td>
+</tr>
+<tr>
+<td><code>unsupported</code></td>
+<td>A construct outside §4</td>
+</tr>
+<tr>
+<td><code>bad-write</code></td>
+<td>A body assigns a constant, <code>Modifies</code> names a constant, or a <code>Pure</code> body writes state</td>
+</tr>
+<tr>
+<td><code>missing-mapping</code></td>
+<td>A refinement does not say what an abstract variable or constant is</td>
+</tr>
+<tr>
+<td><code>bad-arity</code></td>
+<td>An operator, action or builtin called with the wrong number of arguments</td>
+</tr>
+<tr>
+<td><code>unannotated-mutator</code></td>
+<td><em>warning</em>: a public method writes state but is no action</td>
+</tr>
+<tr>
+<td><code>symmetry-dropped</code></td>
+<td><em>warning</em>: a <code>Symmetry</code> the model cannot use (§5.4)</td>
+</tr>
+<tr>
+<td><code>unused-domain</code></td>
+<td><em>warning</em>: a domain no parameter of the model uses</td>
+</tr>
+</tbody>
+</table>
+<p><code>tests/conformance</code> holds a fixture for every code; each fixture marks, on
+the line it belongs to, each diagnostic the front-end must give.</p>
+<h2 id="10-the-front-end">10. The front-end<a class="anchor" href="#10-the-front-end" aria-label="Link to 10. The front-end">#</a></h2>
+<p>Each language's front-end is a command and a library. For TypeScript, the
+<code>temporal-typing</code> command of the npm package reads <code>.ts</code> files with the
+TypeScript compiler's types, and with <code>--ir</code> writes the IR
+(<a href="../../reference/typescript/">languages/typescript.md</a>). For Python:</p>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>python -m temporal_typing [--root DIR] [--json] [-q] PATH ...
+</code></pre></div>
+<p>reads the files and directories given, and prints every diagnostic, then a
+line per model saying what a checker would check of it: its actions,
+invariants, properties, constraints, symmetry and domains. It exits 1 when
+there is an error. <code>--root</code> adds a directory to search for imports before the
+files' own; <code>--json</code> gives the same as JSON.</p>
+<p>From Python:</p>
+<div class="code-wrap" data-lang="python"><div class="code-head"><span class="code-label" data-plain>python</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-kw">from</span> temporal_typing.frontend <span class="tok-kw">import</span> load
+
+program = load([<span class="tok-str">&quot;examples/&quot;</span>])
+<span class="tok-kw">for</span> model <span class="tok-kw">in</span> program.models:
+    <span class="tok-kw">if</span> program.errors_of(model):
+        ...  <span class="tok-cmt"># the verdict is ERROR, with these diagnostics</span>
+    <span class="tok-kw">else</span>:
+        ...  <span class="tok-cmt"># translate model.spec, model.domains, model.constants, ...</span>
+</code></pre></div>
+<p><code>load</code> gives a <code>Program</code>: its <code>specs</code>, <code>contracts</code>, <code>models</code> and
+<code>diagnostics</code>. Each model carries its specification or contract, already
+merged along the MRO, with frames inferred, constants bound and domains
+resolved to tuples of values keyed by <code>"action.param"</code>. A <code>TypeRef</code> is
+whole: a <code>seq</code> or <code>set</code> has one type argument, a <code>dict</code> two, a union two or
+more, and a type with a part that cannot be read is no type, with an error.
+<code>Program.diagnostics_of(model)</code> and <code>errors_of(model)</code> give the diagnostics
+of what the model reads (§1). Every <code>Model(...)</code> the files hold is in
+<code>models</code>, so each gets a verdict: one whose specification cannot be read has
+<code>spec</code> None, and errors. The front-end has no dependency, runs nothing it
+reads, and reads any input in bounded time: what is nested too deeply, or
+holds more than a million values, is refused as <code>unsupported</code>.</p>
+<h2 id="11-conformance">11. Conformance<a class="anchor" href="#11-conformance" aria-label="Link to 11. Conformance">#</a></h2>
+<p>A checker conforms to a Temporal Typing release when it gives the expected
+verdict for every case in that release's conformance suite, <code>tests/checker</code>.
+Each case is a Python file whose module docstring states the verdict expected
+for each model, by kind and name (<code>PASS</code>, <code>FAIL conformance inc</code>, <code>ERROR
+unknown-name</code>), and the warnings it gets (<code>PASS (warns symmetry-dropped)</code>).
+This repository checks every case's ERROR verdicts and warnings with the
+front-end, and that every other case runs as plain Python.</p>
+<h2 id="12-prior-work">12. Prior work<a class="anchor" href="#12-prior-work" aria-label="Link to 12. Prior work">#</a></h2>
+<p>A prototype checker lived in Manyan at
+<a href="https://github.com/soasme/manyan/blob/41a7aac/python/manyan/temporal.py">soasme/manyan@41a7aac</a>.
+It translates to TLA⁺ and checks conformance as §5.2 does. Where it fell
+short of this document is listed in <a href="../../roadmap/">ROADMAP.md</a>.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../reference/ir/index.html">&larr; Temporal IR</a>
+        <a class="pager-link" href="../../roadmap/index.html">Roadmap &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#1-pipeline">1. Pipeline</a></li><li><a href="#2-resolving-names">2. Resolving names</a></li><li><a href="#3-extracting">3. Extracting</a></li><li class="toc-h3"><a href="#binding-predicate-parameters">Binding predicate parameters</a></li><li class="toc-h3"><a href="#frames">Frames</a></li><li><a href="#4-the-python-a-checker-accepts">4. The Python a checker accepts</a></li><li class="toc-h3"><a href="#41-values">4.1 Values</a></li><li class="toc-h3"><a href="#42-expressions">4.2 Expressions</a></li><li class="toc-h3"><a href="#43-statements-in-a-body">4.3 Statements in a body</a></li><li><a href="#5-translation">5. Translation</a></li><li class="toc-h3"><a href="#51-specification">5.1 Specification</a></li><li class="toc-h3"><a href="#52-obligations">5.2 Obligations</a></li><li class="toc-h3"><a href="#53-refinement">5.3 Refinement</a></li><li class="toc-h3"><a href="#54-symmetry">5.4 Symmetry</a></li><li><a href="#6-models">6. Models</a></li><li><a href="#7-checking">7. Checking</a></li><li><a href="#8-verdicts">8. Verdicts</a></li><li><a href="#9-diagnostics">9. Diagnostics</a></li><li><a href="#10-the-front-end">10. The front-end</a></li><li><a href="#11-conformance">11. Conformance</a></li><li><a href="#12-prior-work">12. Prior work</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search concepts, API symbols, diagnostics..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>

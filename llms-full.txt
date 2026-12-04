@@ -1,0 +1,2194 @@
+# Temporal Typing (0.8.1)
+
+> Behavioural specifications for Python and TypeScript, written in the language's own types and annotations, with the semantics of TLA+.
+
+Website: https://temporal-typing.julin.ai/
+Repository: https://github.com/soasme/temporal-typing
+
+---
+
+<!-- source: skills/temporal-typing/SKILL.md -->
+
+---
+name: temporal-typing
+description: Write, review, and model-check Python and TypeScript behavioural specifications using Temporal Typing annotations and Tanny. Use when specifying state machines, concurrent or distributed protocols, invariants, liveness properties, refinements, or function contracts in Python or TypeScript, or when diagnosing Tanny counterexamples and diagnostics.
+---
+
+# Temporal Typing
+
+Write behavioural specifications directly on Python or TypeScript classes and functions, in Python's type annotations (`temporal_typing`) or TypeScript's decorators and types (the `temporal-typing` npm package), then statically model-check them with [Tanny](https://tanny.julin.ai/) (which translates them to TLA⁺ and checks them in process with Manyan without executing user code).
+
+Temporal Typing is before 1.0: names and semantics may change between minor versions. Pin `temporal-typing` and `tanny` in the project, and check the installed version's docs when something here does not match.
+
+## Verification Workflow
+
+Follow this loop whenever writing or editing a specification:
+
+1. **Write the spec and a finite `Model(...)`** (keeping domains small enough for fast exhaustive exploration—typically 2–4 values per parameter or 2–3 processes).
+2. **Check statically with Tanny**:
+   - Prefer the `tanny` MCP server (`check` and `translate` tools via `tanny mcp`) when connected.
+   - Otherwise run:
+     ```sh
+     uvx tanny check --json <path>
+     ```
+   - For quick front-end validation without model checking:
+     ```sh
+     python -m temporal_typing <path>
+     ```
+   - For TypeScript, the front-end writes the models as a Temporal IR document, which Tanny checks:
+     ```sh
+     npx temporal-typing --ir <path.ts> > model.json && uvx tanny check --json model.json
+     ```
+3. **Inspect the verdict (`PASS`, `FAIL`, `ERROR`)**:
+   - `PASS`: Confirm the state count is non-trivial and matches the intended reachable state space. Check `warnings` (`unannotated-mutator`, `symmetry-dropped`, `unused-domain`).
+   - `FAIL`: Read the Python-level counterexample trace step by step. Inspect `kind` and `name` (`invariant`, `action-invariant`, `property`, `assumption`, `refinement`, `contract`, `deadlock`, `conformance`, `assertion`, `runtime`).
+   - `ERROR`: Fix the declaration or model error using `kind` and `detail` (`missing-domain`, `level-error`, `no-init`, `unsupported`, etc.). Use `tanny translate <path> <model>` when debugging subtle TLA⁺ translation behaviour.
+4. **Preserve guarantees**: Never silence a `FAIL` by weakening an `Invariant`, `Property`, `Ensures`, or `Refines` clause, or by adding an artificial `state_constraint` that hides reachable bug states. Fix the specification or implementation root cause instead.
+
+## Vocabulary Quick Reference
+
+| Category | Python | TypeScript |
+| --- | --- | --- |
+| Field & helper roles | `Constant[T]`, `State[T]`, `Ghost[T]`, `Pure[T]`; `Annotated[T, Where(pred)]` | `Constant<T>`, `State<T>`, `Ghost<T>`, `Pure<T>`; `Where<T, typeof pred>` |
+| Class clauses (`spec`) | `Assume`, `Init`, `Invariant`, `ActionInvariant`, `Property`, `Fairness` | `assume`, `init`, `invariant`, `actionInvariant`, `property`, `fairness` |
+| Method clauses | `Action`, `Requires`, `Ensures`, `Modifies` in `Annotated[R, ...]`; or `-> Refines[Abstract]` | `@action`, `@requires`, `@ensures`, `@modifies`; or `@refines(Abstract)` |
+| Step & logic primitives | `prime`, `unchanged`, `enabled`, `implies`, `choose` | `prime`, `unchanged`, `enabled`, `implies`, `choose`, `forall`, `exists`, `equal` |
+| Temporal & fairness primitives | `always`, `eventually`, `leads_to`, `weak_fairness`, `strong_fairness` | `always`, `eventually`, `leadsTo`, `weakFairness`, `strongFairness` |
+| Models | `Model`, `ModelValue`, `Symmetry` | `new Model(...)`, `ModelValue<"Sort">`, `symmetry(...)` |
+
+## Authoring Rules & Common Pitfalls
+
+- **Decorator order**: Always place `@spec(...)` **above** `@dataclass` (especially `@dataclass(slots=True)`), otherwise `@spec` sees the wrong class (`misplaced-clause`).
+- **State initialization**: Every `State[T]` and `Ghost[T]` field must have either a field default value or an `Init` clause in `@spec(...)` (`no-init`).
+- **Before and after state**: Use `s.x` for the pre-state and `prime(s.x)` for the post-state in `Action`, `ActionInvariant`, and `Ensures`. Never use `prime(...)` inside `Assume`, `Init`, or `Invariant` (`level-error`).
+- **Three ways to define an action**:
+  - Spec only: `Action(lambda s, x: ...)` with a body of `...`; the predicate is the transition.
+  - Code as spec: `Action()` with a real body; the body is the transition.
+  - Checked implementation: `Action(lambda s, x: ...)` with a real body; Tanny checks the body conforms to the predicate, `Ensures`, `Modifies`, and the return `Where`.
+- **Frames (`Modifies`)**: When `Modifies("a", "b")` is declared, all other `State` and `Ghost` variables are implicitly constrained to stay unchanged.
+- **Guards (`Requires`)**: A method's `Requires(...)` disables the action when false (it is not a failure). Raising an exception or failing an `assert` inside an enabled action body produces a `FAIL` (`runtime` or `assertion`).
+- **Pure helpers**: Annotate side-effect-free helper methods and functions with `-> Pure[T]` so clauses and actions can call them. Never mutate `self` in an unannotated method (`unannotated-mutator`).
+- **Set comprehensions over sets**: Build `{x for x in some_set ...}` rather than `[x for x in some_set ...]` — a sequence built from an unordered set has no order (`unsupported`).
+- **Model domains are keyed by type, not string**: Pass `domains={int: range(1, 4)}` or `domains={Proc: procs}`, never `domains={"amount": ...}` (`bad-domain`).
+- **Bounded models & deadlocks**:
+  - Use `state_constraint=lambda s: ...` when state variables can grow without bound.
+  - Set `check_deadlock=False` on models that intentionally terminate.
+- **Liveness requires fairness**: Temporal `Property` clauses (`eventually`, `leads_to`) fail by stuttering unless a `Fairness` clause supplies `weak_fairness(...)` or `strong_fairness(...)`.
+- **Symmetry**: Use `Symmetry(procs)` with `ModelValue` subclasses to shrink symmetric state spaces on safety checks; note that symmetry is automatically dropped when checking temporal properties (`symmetry-dropped`).
+
+## TypeScript
+
+The declarations mean the same; the code has JavaScript's meaning:
+
+- **Predicates bind by position**: `(s: Spec, amount: Positive) => ...`; `@ensures` takes the result after the state: `(s, result, amount) => ...`.
+- **Compare collections with `equal(a, b)`**: `===` compares arrays, sets and maps by reference. `==` and `null` are refused; use `===` and `undefined`.
+- **Integers only**: `number` stops at the safe integers (past them is a failure); write `Math.floor(a / b)` or `Math.trunc(a / b)` for division.
+- **No set or map order**: iterating or spreading a `Set` or `Map` is refused; use `forall`, `exists`, `.size`, `.has`.
+- **An action with no body** is a property: `@action(pred) name!: (p: P) => void;` in an `abstract class`.
+- **Domains are keyed by the type's name as written**: `domains: { Positive: [1, 2, 3], number: range(0, 4) }`.
+
+```ts
+import { action, init, invariant, Model, prime, range, spec, type State } from "temporal-typing";
+
+@spec({
+  init: init((s: HourClock) => range(1, 13).includes(s.hr)),
+  typeOk: invariant((s: HourClock) => 1 <= s.hr && s.hr <= 12),
+})
+export class HourClock {
+  hr!: State<number>;
+
+  @action((s: HourClock) => prime(s.hr) === (s.hr !== 12 ? s.hr + 1 : 1))
+  tick(): void {
+    this.hr = this.hr !== 12 ? this.hr + 1 : 1;
+  }
+}
+
+export const clockModel = new Model(HourClock);
+```
+
+## Minimal Python Example
+
+```python
+from dataclasses import dataclass
+from typing import Annotated
+
+from temporal_typing import Action, Init, Invariant, Model, State, prime, spec
+
+
+@spec(
+    init=Init(lambda s: s.hr in range(1, 13)),
+    type_ok=Invariant(lambda s: s.hr in range(1, 13)),
+)
+@dataclass
+class HourClock:
+    hr: State[int]
+
+    def tick(self) -> Annotated[None, Action(lambda s: prime(s.hr) == (s.hr + 1 if s.hr != 12 else 1))]:
+        self.hr = self.hr + 1 if self.hr != 12 else 1
+
+
+clock_model = Model(HourClock)
+```
+
+## Reference Patterns
+
+Each language's page has the whole of it: [Python](https://temporal-typing.julin.ai/reference/python/), [TypeScript](https://temporal-typing.julin.ai/reference/typescript/). For complete Python patterns covering `ModelValue` + `Symmetry`, liveness + `Fairness`, `Refines[Abstract]`, and function contracts, see [references/patterns.md](references/patterns.md).
+
+---
+
+<!-- source: skills/temporal-typing/references/patterns.md -->
+
+# Temporal Typing Specification Patterns
+
+Copy-ready patterns for common verification tasks. Every example below parses cleanly with `temporal_typing.frontend` and checks with `tanny`.
+
+## 1. Concurrency, `ModelValue`, `Fairness`, and Liveness
+
+```python
+from dataclasses import dataclass
+from typing import Annotated, Literal
+
+from temporal_typing import (
+    Action,
+    Constant,
+    Fairness,
+    Init,
+    Invariant,
+    Model,
+    ModelValue,
+    Modifies,
+    Property,
+    Requires,
+    State,
+    leads_to,
+    spec,
+    strong_fairness,
+    weak_fairness,
+)
+
+
+class Proc(ModelValue):
+    pass
+
+
+PC = Literal["idle", "wait", "crit"]
+
+
+@spec(
+    init=Init(lambda s: s.pc == {p: "idle" for p in s.procs} and s.holder is None),
+    mutual_exclusion=Invariant(
+        lambda s: len({p for p in s.procs if s.pc[p] == "crit"}) <= 1
+    ),
+    liveness=Property(
+        lambda s: all(leads_to(s.pc[p] == "wait", s.pc[p] == "crit") for p in s.procs)
+    ),
+    progress=Fairness(
+        lambda s: all(strong_fairness(s.enter(p)) and weak_fairness(s.leave(p)) for p in s.procs)
+    ),
+)
+@dataclass
+class Lock:
+    procs: Constant[frozenset[Proc]]
+    pc: State[dict[Proc, PC]]
+    holder: State[Proc | None] = None
+
+    def request(self, p: Proc) -> Annotated[None, Requires(lambda s, p: s.pc[p] == "idle"), Action(), Modifies("pc")]:
+        self.pc[p] = "wait"
+
+    def enter(self, p: Proc) -> Annotated[
+        None,
+        Requires(lambda s, p: s.pc[p] == "wait" and s.holder is None),
+        Action(),
+        Modifies("pc", "holder"),
+    ]:
+        self.holder = p
+        self.pc[p] = "crit"
+
+    def leave(self, p: Proc) -> Annotated[
+        None,
+        Requires(lambda s, p: s.pc[p] == "crit" and s.holder == p),
+        Action(),
+        Modifies("pc", "holder"),
+    ]:
+        self.holder = None
+        self.pc[p] = "idle"
+
+
+PROCS = frozenset({Proc("p1"), Proc("p2")})
+lock_model = Model(Lock, constants={"procs": PROCS}, domains={Proc: PROCS})
+```
+
+## 2. Refinement (`Refines[Abstract]`)
+
+```python
+from dataclasses import dataclass
+from typing import Annotated
+
+from temporal_typing import Action, Constant, Invariant, Model, Refines, Requires, State, prime, spec
+
+
+@spec(non_negative=Invariant(lambda s: s.count >= 0))
+@dataclass
+class AbstractCounter:
+    limit: Constant[int]
+    count: State[int] = 0
+
+    def inc(self) -> Annotated[None, Requires(lambda s: s.count < s.limit), Action(lambda s: prime(s.count) == s.count + 1)]:
+        self.count += 1
+
+
+@spec(bounded=Invariant(lambda s: len(s.items) <= s.limit))
+@dataclass
+class ConcreteLog:
+    limit: Constant[int]
+    items: State[tuple[int, ...]] = ()
+
+    def append(self, x: int) -> Annotated[None, Requires(lambda s, x: len(s.items) < s.limit), Action()]:
+        self.items = (*self.items, x)
+
+    def _refines(self) -> Refines[AbstractCounter]:
+        return Refines(limit=self.limit, count=len(self.items))
+
+
+refinement_model = Model(
+    ConcreteLog,
+    constants={"limit": 2},
+    domains={int: (0, 1)},
+    check_deadlock=False,
+)
+```
+
+## 3. Function Contracts (`Requires`, `Ensures`)
+
+```python
+from typing import Annotated
+
+from temporal_typing import Ensures, Model, Requires
+
+
+def clamp(
+    x: int,
+    lo: int,
+    hi: int,
+) -> Annotated[
+    int,
+    Requires(lambda x, lo, hi: lo <= hi),
+    Ensures(lambda x, lo, hi, result: lo <= result <= hi),
+]:
+    if x < lo:
+        return lo
+    if x > hi:
+        return hi
+    return x
+
+
+clamp_model = Model(clamp, domains={int: range(-2, 3)})
+```
+
+---
+
+<!-- source: docs/why.md -->
+
+# Why Temporal Typing
+
+Type checkers remove whole classes of bugs by checking what values go into
+and out of functions. Many of the hardest bugs are not of a value's shape
+but of how state changes over time:
+
+- a balance that drops below its credit limit after a run of withdrawals;
+- a lock or a queue that starves a waiting process under contention;
+- a ring buffer whose head index wraps one off after a push and a pop;
+- a transaction manager that commits before every resource manager has
+  prepared.
+
+## The specification drifts from the code
+
+Specification languages such as TLA⁺ find these bugs before production. But
+a `.tla` file lives apart from the code: as the code changes, the two drift
+apart, and nothing says so.
+
+Temporal Typing puts the specification on the code, in the language's own
+annotations: Python's type annotations, TypeScript's decorators and types.
+
+- **One source of truth.** When an action has both a predicate and a body,
+  a checker checks the body does what the predicate says, in every
+  reachable state, for every argument.
+- **No new language first.** Predicates and bodies are the language's own
+  code, with the language's own meaning: Python's `//` floors, TypeScript's
+  `number` stops at the safe integers.
+- **Start small.** One invariant on a class whose methods are actions, then
+  guards, postconditions, ghost state, fairness and refinement as they are
+  needed.
+- **One checker for every language.** The declarations mean the same thing
+  in every language ([semantics.md](semantics.md)), and each language's
+  front-end writes the same [Temporal IR](ir.md), which one checker checks.
+
+## How it compares
+
+| Tooling | Checks | Cost at run time | Counterexamples |
+| --- | --- | --- | --- |
+| a type checker | the shapes of values, interfaces | none | type errors |
+| unit and property tests | sampled inputs and traces | at test time | random or hand-written cases |
+| TLA⁺ and TLC | every state of a model, liveness | none: a separate file | TLA⁺ traces, which may drift from the code |
+| **Temporal Typing and a checker** | every state of a model, liveness, contracts, and that the code conforms | none: the declarations are passive | the shortest trace, in the language's values |
+
+## One rule
+
+A checker never reports PASS for a check it did not make. It does not make
+up a domain, skip what it cannot resolve, or pass a construct it cannot
+give its exact meaning in the source language. What it cannot check is an
+ERROR, which says why ([checker.md](checker.md)).
+
+---
+
+<!-- source: docs/guide.md -->
+
+# Guide
+
+How to write specifications with Temporal Typing. [semantics.md](semantics.md)
+is the reference; this is the tour. Every example is given in Python and in
+TypeScript. Each language writes the same declarations in its own way, and
+they mean the same thing. Each language's page has its details:
+[Python](languages/python.md), [TypeScript](languages/typescript.md), and
+[Rust](languages/rust.md), which is experimental.
+
+## 1. A specification is a class
+
+State is a field, a clause is named in `spec`, and an action is a method:
+
+```python
+from typing import Annotated, Protocol
+from temporal_typing import Action, Init, Invariant, Model, Requires, State, prime, spec
+
+
+@spec(
+    init=Init(lambda s: s.x == 0),
+    bounded=Invariant(lambda s: 0 <= s.x <= 10),
+)
+class Counter(Protocol):
+    x: State[int]
+
+    def increment(self) -> Annotated[
+        None,
+        Requires(lambda s: s.x < 10),
+        Action(lambda s: prime(s.x) == s.x + 1),
+    ]: ...
+
+    def reset(self) -> Annotated[None, Action(lambda s: prime(s.x) == 0)]: ...
+
+
+counter_model = Model(Counter)
+```
+
+```ts
+import { action, init, invariant, Model, prime, requires, spec, type State } from "temporal-typing";
+
+@spec({
+  init: init((s: Counter) => s.x === 0),
+  bounded: invariant((s: Counter) => 0 <= s.x && s.x <= 10),
+})
+export abstract class Counter {
+  x!: State<number>;
+
+  @requires((s: Counter) => s.x < 10)
+  @action((s: Counter) => prime(s.x) === s.x + 1)
+  increment!: () => void;
+
+  @action((s: Counter) => prime(s.x) === 0)
+  reset!: () => void;
+}
+
+export const counterModel = new Model(Counter);
+```
+
+In every predicate `s.x` is the value now and `prime(s.x)` the value after
+the step. An action changes only what it says it changes: `increment` leaves
+every variable but `x` alone.
+
+The declarations add nothing to the class's type. The Python `Counter` is
+still a protocol that any class with an `x` and the two methods satisfies.
+The TypeScript `Counter` is an abstract class whose actions have no body.
+
+## 2. Code that is its own specification
+
+Give the method a body and leave out the action's predicate, and the body is
+the transition:
+
+```python
+from dataclasses import dataclass
+
+
+@spec(bounded=Invariant(lambda s: 0 <= s.x <= 10))
+@dataclass
+class Tally:
+    x: State[int] = 0  # the default is part of the initial state
+
+    def increment(self) -> Annotated[None, Requires(lambda s: s.x < 10), Action()]:
+        self.x += 1
+```
+
+```ts
+@spec({ bounded: invariant((s: Tally) => 0 <= s.x && s.x <= 10) })
+export class Tally {
+  x: State<number> = 0; // the default is part of the initial state
+
+  @requires((s: Tally) => s.x < 10)
+  @action()
+  increment(): void {
+    this.x += 1;
+  }
+}
+```
+
+The class is ordinary code: `Tally().increment()` in Python and
+`new Tally().increment()` in TypeScript run, with no checking at run time.
+
+## 3. Refined types
+
+A refined type is a set comprehension: a type, narrowed to the values a
+predicate holds of. Define the type once:
+
+```python
+from temporal_typing import Constant, Where
+
+Positive = Annotated[int, Where(lambda x: x > 0, "positive")]
+NonNegative = Annotated[int, Where(lambda x: x >= 0, "non-negative")]
+```
+
+```ts
+import { type Where } from "temporal-typing";
+
+const positive = (x: number) => x > 0;
+const nonNegative = (x: number) => x >= 0;
+export type Positive = Where<number, typeof positive>;
+export type NonNegative = Where<number, typeof nonNegative>;
+```
+
+On a constant it is an assumption, on a variable an invariant, on a
+parameter a guard, and on a return type an obligation.
+
+## 4. Code checked against its specification
+
+Give the method both a body and a predicate, and the checker checks the body
+does what the predicate says, in every reachable state, for every argument:
+
+```python
+from temporal_typing import Ensures, Modifies
+
+
+def withdraw(self, amount: Positive) -> Annotated[
+    Positive,
+    Requires(lambda s, amount: amount <= s.balance),
+    Action(lambda s, amount: prime(s.balance) == s.balance - amount),
+    Ensures(lambda s, amount, result: result == amount),
+    Modifies("balance"),
+]:
+    self.balance -= amount
+    return amount
+```
+
+```ts
+import { ensures, modifies } from "temporal-typing";
+
+@spec({})
+export class Account {
+  balance: State<number> = 0;
+
+  @requires((s: Account, amount: Positive) => amount <= s.balance)
+  @action((s: Account, amount: Positive) => prime(s.balance) === s.balance - amount)
+  @ensures((s: Account, result: Positive, amount: Positive) => result === amount)
+  @modifies("balance")
+  withdraw(amount: Positive): Positive {
+    this.balance -= amount;
+    return amount;
+  }
+}
+```
+
+If someone later changes the body to subtract `amount + 1`, the
+specification and the code disagree, and the check fails with the state and
+the argument where they do. An assertion in a body is checked the same way.
+
+## 5. Function contracts
+
+A function with a precondition or a postcondition is checked on its own,
+over the arguments its model gives:
+
+```python
+from temporal_typing import Pure
+
+
+def clamp(value: int, low: int, high: int) -> Annotated[
+    Pure[int],
+    Requires(lambda low, high: low <= high),
+    Ensures(lambda value, low, high, result: low <= result <= high),
+]:
+    return max(low, min(value, high))
+
+
+clamp_model = Model(clamp, domains={int: range(-3, 4)})
+```
+
+```ts
+import { contract, range } from "temporal-typing";
+
+export const clamp = contract(
+  {
+    requires: [(_value: number, low: number, high: number) => low <= high],
+    ensures: [(result: number, _value: number, low: number, high: number) => low <= result && result <= high],
+  },
+  function clamp(value: number, low: number, high: number): number {
+    if (value < low) return low;
+    if (value > high) return high;
+    return value;
+  },
+);
+
+export const clampModel = new Model(clamp, { domains: { number: range(-3, 4) } });
+```
+
+## 6. Fairness and liveness
+
+A property is a temporal formula. A fairness clause is what the system may
+assume about the scheduler:
+
+```python
+from temporal_typing import Fairness, ModelValue, Property, leads_to, strong_fairness, weak_fairness
+
+
+class Proc(ModelValue):
+    pass
+
+
+@spec(
+    init=Init(lambda s: s.holder is None and s.waiting == frozenset()),
+    fair=Fairness(lambda s: all(strong_fairness(s.acquire(p)) and weak_fairness(s.release(p)) for p in s.procs)),
+    starvation_free=Property(lambda s: all(leads_to(p in s.waiting, s.holder == p) for p in s.procs)),
+)
+class Mutex(Protocol):
+    procs: Constant[frozenset[Proc]]
+    holder: State[Proc | None]
+    waiting: State[frozenset[Proc]]
+
+    def request(self, p: Proc) -> Annotated[
+        None,
+        Requires(lambda s, p: p not in s.waiting and s.holder != p),
+        Action(lambda s, p: prime(s.waiting) == s.waiting | {p}),
+    ]: ...
+
+    def acquire(self, p: Proc) -> Annotated[
+        None,
+        Requires(lambda s, p: p in s.waiting and s.holder is None),
+        Action(lambda s, p: prime(s.holder) == p and prime(s.waiting) == s.waiting - {p}),
+    ]: ...
+
+    def release(self, p: Proc) -> Annotated[
+        None,
+        Requires(lambda s, p: s.holder == p),
+        Action(lambda s, p: prime(s.holder) is None),
+    ]: ...
+```
+
+```ts
+import {
+  type Constant,
+  equal,
+  fairness,
+  forall,
+  leadsTo,
+  type ModelValue,
+  property,
+  strongFairness,
+  weakFairness,
+} from "temporal-typing";
+
+type Proc = ModelValue<"Proc">;
+
+@spec({
+  init: init((s: Mutex) => s.holder === undefined && equal(s.waiting, new Set())),
+  fair: fairness((s: Mutex) => forall(s.procs, (p) => strongFairness(s.acquire(p)) && weakFairness(s.release(p)))),
+  starvationFree: property((s: Mutex) => forall(s.procs, (p) => leadsTo(s.waiting.has(p), s.holder === p))),
+})
+export abstract class Mutex {
+  procs!: Constant<ReadonlySet<Proc>>;
+  holder!: State<Proc | undefined>;
+  waiting!: State<ReadonlySet<Proc>>;
+
+  @requires((s: Mutex, p: Proc) => !s.waiting.has(p) && s.holder !== p)
+  @action((s: Mutex, p: Proc) => equal(prime(s.waiting), s.waiting.union(new Set([p]))))
+  request!: (p: Proc) => void;
+
+  @requires((s: Mutex, p: Proc) => s.waiting.has(p) && s.holder === undefined)
+  @action((s: Mutex, p: Proc) => prime(s.holder) === p && equal(prime(s.waiting), s.waiting.difference(new Set([p]))))
+  acquire!: (p: Proc) => void;
+
+  @requires((s: Mutex, p: Proc) => s.holder === p)
+  @action((s: Mutex, _p: Proc) => prime(s.holder) === undefined)
+  release!: (p: Proc) => void;
+}
+```
+
+Weak fairness of `release(p)` is `WF_vars(release(p))`: the action is called
+like a method. Strong fairness on `acquire` is what makes `starvation_free`
+hold: under weak fairness a waiting process can lose the lock forever.
+
+## 7. Refinement
+
+A counter that counts by twos is a counter, seen through half its value.
+Say how its state maps onto the counter's, and the checker checks that
+every behaviour of the one is a behaviour of the other, fairness included:
+
+```python
+from temporal_typing import Refines
+
+
+@spec(even=Invariant(lambda s: s.twice % 2 == 0))
+@dataclass
+class ByTwos:
+    twice: State[int] = 0
+
+    def increment(self) -> Annotated[None, Requires(lambda s: s.twice < 20), Action()]:
+        self.twice += 2
+
+    def reset(self) -> Annotated[None, Action()]:
+        self.twice = 0
+
+    def refines_counter(self) -> Refines[Counter]:
+        return Refines(x=self.twice // 2)
+
+
+by_twos_model = Model(ByTwos)
+```
+
+```ts
+import { refines } from "temporal-typing";
+
+@spec({ even: invariant((s: ByTwos) => s.twice % 2 === 0) })
+export class ByTwos {
+  twice: State<number> = 0;
+
+  @requires((s: ByTwos) => s.twice < 20)
+  @action()
+  increment(): void {
+    this.twice += 2;
+  }
+
+  @action()
+  reset(): void {
+    this.twice = 0;
+  }
+
+  @refines(Counter)
+  refinesCounter() {
+    return { x: Math.floor(this.twice / 2) };
+  }
+}
+
+export const byTwosModel = new Model(ByTwos);
+```
+
+The mapping is real code too: calling it gives the counter that the other
+stands for, which a test can compare with a real one. A ring buffer refining
+a bounded queue is the full example:
+[examples/bounded_queue.py](../examples/bounded_queue.py) and
+[typescript/examples/bounded_queue.ts](../typescript/examples/bounded_queue.ts).
+
+## 8. Models
+
+A model makes a specification finite: values for its constants, and finite
+domains for the types it quantifies over, keyed by type:
+
+```python
+from temporal_typing import Symmetry
+
+PROCS = frozenset({Proc("p1"), Proc("p2"), Proc("p3")})
+
+mutex_model = Model(Mutex, constants={"procs": PROCS}, domains={Proc: PROCS})
+safety = Model(Mutex, constants={"procs": Symmetry(PROCS)}, domains={Proc: PROCS}, properties=())
+bounded = Model(Tally, state_constraint=lambda s: s.x < 5)
+```
+
+```ts
+import { modelValue, symmetry } from "temporal-typing";
+
+const p1 = modelValue<Proc>("p1");
+const p2 = modelValue<Proc>("p2");
+const p3 = modelValue<Proc>("p3");
+const PROCS = new Set([p1, p2, p3]);
+
+export const mutexModel = new Model(Mutex, { constants: { procs: PROCS }, domains: { Proc: PROCS } });
+export const safety = new Model(Mutex, { constants: { procs: symmetry(p1, p2, p3) }, domains: { Proc: PROCS }, properties: [] });
+export const bounded = new Model(Tally, { stateConstraint: (s) => s.x < 5 });
+```
+
+- A domain is any finite collection of the type's values. Python keys it by
+  the type, TypeScript by the type's name as written.
+- A domain is never made up: a type the check needs and the model does not
+  give is an error. Booleans and enumerations need none.
+- A symmetry set lets the checker treat permutations of its model values as
+  one state. It is dropped, with a warning, when the model checks a temporal
+  property or a refinement, where it would hide behaviours.
+- The actions, invariants and properties of a model pick clauses by name. A
+  name that does not exist is an error, not a check of nothing.
+- A state constraint bounds the search: a result holds of the states the
+  search reached.
+
+## 9. Checking
+
+Temporal Typing does not check; checkers do, as `mypy` and `tsc` do for
+types. Each language's front-end reads your declarations the way every
+checker does, and reports what it finds wrong with them: an unknown name, a
+predicate parameter that binds nothing, a `prime` in an invariant, code a
+checker cannot give its meaning to, a type with no domain. A file it reports
+nothing for is one a checker can check:
+
+```
+$ python -m temporal_typing examples/bank_account.py
+examples/bank_account.py:75: small_account_model: BankAccount; 2 actions; invariants within_limit, ledger_matches_balance, ledger_append_only; bounded by a constraint; deposit.amount in 1..3; withdraw.amount in 1..3
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+```
+
+```
+$ npx temporal-typing typescript/examples/bank_account.ts
+typescript/examples/bank_account.ts:66: smallAccountModel: BankAccount; 2 actions; invariants withinLimit, ledgerMatchesBalance, ledgerAppendOnly; state constraint
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+```
+
+With `--ir`, a front-end writes the models as a [Temporal IR](ir.md)
+document, which a checker of any language reads:
+
+```
+$ npx temporal-typing --ir typescript/examples/bank_account.ts > bank_account.json
+$ tanny check bank_account.json
+PASS typescript/examples/bank_account.ts::smallAccountModel  884 states; deposit.amount ∈ 1..3, withdraw.amount ∈ 1..3; bounded by state_constraint
+```
+
+Predicates and bodies are a part of each language, given that language's
+meaning: integers, booleans, strings, tuples or arrays, sets, maps and model
+values; arithmetic, comparisons and the common library functions; in
+bodies, assignment, changes in place of the state's collections,
+conditionals, loops, assertions and exceptions. I/O and calls into other
+libraries are not in it. Each language's page says exactly what is:
+[Python](languages/python.md), [TypeScript](languages/typescript.md),
+[Rust](languages/rust.md).
+
+What a checker's result means:
+
+- **PASS** holds for the finite model only: those constants, those domains,
+  the states the constraint let it reach. A checker says which.
+- **FAIL** comes with a behaviour: the states, the actions and their
+  arguments. A *conformance* failure is a step where a method's body and its
+  action's predicate disagree: it names the action, its arguments, the state
+  before, and the variable or clause where the two part. Fix whichever is
+  wrong; the point is that they can no longer differ silently.
+- **ERROR** means nothing was checked, and says why.
+
+## 10. Type checkers
+
+The declarations are ordinary code of each language, so its type checker
+checks a specification like any other code, predicates included.
+
+- **Python.** The package is typed (PEP 561), and the declarations are
+  ordinary `typing` constructs, so `mypy --strict`, Pyright and `ty` check
+  them. In Pyright's strict mode, prefer named predicate functions to
+  lambdas, whose parameters it cannot infer.
+- **TypeScript.** `tsc --strict` checks them: a predicate's parameter is
+  typed with the class, and `State<T>` is `T`. The front-end refuses a file
+  `tsc` does not accept.
+
+---
+
+<!-- source: docs/languages/python.md -->
+
+# Python
+
+Specifications as type annotations. A specified class runs as it did, at no
+cost, and `mypy --strict`, Pyright and `ty` check it as any other class.
+Python 3.10 or later, with no dependencies.
+
+```sh
+pip install temporal-typing
+```
+
+## Reading a file
+
+The front-end reads the declarations from source, without running them, as
+every checker does, and reports what no checker could check:
+
+```
+$ python -m temporal_typing examples/hour_clock.py
+examples/hour_clock.py:31: hour_clock_model: HourClock; 1 action; invariants type_ok
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+```
+
+A checker reads the Python file itself: `tanny check examples/hour_clock.py`.
+
+## The declarations
+
+| Python | Meaning |
+| --- | --- |
+| `@spec(name=clause(...), ...)` on a class | a specification and its clauses: `Assume`, `Init`, `Invariant`, `ActionInvariant`, `Property`, `Fairness` |
+| `x: State[T]`, `Constant[T]`, `Ghost[T]` | a variable, a constant, a ghost variable; a default is the initial value |
+| a method whose return type is `Annotated[R, Action(pred?)]` | an action: its body is the transition, and must conform to `pred` |
+| a method whose body is `...` | an action with no body: `pred` is the transition |
+| `Requires(pred)`, `Ensures(pred)`, `Modifies("a", "b")` in the return type | the guard, an obligation of each step, the frame |
+| a method or property returning `Pure[T]` | an operator predicates may call |
+| a method returning `Refines[A]`, whose body returns `Refines(field=...)` | a refinement mapping |
+| a function with `Requires` or `Ensures` in its return type | a function contract |
+| `Annotated[T, Where(pred, "name")]` | `T`, narrowed to the values the predicate holds of |
+| `class Proc(ModelValue)`, `Proc("p1")` | a model value of a sort |
+| `Model(Spec, constants=..., domains=...)` | a finite model: `actions`, `invariants`, `properties`, `state_constraint`, `action_constraint`, `check_deadlock` |
+| `Symmetry(values)` | a constant whose model values are interchangeable |
+
+A predicate is a `lambda` or a named function. Its first parameter is the
+state, and the rest bind the action's parameters by name. `Ensures` binds
+`result` too. `prime(e)` is `e` after the step, `unchanged(e)` is
+`prime(e) == e`, and `enabled(s.action(args))` is whether the action may be
+taken. `always`, `eventually`, `leads_to`, `weak_fairness(s.action(..))`
+and `strong_fairness` are the temporal operators; `implies` and `choose`
+are logic's. A domain is keyed by the type: `domains={Positive: range(1,
+4)}`. `bool`, `Literal[...]` and an `Enum` need none.
+
+## Python's meaning
+
+A predicate or a body has the meaning Python gives it, and what a checker
+cannot give that meaning is refused as `unsupported`, in Python's terms:
+
+- `int` is unbounded. `//` floors, `%` takes the divisor's sign, and `/` is
+  refused, as are floats.
+- Tuples, lists, frozensets, sets, dicts, strings, `None` and model values
+  are values, compared by value. A set's order is not kept: what iterating
+  one in order would give is refused, unless the order cannot change it.
+- An index out of range and a missing key are failures, as Python raises.
+- `assert` is an assertion; `raise` means the call fails, and so the step is
+  not taken.
+- `try`, `with`, `match`, I/O and calls into other libraries are refused.
+
+[checker.md §4](../checker.md) is the whole of it, as every checker of
+Python must read it.
+
+## Type checkers
+
+The package is typed (PEP 561), and the declarations are ordinary `typing`
+constructs: `mypy --strict`, Pyright and `ty` check a specification as any
+other code, predicates included. In Pyright's strict mode, prefer named
+predicate functions to lambdas, whose parameters it cannot infer.
+
+---
+
+<!-- source: docs/languages/typescript.md -->
+
+# TypeScript
+
+Specifications as decorators and types. A specified class type-checks and
+runs as it did: the decorators record nothing, and `State<T>` is `T`. The
+decorators are the standard ones of TypeScript 5 and later, and the
+front-end needs Node 22 or later.
+
+```sh
+npm install temporal-typing
+```
+
+## Reading a file
+
+The front-end reads the declarations from source, with the TypeScript
+compiler's types and without running them, and reports what no checker could
+check. With `--ir` it writes the models as a [Temporal IR](../ir.md)
+document, which a checker reads:
+
+```
+$ npx temporal-typing typescript/examples/hour_clock.ts
+typescript/examples/hour_clock.ts:23: hourClockModel: HourClock; 1 action; invariants typeOk
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+```
+
+```
+$ npx temporal-typing --ir typescript/examples/hour_clock.ts > hour_clock.json
+$ tanny check hour_clock.json
+PASS typescript/examples/hour_clock.ts::hourClockModel  12 states
+```
+
+## The declarations
+
+| TypeScript | Meaning |
+| --- | --- |
+| `@spec({ name: clause(...) })` on a class | a specification and its clauses: `assume`, `init`, `invariant`, `actionInvariant`, `property`, `fairness` |
+| `x: State<T>`, `Constant<T>`, `Ghost<T>` | a variable, a constant, a ghost variable; a default is the initial value |
+| `constructor(readonly n: Constant<T>)` | a constant, as a parameter property |
+| `@action(pred?)` on a method | an action: its body is the transition, and must conform to `pred` |
+| `@action(pred) name!: (p: P) => void` | an action with no body: `pred` is the transition |
+| `@requires`, `@ensures`, `@modifies` | the guard, an obligation of each step, the frame |
+| a method or getter returning `Pure<T>` | an operator predicates may call |
+| `@refines(Target)` on a method returning an object | a refinement mapping |
+| `contract({ requires, ensures }, function f() {...})` | a function contract |
+| `Where<T, typeof p>` | `T`, narrowed to the values `p` holds of |
+| `ModelValue<"Proc">`, `modelValue<Proc>("p1")` | a model value of a sort |
+| `new Model(Spec, { constants, domains, ... })` | a finite model: `actions`, `invariants`, `properties`, `stateConstraint`, `actionConstraint`, `checkDeadlock` |
+| `symmetry(p1, p2, p3)` | a constant whose model values are interchangeable |
+
+A predicate is an arrow function. Its first parameter is the state, and the
+rest bind the action's parameters by position. `@ensures` takes the result
+after the state. `prime(e)` is `e` after the step, `unchanged(e)` is
+`prime(e) === e`, and `enabled(s.action(args))` is whether the action may be
+taken. `always`, `eventually`, `leadsTo`, `weakFairness(s.action(..))` and
+`strongFairness` are the temporal operators; `implies`, `forall`, `exists`
+and `choose` are logic's, and `equal(a, b)` compares arrays, sets and maps
+by value. A domain is keyed by the type's name as written:
+`domains: { Positive: [1, 2, 3] }`. `boolean` and a union of literals need
+none.
+
+## JavaScript's meaning
+
+The front-end gives each construct JavaScript's meaning and refuses, as
+`unsupported`, what a checker cannot give that meaning:
+
+- `number` holds integers. Arithmetic past the safe integers (2⁵³ − 1) is a
+  failure, and a fraction is refused. `bigint` is unbounded. `/` of numbers
+  is written `Math.floor(a / b)` or `Math.trunc(a / b)`; `%` is the remainder
+  of truncation.
+- `===` compares primitives and model values. Arrays, sets and maps are
+  compared with `equal(a, b)`, since `===` compares them by reference; `==`
+  is refused. `undefined` is the value of nothing; `null` is refused.
+- A condition has JavaScript's truthiness of numbers and strings. An array,
+  set or map, always true, is refused as a condition.
+- A `Set` or `Map` holds primitives and model values only. Its order of
+  insertion is not kept, so iterating or spreading one is refused, except
+  into a new `Map` keyed by its elements.
+- `xs[i]` out of range is a failure; `m.get(k)` is `undefined` where `k` is
+  not a key, and `m.get(k)!` is a failure there.
+- A change in place, as `xs.push(v)`, is a statement of a body. A local
+  that may share its value with the state is not changed in place, nor is
+  the state while a local shares it.
+- `throw` in an action's body, before the state changes, means the step is
+  not taken.
+
+## Type checking
+
+`tsc --strict` checks a specification as any other code: a predicate's
+parameters are typed with the class and the action's parameters, so a
+predicate that names a field the class does not have, or compares a
+`number` with a `string`, is a compile error. The front-end reports a type
+error as a diagnostic and refuses the file's models.
+
+---
+
+<!-- source: docs/semantics.md -->
+
+# Semantics
+
+This document defines what Temporal Typing declarations mean, in TLA⁺
+(*Specifying Systems*, Lamport 2002), whatever the language they are written
+in. [checker.md](checker.md) defines what a checker must do with them, and
+each language's page how it writes them: [Python](languages/python.md),
+[TypeScript](languages/typescript.md), [Rust](languages/rust.md).
+
+Declarations are passive. Importing a module, decorating a class,
+constructing a clause or a model, instantiating a class and calling its
+methods never run a predicate. The expression primitives (`prime`,
+`always`, ...) fail if the program calls them.
+
+A declaration is named here by what it is: a *variable*, an *action*, an
+`Init` clause. The tables give its form in Python and in TypeScript.
+
+## 1. Units
+
+A **specification** is a class: in Python plain, a `@dataclass`, a
+`typing.Protocol` or `Generic`; in TypeScript a class, abstract or not,
+generic or not. Its declarations are:
+
+| Declaration | Python | TypeScript | TLA⁺ |
+| --- | --- | --- | --- |
+| constant | `c: Constant[T]` | `c: Constant<T>`, or a `readonly` constructor parameter | `CONSTANT c` |
+| variable, ghost variable | `v: State[T]`, `g: Ghost[T]` | `v: State<T>`, `g: Ghost<T>` | `VARIABLE v`, `VARIABLE g` |
+| clauses | `@spec(name=Clause(...), ...)` | `@spec({ name: clause(...) })` | named clauses (§4) |
+| operator | a method or property returning `Pure[T]` | a method or getter returning `Pure<T>` | operator `op` |
+| action | a method whose return type is `Annotated[R, Action(...), ...]` | a method or property with `@action(...)` | action `act` (§5) |
+| refinement mapping | a method returning `Refines[A]` | a method with `@refines(A)` | refinement mapping (§8) |
+
+A **contract** is a module-level function with a precondition or a
+postcondition (§7): in Python, `Requires` or `Ensures` in its return type;
+in TypeScript, `contract({ requires, ensures }, function f() {...})`.
+
+A **model** (§9) names one specification or contract and makes it finite.
+
+Ghost variables are variables the specification keeps and the
+implementation need not: a history, a prophecy. They are in `vars` like any
+other.
+
+### Inheritance
+
+A class has the declarations of its bases, in the language's order of
+resolution. A method that overrides an action of a base keeps the base's
+clauses: the override's body must conform to the base's action predicate
+and satisfy its guards, postconditions and frame. A base's clauses become
+the subclass's own, assumptions included. Inheritance is composition, not
+refinement; refinement is §8's.
+
+## 2. Levels
+
+Every expression has a TLA⁺ level, and every clause allows up to one:
+
+| Level | Allows | Clauses |
+| --- | --- | --- |
+| 0, constant | constants, constant operators | `Assume`, a refined type of a constant |
+| 1, state | level 0 and variables | `Init`, `Invariant`, guards, other refined types, operators, a model's state constraint |
+| 2, action | level 1 and `prime`, `unchanged`, `enabled`, the result | `Action`, `ActionInvariant`, postconditions, a model's action constraint |
+| 3, temporal | level 2 and `always`, `eventually`, leads-to, weak and strong fairness | `Property`, `Fairness` |
+
+`enabled(A)` is a state-level expression, so an invariant may use it. Weak
+and strong fairness belong in a `Fairness` clause only.
+
+## 3. Values and types
+
+A declared type gives the set of values a name takes:
+
+| Values | Python | TypeScript |
+| --- | --- | --- |
+| integers | `int` | `number` (the safe integers), `bigint` |
+| booleans, strings | `bool`, `str` | `boolean`, `string` |
+| no value | `None` | `undefined` |
+| finite sequences | `tuple[T, ...]`, `list[T]` | `readonly T[]`, `T[]`, tuples |
+| finite sets | `frozenset[T]`, `set[T]` | `ReadonlySet<T>`, `Set<T>` |
+| finite functions | `dict[K, V]` | `ReadonlyMap<K, V>`, `Map<K, V>` |
+| a value or none | `Optional[T]`, `T \| None` | `T \| undefined` |
+| enumerated values | `Literal["a", "b"]`, an `Enum` | a union of literals |
+| the model values of a sort | a `ModelValue` subclass | `ModelValue<"Sort">` |
+| the values the model gives | a type variable | a type parameter |
+
+No other type, a class's included, has values a checker can give it.
+
+A **refined type**, `T` narrowed by a predicate `p`, is `{x \in T : p(x)}`:
+in Python `Annotated[T, Where(p)]`, in TypeScript `Where<T, typeof p>`.
+Several are conjoined. Where it sits decides what it obliges:
+
+| Position | Meaning |
+| --- | --- |
+| a constant's type | an assumption: `ASSUME p(c)` |
+| a variable's type | an invariant: `[]p(v)` |
+| an action or function parameter's type | part of the guard: only such arguments are taken |
+| a return type | an obligation on the result |
+
+Values have their source language's meaning, not TLA⁺'s where the two
+differ: how integer division rounds, how a remainder takes its sign, how
+far integers go, how sequences are indexed, what a condition counts as
+true. An error in the checked behaviour (an index out of range, a missing
+key, division by zero, an arithmetic overflow, a failed assertion) is a
+failure of the specification, not an undefined value. Each language's page
+says what its meaning is.
+
+## 4. Class clauses
+
+The class's clauses are named by their key. The predicate's one parameter,
+`s`, is the specification's state.
+
+| Clause | Python | TypeScript | Means |
+| --- | --- | --- | --- |
+| `Assume` | `Assume(p)` | `assume(p)` | `ASSUME p`, of the constants |
+| `Init` | `Init(p)` | `init(p)` | `p` holds in the initial state |
+| `Invariant` | `Invariant(p)` | `invariant(p)` | `[]p` |
+| `ActionInvariant` | `ActionInvariant(p)` | `actionInvariant(p)` | `[][p]_vars`: every step satisfies `p`, over `s.x` and `prime(s.x)` |
+| `Property` | `Property(p)` | `property(p)` | the temporal formula `p` holds of every behaviour |
+| `Fairness` | `Fairness(p)` | `fairness(p)` | `p`, of weak and strong fairness, is assumed |
+
+**Init** is the conjunction of the `Init` clauses and, for each variable with
+a default (`x: State[int] = 0`, `x: State<number> = 0`, a dataclass field's
+default), `x = default`. A constructor is ordinary code and does not take
+part. A variable that has no default and that no `Init` clause mentions is
+an error.
+
+**Spec** is
+
+$$\text{Init} \land \square[\text{Next}]_{\text{vars}} \land \text{Fairness}$$
+
+where `vars` is every variable and ghost variable, `Next` is §5's, and
+`Fairness` is the conjunction of the `Fairness` clauses. Each `Assume`,
+`Invariant`, `ActionInvariant` and `Property` is then a claim about `Spec`.
+
+## 5. Actions
+
+A method is an action when it carries an action clause:
+
+```python
+def withdraw(self, amount: Positive) -> Annotated[
+    Positive,                                      # what the method returns
+    Requires(lambda s, amount: amount <= s.balance),
+    Action(lambda s, amount: prime(s.balance) == s.balance - amount),
+    Ensures(lambda s, amount, result: result == amount),
+    Modifies("balance"),
+]:
+    self.balance -= amount
+    return amount
+```
+
+```ts
+import { action, ensures, modifies, prime, requires, spec, type State, type Where } from "temporal-typing";
+
+const positive = (x: number) => x > 0;
+type Positive = Where<number, typeof positive>;
+
+@spec({})
+export class Account {
+  balance: State<number> = 0;
+
+  @requires((s: Account, amount: Positive) => amount <= s.balance)
+  @action((s: Account, amount: Positive) => prime(s.balance) === s.balance - amount)
+  @ensures((s: Account, result: Positive, amount: Positive) => result === amount)
+  @modifies("balance")
+  withdraw(amount: Positive): Positive {
+    this.balance -= amount;
+    return amount;
+  }
+}
+```
+
+A predicate binds its first parameter to the state and the others to the
+method's parameters: by name in Python, with `result` for the return value
+in a postcondition; by position in TypeScript, with the result after the
+state in a postcondition. A predicate may leave out parameters it does not
+use (in TypeScript, those after the last it uses). In every predicate,
+`s.x` is the value before the step and `prime(s.x)` the value after it.
+
+| Clause | Python | TypeScript | At most | Means |
+| --- | --- | --- | --- | --- |
+| guard | `Requires(p)` | `@requires(p)` | any number, conjoined | the action is enabled only where `p` holds |
+| action | `Action(p)`, `Action()` | `@action(p)`, `@action()` | one | the action's transition, below |
+| postcondition | `Ensures(p)` | `@ensures(p)` | any number, conjoined | every step of the action satisfies `p` |
+| frame | `Modifies("v", ...)` | `@modifies("v", ...)` | one | the action changes no variable but these |
+
+### Transition
+
+The **body** is the method's code. A method with no code has none: in
+Python a body of `...` (with or without a docstring), in TypeScript a
+property declared with a function type (`name!: (p: P) => void`). A body that does nothing (`pass`, `{}`) is a body: it
+changes nothing.
+
+- With a body, the body is the transition: running it from the state `s`
+  with arguments `args` gives the next state. A path that raises or throws
+  gives no next state: the call fails.
+- With no body, the action's predicate is the transition. An action with
+  neither is an error.
+
+For each action $A$ with parameters $p_1, \dots, p_k$ of types $T_1,\dots,T_k$:
+
+$$A^{\exists} \triangleq \exists p_1 \in D_1, \dots, p_k \in D_k : \text{Guard}_A \land \text{Transition}_A \land \text{Frame}_A$$
+
+where $D_i$ is the domain of $T_i$ (§9), and $\text{Next} \triangleq \bigvee_A A^{\exists}$.
+
+### Frame
+
+An action changes only the variables in its frame, and leaves every other
+variable unchanged:
+
+1. with a frame clause, the variables it lists;
+2. otherwise, with a body, the variables the body assigns or changes in
+   place;
+3. otherwise, the variables its predicate puts under `prime(...)`.
+
+A ghost variable the body does not assign takes the value the predicate
+gives it, so an implementation need not keep a ghost.
+
+### Conformance
+
+An action with both a predicate and a body claims the body implements the
+predicate. In every reachable state, for every argument in the domains where
+the guard holds, the step the body takes satisfies the action's predicate,
+every postcondition, the refined return type, the frame, and every
+assertion the body reaches. This is how a specification and the code it
+describes are kept from drifting apart.
+
+## 6. Operators
+
+A method, property, getter or function returning `Pure[T]` (Python) or
+`Pure<T>` (TypeScript) is an operator: predicates may use it
+(`s.available`), and its body must not change state.
+
+## 7. Contracts
+
+A function with a precondition or a postcondition is checked on its own:
+for every argument tuple in the domains where every precondition and
+parameter refinement holds, the body returns, and the result satisfies
+every postcondition and the return type's refinement. Its predicates bind
+the function's parameters, and the result, as an action's do (§5).
+
+## 8. Refinement
+
+A refinement mapping of a class `C` onto a specification `A` gives each of
+`A`'s constants and variables as an expression over `C`'s: in Python a
+method annotated `-> Refines[A]` that returns `Refines(v=e, ...)`, in
+TypeScript a method with `@refines(A)` that returns `{ v: e, ... }`. It
+claims
+
+$$C!\text{Spec} \implies \overline{A}!\text{Spec}$$
+
+under the mapping, which is all of:
+
+1. `A`'s `Init`,
+2. `[][A!Next]_(A!vars)`, so `C` may take a step `A` stutters on,
+3. every `Fairness` of `A`,
+4. every `Invariant`, `ActionInvariant` and `Property` of `A`.
+
+## 9. Models
+
+A model is a TLC `.cfg` written in the language: `Model(spec, ...)` in
+Python, `new Model(spec, { ... })` in TypeScript.
+
+| Field | Python | TypeScript | Means |
+| --- | --- | --- | --- |
+| spec | `spec` | `spec` | the specification class or contract function |
+| constants | `constants` | `constants` | a value for each constant, by name; a constant's default is used where none is given |
+| domains | `domains` | `domains` | a finite collection for each type the check quantifies over |
+| actions | `actions` | `actions` | the actions in `Next`, by name; all when absent |
+| invariants | `invariants` | `invariants` | the invariants and action invariants checked, by name; all when absent |
+| properties | `properties` | `properties` | the properties checked, by name; all when absent |
+| state constraint | `state_constraint` | `stateConstraint` | `CONSTRAINT`: the search does not go past a state where it is false |
+| action constraint | `action_constraint` | `actionConstraint` | `ACTION_CONSTRAINT`, of a step |
+| deadlock | `check_deadlock` | `checkDeadlock` | whether a reachable state with no next state is a failure |
+
+### Domains
+
+Domains are keyed by type: in Python by the type itself (`int`, `Proc`, an
+alias such as `Positive`, a type variable `T`), in TypeScript by the type's
+name as written (`"number"`, `"Proc"`, `"Positive"`, `"T"`). The domain of a
+declared type is the first that applies:
+
+1. the entry for the type as written, alias included (`Positive`);
+2. for a value-or-none type, the domain of the value's type and none;
+3. for booleans and enumerated values, all their values;
+4. the entry for the type under its refinements (`int` or `number` for
+   `Positive`).
+
+A refinement then narrows the domain. A type with no domain, where the
+check needs one, is an error: a checker does not make one up.
+
+### Symmetry
+
+A constant whose value is a symmetry set (`Symmetry(values)` in Python,
+`symmetry(a, b, c)` in TypeScript) declares that permuting its model values
+maps behaviours to behaviours (TLC's `SYMMETRY Permutations(S)`). The
+reduction is unsound for temporal properties, so a model that checks a
+property or a refinement does not use it.
+
+## 10. Expression primitives
+
+| Primitive | Python | TypeScript | TLA⁺ | Level |
+| --- | --- | --- | --- | --- |
+| implication | `implies(p, q)` | `implies(p, q)` | `p => q` | any |
+| choice | `choose(S, pred)`, `choose(S)` | `choose(S, pred)`, `choose(S)` | `CHOOSE x \in S : pred(x)`, `: TRUE` | 1 |
+| next value | `prime(e)` | `prime(e)` | `e'` | 2 |
+| unchanged | `unchanged(e, ...)` | `unchanged(e, ...)` | `UNCHANGED <<e, ...>>` | 2 |
+| enabled | `enabled(s.a(args))` | `enabled(s.a(args))` | `ENABLED a(args)` | 1 |
+| always | `always(p)` | `always(p)` | `[]p` | 3 |
+| eventually | `eventually(p)` | `eventually(p)` | `<>p` | 3 |
+| leads to | `leads_to(p, q)` | `leadsTo(p, q)` | `p ~> q` | 3 |
+| weak fairness | `weak_fairness(s.a(args), on=e)` | `weakFairness(s.a(args))` | `WF_e(a(args))`, `e` being `vars` when omitted | 3 |
+| strong fairness | `strong_fairness(s.a(args), on=e)` | `strongFairness(s.a(args))` | `SF_e(a(args))` | 3 |
+
+Inside predicates, quantifiers over finite collections are `\A` and `\E`:
+`all(...)` and `any(...)` in Python, `forall(S, p)`, `exists(S, p)`,
+`every` and `some` in TypeScript. Comprehensions and their like are set,
+sequence and function constructors, and the rest of the language means what
+the language means, within the part of it each language's page gives.
+
+---
+
+<!-- source: docs/checker.md -->
+
+# Checker Specification
+
+Temporal Typing declares; a *checker* verifies. This document says what a
+checker must do to verify source annotated with Temporal Typing, in any
+language, so that any checker (one built on Manyan, TLC, Apalache, or
+something else) gives the same verdict on the same source.
+
+[semantics.md](semantics.md) defines what the declarations *mean*. This
+document defines what a checker must *do* with them: how it finds them, which
+code it must accept, what it must reject, and what it must report. Where a
+rule is of a language, it is given for Python; each other language's page
+gives the same rule for its own code ([TypeScript](languages/typescript.md),
+[Rust](languages/rust.md)).
+
+The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
+
+The one rule behind every section: **a checker never reports PASS for a
+check it did not make.** Whatever it skips, guesses or cannot translate, it
+says so.
+
+---
+
+## 1. Pipeline
+
+A checker runs these stages:
+
+1. **Read.** Parse the files, never importing or executing them, resolve
+   their names and imports (§2), and extract every specification, contract
+   and model (§3). Reject what §3, §4 and §6 say to reject.
+2. **Translate.** Give each model a meaning in the checker's backend, usually
+   a TLA⁺ module and `.cfg` (§5).
+3. **Check.** Run the backend over the finite model the `Model` describes (§7).
+4. **Report.** Give one verdict per model (§8).
+
+Stage 1 is the same for every checker, and each language's **front-end**
+implements it (§10): `temporal_typing.frontend` for Python, the
+`temporal-typing` command for TypeScript. Each writes what it reads as a
+[Temporal IR](ir.md) document, the same for every language. A checker SHOULD
+read the IR rather than repeat stage 1; a checker that reads a language's
+source itself MUST give the same diagnostics as that language's front-end.
+
+A model whose reading has errors gets an ERROR verdict; the other models go
+on. A model is refused for the errors of what it reads (its specification or
+contract, their bases, refinement targets and the functions they call, and
+the model itself) and for errors outside any unit in its files, such as a
+syntax error or an unbound name.
+
+## 2. Resolving names
+
+- A checker MUST work from source alone (`ast` or equivalent). It MUST NOT
+  import, execute or evaluate user modules, predicates or bodies. It MAY
+  compile them, which runs nothing, to find what only the compiler rejects.
+- It MUST recognise every way of naming the library: `from temporal_typing
+  import Init`, `from temporal_typing import Init as I`, `import
+  temporal_typing as t` then `t.Init`, and `typing.Annotated` under any alias,
+  from `typing` or `typing_extensions`.
+- A name read that nothing binds, or a top-level name read before the
+  statement that binds it, is an ERROR (`unknown-name`): the file would not
+  import.
+- A specification referenced from another file (`Refines[Abs]` where `Abs` is
+  imported, a base class, a `Model` whose specification is imported) MUST be
+  resolved by following the import to its source, relative to the file and to
+  the search roots the user gives. If it cannot be, the unit is an ERROR
+  (`unresolved-import`). It MUST NOT be skipped. An import nothing uses, or
+  one a plain class uses, is not an error: it may be installed where the code
+  runs.
+- A module is known by its dotted name, as Python knows it, so a
+  specification's qualified name is unique. A file whose module name is
+  already read from another file (`a/spec.py` and `b/spec.py`, outside any
+  package) is an ERROR (`duplicate-module`), and nothing in it is read.
+- Inheritance follows Python's MRO: a specification has its bases'
+  declarations, and a method that overrides a base's action keeps the base's
+  clauses ([semantics.md §1](semantics.md)).
+- Only annotations that name `temporal_typing`, directly or through a
+  module-level alias, are read. A class with none is not a specification and
+  is left alone.
+
+## 3. Extracting
+
+The units are those of [semantics.md §1](semantics.md): a specification class
+and a contract function. For each specification a checker builds:
+
+| Table | From |
+| --- | --- |
+| Constants | `Constant[T]` fields, with their defaults |
+| Variables | `State[T]` and `Ghost[T]` fields, with their defaults |
+| Operators | `Pure[T]` methods and properties |
+| Clauses | `@spec(name=Clause(...))`, merged along the MRO |
+| Actions | Every method whose return annotation carries `Action`, with its parameters, `Requires`, predicate, body, `Ensures`, `Modifies` and frame |
+| Refinements | Every method returning `Refines[A]`, with its mapping |
+
+A method body that is `...` (with or without a docstring) is no body: the
+action's transition is its predicate. `pass` is a body that changes nothing.
+
+### Binding predicate parameters
+
+- In a class clause, the one parameter is the state.
+- In a method's clause, the first parameter is the state. The others bind
+  **by name** to the method's parameters, plus `result` in `Ensures`.
+- In a contract's clause, every parameter binds by name to a function
+  parameter, plus `result` in `Ensures`.
+- A parameter that names nothing is an ERROR (`bad-binding`), at the lambda.
+
+### Frames
+
+An action's frame is the variables it may change: its `Modifies` if it has
+one; else the variables its body writes, directly or through the methods it
+calls, and the `Ghost` variables its predicate primes; else, with no body,
+the variables its predicate primes. Every other variable is unchanged.
+
+## 4. The Python a checker accepts
+
+A checker MUST give every construct it accepts **its Python meaning**. Where
+the backend's operator differs from Python's, the checker encodes Python's.
+Everything else it MUST reject as `unsupported`, at the construct's line, in
+Python terms (`try is not supported in a body`), never as a dump of the
+syntax tree.
+
+### 4.1 Values
+
+| Python | Meaning a checker must keep |
+| --- | --- |
+| `int` | Unbounded integers. `//` floors, and `%` takes the divisor's sign (`-7 % 3 == 2`, `7 % -3 == -2`). `/` gives a float: reject. |
+| `bool` | `True` and `False`. Python's `bool` is an `int` (`True == 1`, `True + 1 == 2`): a checker either encodes that or rejects mixing `bool` with `int`. |
+| `None` | One value, distinct from every other. `Optional[T]` and `T \| None` are `T` or `None`. |
+| `str` | Atoms compared by equality. String methods: reject. |
+| `tuple[T, ...]`, `list[T]` | Sequences indexed from 0, compared by value. A negative index counts from the end. A slice clamps its bounds as Python does. An index out of range is a failure in the checked behaviour (§8), not an undefined value. |
+| `frozenset[T]`, `set[T]` | Finite sets, with `\|`, `&`, `-`, `^`, `<=`, `<`, `in` and the methods of the same meaning. |
+| `dict[K, V]` | Finite functions. A missing key is a failure in the checked behaviour. `in` tests keys. |
+| `ModelValue` subclasses | Atoms equal only to themselves: same sort and same name. |
+| `Literal[...]`, an `Enum` | Those values. |
+
+A bare container (`list`, `dict`) says nothing of what it holds: reject.
+Any other type, a class's included, is `unsupported`. Equality between values
+of different types is `False` in Python. A checker whose backend rejects such
+comparisons MUST rule them out statically or encode them.
+
+### 4.2 Expressions
+
+Arithmetic, comparisons (chained ones too), `not`, `and`, `or`, conditional
+expressions, subscripts and slices, displays and comprehensions over finite
+collections, `*` inside a display, the builtins `len`, `min`, `max`, `abs`,
+`sum`, `all`, `any`, `range`, `enumerate`, `sorted`, `reversed`, `zip`,
+`tuple`, `list`, `set`, `frozenset` and `dict`, and the value methods
+`union`, `intersection`, `difference`, `symmetric_difference`, `issubset`,
+`issuperset`, `isdisjoint`, `keys`, `values`, `items`, `get`, `index`,
+`count` and `copy`, with the meanings in [semantics.md §3](semantics.md). In
+addition:
+
+- **Truthiness.** `if xs:`, `while n:` and `not d` test emptiness or zero as
+  Python does. A checker encodes it or rejects it. It MUST NOT pass a
+  collection where the backend wants a boolean.
+- **`and` / `or`** give one of their operands. Where the operands are not
+  booleans (`a or 7`), a checker encodes that or rejects it.
+- **A set's order.** Python iterates a set in the order of its hashes,
+  for a `str` another in each run. Where that order is seen, a checker MUST
+  reject: a set into a `tuple` or `list`, a list comprehension or generator
+  over a set, `*` of a set in a sequence's display, a `for` loop over a set,
+  a dict comprehension over a set that may give a key twice. Where it is
+  not (`sorted`, `len`, `sum`, `min`, `max`, `all`, `any`, `set`,
+  `frozenset`, `in`, a set comprehension), it is Python's.
+- `is` and `is not` compare with `None`, `True` or `False` only.
+- `/`, `@`, `<<`, `>>`, `~`, `:=`, f-strings, lambdas outside `choose`,
+  floats, and calls to anything not named here are `unsupported`.
+
+In a predicate, a call to an action is `misplaced-clause` except inside
+`enabled`, `weak_fairness` and `strong_fairness`; the last two belong in a
+`Fairness` clause only. A predicate calls `Pure` operators, not other
+methods.
+
+### 4.3 Statements in a body
+
+| Statement | Meaning |
+| --- | --- |
+| `self.x = e`, `self.x += e`, local assignment, tuple unpacking | Sequential: a later statement reads what an earlier one wrote. Assigning a constant is `bad-write`; assigning a name the specification does not declare is `unknown-name`. |
+| `self.items.append(v)`, `self.d[k] = v`, `del self.d[k]`, `self.items.pop()` and the other in-place changes of lists, sets and dicts | The state variable changes. |
+| An in-place change of a local that may share its value (a parameter, or `xs = self.items`) | `unsupported`: change a copy (`xs = list(xs)`). |
+| `if` / `elif` / `else`, `return` | Branches of the transition. |
+| `for v in <finite collection>`, `while c` | The loop, run to completion; `break` and `continue` keep their meaning. A checker MUST bound or detect non-termination and report it. |
+| `assert c` | A proof obligation: in every reachable pre-state where the action is enabled, `c` holds on that path. A failure is a FAIL of kind `assertion`. A checker MUST NOT drop an `assert`. |
+| `raise E(...)` | That path gives no successor: the call fails. A `raise` after a write to state on the same path is `unsupported`. |
+| A call to an action or a method on `self` | Its body runs in place, and an action's `Requires` becomes an obligation at the call site. Recursion is `unsupported`. |
+| A call to a `Pure` operator or a module-level function | Its value. The function's body is checked as a `Pure` body. |
+| `try`, `with`, `match`, `global`, `nonlocal`, `import`, nested `def` or `class`, `async`, `yield`, `await`, a value computed and thrown away | `unsupported`. |
+
+A `Pure` body follows the same rules and MUST NOT write state, directly or
+through what it calls (`bad-write`).
+
+A public method that writes state but carries no `Action` is not checked:
+the front-end warns (`unannotated-mutator`).
+
+## 5. Translation
+
+This section uses TLA⁺. A checker with another backend MUST check the same
+obligations.
+
+### 5.1 Specification
+
+- **Init** is the conjunction of the `Init` clauses, with each variable's
+  class-level default where no `Init` clause mentions it. `__init__` takes no
+  part. A variable with neither is an ERROR (`no-init`).
+- **Next** is the disjunction of the actions, each quantified over its
+  parameters' domains, as in [semantics.md §5](semantics.md). An action's
+  transition comes from its **body** when it has one and from its predicate
+  otherwise, with its frame (§3). In a *spec-only* run, a checker uses the
+  predicates and ignores the bodies.
+- **Spec** is `Init /\ [][Next]_vars /\ Fairness`, with the `Fairness`
+  clauses conjoined.
+
+### 5.2 Obligations
+
+| Obligation | Checked as |
+| --- | --- |
+| Each `Assume`, and `Where` on a `Constant` | `ASSUME` |
+| Each `Invariant`, and `Where` on a variable | `INVARIANT` |
+| Each `ActionInvariant` | `PROPERTY [][A]_vars` |
+| Each `Property` | `PROPERTY` |
+| **Conformance** of an action with both a predicate and a body | For every parameter value in the domain: `Requires => Pred` with each `prime(v)` the body's new value of `v`, together with the action's `Ensures`, the `Where` of its result, and its frame. |
+| A contract | For every argument tuple in the domains: `Requires /\ Where(args) => Ensures /\ Where(result)` with `result` the body's value |
+| Each `assert` | §4.3 |
+
+### 5.3 Refinement
+
+For a specification `C` and each `Refines[A]` mapping `m`, a checker MUST
+check **all** of `C!Spec => A!Spec` under `m`:
+
+1. `A`'s `Init` under `m`,
+2. `[][A!Next]_(A!vars)` under `m`,
+3. **every `Fairness` clause of `A`** under `m`,
+4. `A`'s invariants and properties under `m`.
+
+A mapping MUST say what each of `A`'s variables is (`missing-mapping`). An
+`A` constant it does not map is `C`'s constant of the same name, or else a
+`missing-mapping` error. If a checker cannot check one of the four, the
+verdict is ERROR, not PASS.
+
+### 5.4 Symmetry
+
+A checker MUST NOT apply a symmetry when the model checks a `Property` or a
+refinement, as TLC's reduction is unsound there. It MUST then warn that the
+symmetry was dropped (`symmetry-dropped`).
+
+## 6. Models
+
+- Every name in a `Model` MUST exist: `actions`, `invariants` and
+  `properties` entries and `constants` keys. A name that does not is an ERROR
+  (`unknown-name`). This catches typos, which otherwise check nothing.
+- Every constant without a default MUST be bound in `constants`
+  (`unbound-constant`), with a value of its type (`bad-domain`).
+- **Domains.** Every parameter a model quantifies over MUST get a finite
+  domain: an entry in `Model.domains`, keyed by the parameter's type (its
+  alias as written, then the type under its `Where`), or from the type itself
+  when it is `bool`, `None`, a `Literal` or an `Enum`. An `Optional[T]` or
+  union gets the domains of its parts. A `Where` narrows a domain; it does not
+  supply one. A checker MUST NOT make up a domain. A missing one is an ERROR
+  (`missing-domain`), an empty one is `vacuous`, and a value not of the key's
+  type is `bad-domain`. A domain no parameter uses is a warning
+  (`unused-domain`).
+- A contract is checked through a `Model` whose specification is the
+  function. It takes `domains` only.
+- `state_constraint`, `action_constraint` and `check_deadlock` are passed to
+  the backend with their `.cfg` meaning. The constraints are predicates of
+  one state and of one step.
+- A model built with `dataclasses.replace(model, ...)` is a model too.
+
+## 7. Checking
+
+A checker runs the backend once per `Model`, each in isolation: no shared
+working directory, no change to the process's current directory, safe to run
+in parallel.
+
+## 8. Verdicts
+
+Each model gets one verdict.
+
+**PASS** MUST say what was checked: the number of initial and distinct
+states, the domains, whether a constraint bounded the search, and which
+symmetries were applied or dropped. For example:
+
+```
+PASS bank_account.py::small_account_model  884 states; deposit.amount, withdraw.amount ∈ 1..3; bounded by state_constraint
+```
+
+**Vacuity.** Zero initial states is an ERROR (`vacuous`), not a PASS. An
+action that is never enabled SHOULD be a warning.
+
+**FAIL** MUST name its kind and what failed:
+
+| Kind | Names |
+| --- | --- |
+| `assumption` | The `Assume` or `Where` |
+| `invariant` | The `Invariant` or the variable's `Where` |
+| `action-invariant` | The `ActionInvariant` |
+| `conformance` | The action, its parameter values, and the conjunct that failed (predicate, `Ensures`, frame on variable `v`) |
+| `contract` | The function, its arguments and its result |
+| `assertion` | The action and the `assert` line |
+| `refinement` | The abstract specification and the part: init, step, fairness, invariant, property |
+| `property` | The `Property` |
+| `deadlock` | The state |
+| `runtime` | An index out of range, a missing key, or a division by zero in the checked behaviour |
+
+and give the trace in Python terms: variable names as declared, values as
+Python would print them (tuples, frozensets, dicts, `None`, model values by
+name), and for each step the action and its parameter values.
+
+**ERROR** is either a user error with a diagnostic of §9 at a `file:line`,
+or an **internal** error: the backend rejected what the checker generated.
+An internal error is the checker's bug and MUST be reported as such, never as
+the user's FAIL.
+
+Warnings go with the verdict and do not change it.
+
+A command-line checker SHOULD exit 0 when every verdict is PASS, 1 when any is
+FAIL, and 2 when any is ERROR. It SHOULD also give its verdicts in a
+machine-readable form.
+
+## 9. Diagnostics
+
+Every diagnostic has a code, a `file:line:column`, and a message in Python
+terms. These are all of them:
+
+| Code | When |
+| --- | --- |
+| `syntax-error` | The file does not parse or does not compile, or cannot be read |
+| `unresolved-import` | A specification, base or refined class is imported from a module no search root holds; a relative import goes above its package |
+| `duplicate-module` | A file has the module name of a file already read, as two `spec.py` outside any package do: Python has one module of a name |
+| `unknown-name` | A name nothing binds or that is read before its binding; a member a specification does not have; a name in a `Model` its specification does not have; a name `temporal_typing`, `typing`, `typing_extensions`, `dataclasses` or `enum` does not have |
+| `bad-binding` | A clause's parameter binds nothing, or a clause takes the wrong parameters; an override changes an action's parameters |
+| `bad-clause` | A clause takes no predicate it can use: not a lambda or a module-level function, a description not a string literal; `@spec` without its clauses |
+| `role-conflict` | One field has two roles, a `ClassVar` has a role, `Pure` marks a field, a method is both an action and `Pure`, or a base's role changes in a subclass |
+| `level-error` | An expression above its clause's level ([semantics.md §2](semantics.md)): `prime` in an `Invariant`, a variable in an `Assume`, `eventually` in an `Ensures` |
+| `misplaced-clause` | A clause where it does not belong: a class clause on a method or as an attribute, `Requires` on a method without `Action`, an action called in a predicate, `weak_fairness` outside `Fairness`, `Refines` outside a refinement method, `Action(...)` outside `Annotated`, `@dataclass(slots=True)` above `@spec`, which makes a class `@spec` did not see; a library name other than `@spec` of a class used as a decorator |
+| `duplicate-clause` | Two clauses, two `Action`s or two `Modifies` with one name; a clause named as a member; `@spec` applied twice; a name given twice in a `Model` or `Modifies` |
+| `no-init` | A variable has no initial value; of a `Protocol`, its implementations give one |
+| `no-actions` | A model has no action |
+| `no-transition` | An action has neither a body nor a predicate |
+| `missing-type` | A parameter has no annotation |
+| `missing-domain` | A parameter the model quantifies over has no domain |
+| `unbound-constant` | A constant with no default is not bound in `constants` |
+| `vacuous` | A domain is empty |
+| `bad-domain` | A domain or constant holds a value not of its type, or is not a finite collection; a `Symmetry` holds something other than model values |
+| `bad-model` | A `Model` field that does not exist or has the wrong form; a model of something that is no specification or contract |
+| `unsupported` | A construct outside §4 |
+| `bad-write` | A body assigns a constant, `Modifies` names a constant, or a `Pure` body writes state |
+| `missing-mapping` | A refinement does not say what an abstract variable or constant is |
+| `bad-arity` | An operator, action or builtin called with the wrong number of arguments |
+| `unannotated-mutator` | *warning*: a public method writes state but is no action |
+| `symmetry-dropped` | *warning*: a `Symmetry` the model cannot use (§5.4) |
+| `unused-domain` | *warning*: a domain no parameter of the model uses |
+
+`tests/conformance` holds a fixture for every code; each fixture marks, on
+the line it belongs to, each diagnostic the front-end must give.
+
+## 10. The front-end
+
+Each language's front-end is a command and a library. For TypeScript, the
+`temporal-typing` command of the npm package reads `.ts` files with the
+TypeScript compiler's types, and with `--ir` writes the IR
+([languages/typescript.md](languages/typescript.md)). For Python:
+
+```
+python -m temporal_typing [--root DIR] [--json] [-q] PATH ...
+```
+
+reads the files and directories given, and prints every diagnostic, then a
+line per model saying what a checker would check of it: its actions,
+invariants, properties, constraints, symmetry and domains. It exits 1 when
+there is an error. `--root` adds a directory to search for imports before the
+files' own; `--json` gives the same as JSON.
+
+From Python:
+
+```python
+from temporal_typing.frontend import load
+
+program = load(["examples/"])
+for model in program.models:
+    if program.errors_of(model):
+        ...  # the verdict is ERROR, with these diagnostics
+    else:
+        ...  # translate model.spec, model.domains, model.constants, ...
+```
+
+`load` gives a `Program`: its `specs`, `contracts`, `models` and
+`diagnostics`. Each model carries its specification or contract, already
+merged along the MRO, with frames inferred, constants bound and domains
+resolved to tuples of values keyed by `"action.param"`. A `TypeRef` is
+whole: a `seq` or `set` has one type argument, a `dict` two, a union two or
+more, and a type with a part that cannot be read is no type, with an error.
+`Program.diagnostics_of(model)` and `errors_of(model)` give the diagnostics
+of what the model reads (§1). Every `Model(...)` the files hold is in
+`models`, so each gets a verdict: one whose specification cannot be read has
+`spec` None, and errors. The front-end has no dependency, runs nothing it
+reads, and reads any input in bounded time: what is nested too deeply, or
+holds more than a million values, is refused as `unsupported`.
+
+## 11. Conformance
+
+A checker conforms to a Temporal Typing release when it gives the expected
+verdict for every case in that release's conformance suite, `tests/checker`.
+Each case is a Python file whose module docstring states the verdict expected
+for each model, by kind and name (`PASS`, `FAIL conformance inc`, `ERROR
+unknown-name`), and the warnings it gets (`PASS (warns symmetry-dropped)`).
+This repository checks every case's ERROR verdicts and warnings with the
+front-end, and that every other case runs as plain Python.
+
+## 12. Prior work
+
+A prototype checker lived in Manyan at
+[soasme/manyan@41a7aac](https://github.com/soasme/manyan/blob/41a7aac/python/manyan/temporal.py).
+It translates to TLA⁺ and checks conformance as §5.2 does. Where it fell
+short of this document is listed in [ROADMAP.md](../ROADMAP.md).
+
+---
+
+<!-- source: docs/ir.md -->
+
+# Temporal IR
+
+The Temporal IR is how a language front-end hands Temporal Typing
+declarations to a checker. A front-end reads a language's source (Python,
+TypeScript, Rust), resolves it and refuses what no checker could check; what
+is left it writes as one JSON document. A checker reads the document and
+never the source language.
+
+```
+source  ──front-end──▶  Temporal IR (JSON)  ──checker──▶  PASS / FAIL / ERROR
+```
+
+The IR has no syntax of any language. Every operator says what it does, so
+the language's meaning is chosen by the front-end, where the language is
+known: Python's `//` floors and JavaScript's `Math.trunc(a / b)` truncates,
+and the IR has an operator for each. A checker gives each operator the
+meaning this document gives it and nothing else.
+
+Version 0. Until 1.0 the IR may change; a document names its version, and a
+checker refuses a version it does not read.
+
+## 1. The document
+
+```json
+{
+  "temporal_ir": 0,
+  "language": "typescript",
+  "files": ["examples/hour_clock.ts"],
+  "specs": [],
+  "functions": [],
+  "models": [],
+  "diagnostics": []
+}
+```
+
+| Key | Is |
+| --- | --- |
+| `temporal_ir` | The version, `0`. |
+| `language` | `python`, `typescript` or `rust`: how a checker prints values (§8). |
+| `files` | The source files, in the order `at` refers to them. |
+| `specs` | Specifications (§3). |
+| `functions` | Contracts, and the functions predicates and bodies call (§3.5). |
+| `models` | Models (§4). |
+| `diagnostics` | What the front-end found wrong (§5). |
+
+A place in the source, `at`, is `[file, line, column]`: an index into
+`files`, then a line and a column counting from 1.
+
+Names are as the source spells them. A qualified name (`qualname`) is unique
+in a document: the front-end prefixes a name with its module
+(`hour_clock.HourClock`).
+
+## 2. Values and types
+
+### Values
+
+| Value | JSON |
+| --- | --- |
+| an integer | a number, with no fraction or exponent, of 64 bits |
+| a boolean | `true`, `false` |
+| a string | a string |
+| none (`None`, `undefined`) | `null` |
+| a tuple | `{"tuple": [v, ...]}` |
+| a sequence | `{"seq": [v, ...]}` |
+| a set | `{"set": [v, ...]}`, each value once |
+| a map | `{"map": [[k, v], ...]}`, each key once |
+| a model value | `{"model": ["Proc", "p1"]}`: its sort and name |
+| a variant | `{"variant": ["Some", [v, ...]]}`: its tag and fields |
+
+Values are equal when they are the same kind of value with equal parts. A
+set's and a map's order means nothing. A model value is equal only to
+itself. A variant is a value of a tagged union: Rust's `enum` and `Option`.
+
+### Types
+
+| Type | JSON |
+| --- | --- |
+| integers | `{"t": "int"}` |
+| booleans, strings, none | `{"t": "bool"}`, `{"t": "str"}`, `{"t": "none"}` |
+| sequences of `T` | `{"t": "seq", "of": T}` |
+| tuples | `{"t": "tuple", "of": [T, ...]}` |
+| sets of `T` | `{"t": "set", "of": T}` |
+| maps from `K` to `V` | `{"t": "map", "key": K, "value": V}` |
+| any of several types | `{"t": "union", "of": [T, ...]}` |
+| those values | `{"t": "literal", "of": [v, ...]}` |
+| a sort's model values | `{"t": "sort", "name": "Proc"}` |
+| a tagged union | `{"t": "variants", "name": "Option", "cases": [{"tag": "None", "of": []}, {"tag": "Some", "of": [T]}]}` |
+| a type variable | `{"t": "var", "name": "T"}` |
+
+Any type may have `"name"`, the type as the source writes it (`i32`,
+`list`, `ReadonlySet`), which a checker uses only to print values (§8).
+
+A type says which values a checker gives a name. What a checker checks is in
+the expressions: a bounded integer is checked where it is computed (§6.2),
+not by its type.
+
+## 3. Specifications
+
+```json
+{
+  "name": "Account",
+  "qualname": "bank.Account",
+  "at": [0, 12, 1],
+  "constants": [Field],
+  "variables": [Field],
+  "init": [Pred],
+  "clauses": [Clause],
+  "operators": [Routine],
+  "actions": [Action],
+  "refinements": [Refinement]
+}
+```
+
+A specification's bases are merged into it by the front-end: it holds every
+declaration it has, its own and inherited (semantics.md §1).
+
+### 3.1 Fields
+
+```json
+{"name": "balance", "type": T, "ghost": false, "wheres": [Where], "at": [0, 14, 5]}
+```
+
+A constant or a variable. A variable's `ghost` is true for a `Ghost`. A
+constant may have `"default"`, a value: the constant's value where the model
+gives none.
+
+A `Where` is a predicate of one value:
+
+```json
+{"bind": "x", "expr": E, "at": [0, 3, 30], "description": "positive"}
+```
+
+`expr` reads the value as the local `bind`. On a constant it is an
+assumption, on a variable an invariant, on a parameter part of the guard,
+on a return type an obligation on the result (semantics.md §3).
+
+### 3.2 Predicates and clauses
+
+A predicate is an expression (§6) with its place:
+
+```json
+{"expr": E, "at": [0, 20, 9], "description": "a note the source gives"}
+```
+
+The front-end binds its names: the state's variables are `var`, its
+constants `const`, an action's parameters `param`, its return value
+`result`. Nothing in the IR binds by position.
+
+`init` is the initial-state predicate, as a list to conjoin: each `Init`
+clause, and `var = default` for each variable that has a default and that
+no `Init` clause mentions.
+
+A clause:
+
+```json
+{"kind": "invariant", "name": "type_ok", "pred": Pred}
+```
+
+`kind` is `assume`, `invariant`, `action_invariant`, `property` or
+`fairness`, with the meaning of semantics.md §4.
+
+### 3.3 Actions
+
+```json
+{
+  "name": "withdraw",
+  "params": [Param],
+  "returns": T,
+  "return_wheres": [Where],
+  "requires": [Pred],
+  "pred": Pred,
+  "ensures": [Pred],
+  "frame": ["balance"],
+  "body": [Stmt],
+  "at": [0, 30, 5]
+}
+```
+
+A parameter is `{"name": "amount", "type": T, "wheres": [Where]}`.
+
+`pred` is the `Action` predicate, or `null`. `body` is the statements, or
+`null` for an action with none; then `pred` is its transition. `frame` is
+the variables the action may change (checker.md §3). Every other variable
+is unchanged. The meaning is semantics.md §5's: the guard is `requires` and
+the parameters' `wheres`; with a body, the body is the transition and is
+checked to conform to `pred`, `ensures`, `return_wheres` and the frame.
+
+### 3.4 Operators
+
+```json
+{"name": "available", "params": [Param], "returns": T, "body": [Stmt], "at": [0, 40, 5]}
+```
+
+An operator is a `Pure` method: a predicate or body applies it to the state
+(`apply`, §6). Its body reads the state and changes nothing.
+
+### 3.5 Functions
+
+```json
+{
+  "name": "clamp",
+  "qualname": "contracts.clamp",
+  "params": [Param],
+  "returns": T,
+  "return_wheres": [Where],
+  "requires": [Pred],
+  "ensures": [Pred],
+  "body": [Stmt],
+  "at": [0, 5, 1]
+}
+```
+
+A function with `requires` or `ensures` is a contract (semantics.md §7).
+Any function is a routine a predicate or body may `apply` by its qualified
+name; its body reads no state.
+
+### 3.6 Refinements
+
+```json
+{"name": "as_queue", "target": "queue.Queue", "mapping": [["items", E]], "at": [0, 60, 5]}
+```
+
+`target` is the qualified name of the specification refined, and `mapping`
+gives an expression over this specification's state for each of the
+target's variables and the constants this specification does not share by
+name (semantics.md §8).
+
+## 4. Models
+
+```json
+{
+  "name": "small_account_model",
+  "at": [0, 80, 1],
+  "spec": "bank.Account",
+  "contract": null,
+  "constants": [["limit", 3]],
+  "domains": [["Account.deposit.amount", [1, 2, 3]]],
+  "actions": ["deposit", "withdraw"],
+  "invariants": ["non_negative"],
+  "properties": [],
+  "symmetry": [],
+  "state_constraint": Pred,
+  "action_constraint": null,
+  "check_deadlock": true,
+  "diagnostics": [0, 3]
+}
+```
+
+A model checks one specification (`spec`) or one contract (`contract`), by
+qualified name; both are `null` when what it names could not be read. The
+front-end resolves everything a model leaves out: `constants` binds every
+constant, defaults included; `actions`, `invariants` and `properties` are
+the names checked, all of them where the source gives none; `domains` gives
+the values of each parameter quantified over, by
+`Spec.action.parameter` (or `function.parameter` for a contract), before
+the parameter's `wheres` narrow them.
+
+`symmetry` names the constants whose model values the check may permute.
+
+`diagnostics` are the indexes of the diagnostics of what the model reads
+(checker.md §1). With an error among them, the model's verdict is ERROR and
+nothing else in it need be read.
+
+## 5. Diagnostics
+
+```json
+{"code": "unsupported", "severity": "error", "at": [0, 7, 9], "message": "try is not supported in a body"}
+```
+
+`code` is one of checker.md §9's. An error no model lists is an error
+outside every model, such as a file that does not parse: a checker reports it
+and exits as checker.md §8 says.
+
+## 6. Expressions
+
+An expression is an object whose `k` says what it is.
+
+| `k` | Fields | Is |
+| --- | --- | --- |
+| `lit` | `v` | the value `v` |
+| `var` | `name`, `primed` | a state variable; after the step when `primed` |
+| `const` | `name` | a constant |
+| `param` | `name` | a parameter |
+| `local` | `name` | a local, a bound name, or a `Where`'s `bind` |
+| `result` | | the return value, in `ensures` and `return_wheres` |
+| `op` | `op`, `args`, `range`? | an operator of §6.1 |
+| `if` | `cond`, `then`, `else` | `then` if `cond` holds, else `else`; only one is evaluated |
+| `let` | `name`, `value`, `body` | `body` with the local `name` bound to `value` |
+| `fn` | `params`, `body` | a function, only as an operator's argument |
+| `apply` | `operator` or `function`, `args` | a spec's operator, applied to the state, or a function, by qualified name |
+| `tuple`, `seq`, `set` | `items` | a display |
+| `map` | `entries` | a map display, `[[k, v], ...]`; a later key wins |
+| `variant` | `tag`, `of` | a variant, its fields `of` |
+| `case` | `of`, `arms`, `else`? | the first arm whose `tag` is `of`'s: `{"tag", "binds", "body"}`, its fields bound to the locals `binds`; else `else`; a failure when neither |
+| `fail` | `message` | a failure (§6.3) |
+| `prime` | `arg` | `arg` after the step |
+| `unchanged` | `args` | each of `args` is unchanged by the step |
+| `enabled` | `action`, `args` | the action, with those arguments, can take a step |
+| `always`, `eventually` | `arg` | `[]arg`, `<>arg` |
+| `leads_to` | `args` | `args[0] ~> args[1]` |
+| `fair` | `strong`, `action`, `args`, `on`? | `WF_on(action(args))`, `SF_` when `strong`; `on` is every variable when absent |
+
+The levels are semantics.md §2's, and the front-end has checked them.
+
+### 6.1 Operators
+
+Each operator evaluates every argument, left to right, then does what the
+table says, except `and`, `or` and `implies`, which evaluate their second
+argument only where the first does not decide. `S` is a set, `s` a
+sequence, `m` a map, `f` a `fn`.
+
+**Logic and equality**
+
+| Operator | Is |
+| --- | --- |
+| `not(a)`, `and(a, b)`, `or(a, b)`, `implies(a, b)` | of booleans |
+| `eq(a, b)`, `ne(a, b)` | equality of values (§2) |
+
+**Integers**
+
+| Operator | Is |
+| --- | --- |
+| `int.add`, `int.sub`, `int.mul`, `int.neg`, `int.abs` | arithmetic |
+| `int.pow(a, n)` | `a` to the `n`, `n` ≥ 0; `0` to the `0` is 1 |
+| `int.div_floor(a, b)`, `int.mod_floor(a, b)` | Python's `//` and `%`: the quotient rounded down, the remainder with `b`'s sign |
+| `int.div_trunc(a, b)`, `int.rem_trunc(a, b)` | Rust's and JavaScript's: the quotient rounded towards zero, the remainder with `a`'s sign |
+| `int.lt`, `int.le`, `int.gt`, `int.ge` | comparison |
+| `int.min(a, b)`, `int.max(a, b)` | the smaller, the larger |
+| `int.wrap(a)` | `a` brought into `range` as two's complement wraps it |
+
+Division or remainder by zero fails. An integer operator with `"range":
+[lo, hi]` fails when its result is outside `lo..hi`: `i32`'s and
+JavaScript's safe integers check that way. A bound beyond 64 bits is no
+bound.
+
+**Sequences** (indexes count from 0)
+
+| Operator | Is |
+| --- | --- |
+| `seq.len(s)` | the length |
+| `seq.at(s, i)` | the element at `i`; fails out of range |
+| `seq.at_py(s, i)` | Python's `s[i]`: a negative `i` counts from the end |
+| `seq.set(s, i, v)` | `s` with `v` at `i`; fails out of range |
+| `seq.set_py(s, i, v)` | Python's `s[i] = v` |
+| `seq.slice(s, lo, hi)` | the elements from `lo` up to `hi`; fails unless `0 ≤ lo ≤ hi ≤ len` |
+| `seq.slice_py(s, lo, hi)` | Python's `s[lo:hi]`, which clamps; `lo`, `hi` may be none |
+| `seq.concat(s, t)`, `seq.append(s, v)` | `s` then `t`; `s` then `v` |
+| `seq.first(s)`, `seq.last(s)` | fail on an empty sequence |
+| `seq.drop_last(s)`, `seq.drop_first(s)` | fail on an empty sequence |
+| `seq.contains(s, v)`, `seq.count(s, v)` | |
+| `seq.index_of(s, v)` | the first index of `v`, or `-1` |
+| `seq.reverse(s)`, `seq.sort(s)` | `sort` orders integers ascending |
+| `seq.range(a, b)` | `a, a+1, ..., b-1` |
+| `seq.repeat(s, n)` | `s`, `n` times |
+| `seq.zip(s, t)`, `seq.enumerate(s)` | sequences of 2-tuples |
+| `seq.elems(s)` | the set of its elements |
+| `seq.sum(s)`, `seq.min(s)`, `seq.max(s)` | of integers; `min` and `max` fail on an empty sequence |
+| `seq.map(s, f)`, `seq.filter(s, f)`, `seq.flat_map(s, f)` | |
+| `seq.all(s, f)`, `seq.any(s, f)` | |
+| `seq.fold(s, init, f)` | `f(...f(f(init, s[0]), s[1])...)`, `f` of two parameters |
+
+**Sets**
+
+| Operator | Is |
+| --- | --- |
+| `set.card(S)`, `set.contains(S, v)` | |
+| `set.union`, `set.inter`, `set.diff`, `set.symdiff` | |
+| `set.subset(S, T)`, `set.psubset(S, T)` | `S ⊆ T`, `S ⊂ T` |
+| `set.insert(S, v)`, `set.discard(S, v)` | |
+| `set.remove(S, v)` | fails when `v` is not in `S` |
+| `set.range(a, b)` | the integers `a..b-1` |
+| `set.sorted(S)` | the sequence of its integers, ascending |
+| `set.sum(S)`, `set.min(S)`, `set.max(S)` | |
+| `set.map(S, f)`, `set.filter(S, f)`, `set.all(S, f)`, `set.any(S, f)` | |
+| `set.choose(S, f)` | an element `f` holds of, the same each time (TLA⁺'s `CHOOSE`); fails when there is none |
+
+**Maps**
+
+| Operator | Is |
+| --- | --- |
+| `map.len(m)`, `map.has(m, k)` | |
+| `map.get(m, k)` | the value at `k`; fails when `k` is not a key |
+| `map.get_or(m, k, d)` | the value at `k`, else `d` |
+| `map.put(m, k, v)` | `m` with `k` mapped to `v` |
+| `map.del(m, k)` | `m` without `k`; fails when `k` is not a key |
+| `map.remove(m, k)` | `m` without `k`, if it is one |
+| `map.keys(m)`, `map.items(m)` | sets: of keys, of 2-tuples |
+| `map.values(m)` | the sequence of its values, in an order of no meaning |
+| `map.from_set(S, f)` | the map of each `k` in `S` to `f(k)` |
+
+**Tuples and variants**
+
+| Operator | Is |
+| --- | --- |
+| `tuple.get(t, i)` | the field `i` of a tuple, `i` a literal |
+| `variant.is(v, tag)` | whether `v`'s tag is `tag`, a literal string |
+
+### 6.2 Bounded integers
+
+A front-end whose integers are bounded gives each operator that can leave
+the bounds a `range`. Rust's `a + b` of `i32` is
+`{"k": "op", "op": "int.add", "args": [a, b], "range": [-2147483648, 2147483647]}`,
+and fails as Rust's debug build panics. `wrapping_add` is
+`int.wrap(int.add(a, b))` with the `range` on `int.wrap`.
+
+### 6.3 Failures
+
+An operator that fails, `fail`, and the statements `fail` and `assert` (§7)
+end the behaviour being checked with a FAIL of kind `runtime` (or
+`assertion`), naming the action whose step failed. A failure is never an
+undefined value and never a step that is not taken.
+
+## 7. Statements
+
+A body is a list of statements, run in order over the state and the locals.
+A later statement reads what an earlier one wrote.
+
+| `k` | Fields | Is |
+| --- | --- | --- |
+| `assign` | `var` or `local`, `value` | the variable, or the local, is now `value` |
+| `if` | `cond`, `then`, `else` | |
+| `case` | `of`, `arms`, `else`? | as the expression, with statements |
+| `while` | `cond`, `body` | |
+| `for` | `var`, `over`, `body` | `body` once for each element of the sequence `over`, in order, with the local `var` bound to it |
+| `break`, `continue` | | of the innermost loop |
+| `return` | `value`? | the routine ends, returning `value`, or none |
+| `assert` | `cond`, `at` | an obligation: a FAIL of kind `assertion` where `cond` does not hold |
+| `refuse` | `at` | the call fails, and the step is not taken: Python's `raise`, JavaScript's `throw` |
+| `fail` | `message`, `at` | a failure (§6.3): Rust's `panic!` |
+
+A routine that reaches its end returns none. A loop the checker finds has
+not stopped is a failure. Locals need no declaration; a local read before it
+is assigned is a failure.
+
+## 8. Printing
+
+A checker prints a counterexample in the source language's terms
+(checker.md §8), with each type's `name` where the language has several
+types for one IR type:
+
+| IR | `python` | `typescript` | `rust` |
+| --- | --- | --- | --- |
+| none | `None` | `undefined` | `()` |
+| `true` | `True` | `true` | `true` |
+| a string | `'a'` | `"a"` | `"a"` |
+| a sequence | `(1, 2)`, `[1, 2]` for a `list` | `[1, 2]` | `[1, 2]` |
+| a tuple | `(1, 2)` | `[1, 2]` | `(1, 2)` |
+| a set | `frozenset({1, 2})` | `Set {1, 2}` | `{1, 2}` |
+| a map | `{1: 'a'}` | `Map {1 => "a"}` | `{1: "a"}` |
+| a model value | `Proc('p1')` | `"p1"`, as the string it is | `Proc("p1")` |
+| a variant | | | `Some(1)`, `None` |
+
+## 9. What a checker must do
+
+A checker conforms to this version when it reads every document a front-end
+of this version writes, gives every expression and statement the meaning
+this document gives it, and gives each model the verdict checker.md §8
+says. A construct the IR has and a checker cannot check is an ERROR that
+names the checker, never a PASS. The conformance cases of each front-end
+(`tests/checker` for Python) are written again in each other front-end's
+language, with the same verdicts.
+
+---
+
+<!-- source: docs/benchmark.md -->
+
+# Benchmark
+
+How long the front-end takes to read declarations, measured by
+`make bench` (`bench/frontend.py`): each case is the best of several runs.
+`make bench-check` fails when a case is more than 25% slower than this
+report.
+
+Measured with Python 3.14.2 on Darwin arm64.
+
+| Case | What is read | Time |
+|---|---|---|
+| `examples` | examples/: 8 files, 12 models | 11.2 ms |
+| `big` | one specification: 40 variables, 200 actions (1692 lines) | 48.2 ms |
+| `many` | 241 files of examples copied 30 times | 374.5 ms |
+| `import` | python -c 'import temporal_typing' | 42.0 ms |
+| `import-frontend` | python -c 'import temporal_typing.frontend' | 52.4 ms |
