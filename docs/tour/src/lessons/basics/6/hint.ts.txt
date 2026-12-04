@@ -1,0 +1,1 @@
+Swap the first two transitions: when this.color === "red", set this.color = "green"; when this.color === "green", set this.color = "yellow"; otherwise set this.color = "red".

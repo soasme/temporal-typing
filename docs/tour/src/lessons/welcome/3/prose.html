@@ -4,21 +4,22 @@
 
 <p>Here <code>vars</code> is every <code>State</code> and <code>Ghost</code> field,
 <code>Init</code> describes the starting states, <code>Next</code> is the disjunction of all
-actions, and <code>Fairness</code> states scheduler assumptions. Every <code>Invariant</code>,
-<code>ActionInvariant</code>, and <code>Property</code> is a claim about <code>Spec</code>.</p>
+actions, and <code>Fairness</code> states scheduler assumptions. Every
+<span class="py"><code>Invariant</code>, <code>ActionInvariant</code>, and <code>Property</code></span><span class="ts"><code>invariant</code>, <code>actionInvariant</code>, and <code>property</code></span>
+is a claim about <code>Spec</code>.</p>
 
 <p>Checking a <code>Model</code> produces one of three verdicts:</p>
 
 <table>
   <tr><th>Verdict</th><th>Meaning</th></tr>
   <tr><td><span class="badge pass">PASS</span></td><td>Holds for every reachable state of the finite model (for those constants, domains, and constraints).</td></tr>
-  <tr><td><span class="badge fail">FAIL</span></td><td>Found a violation, reported with a step-by-step counterexample trace in Python terms.</td></tr>
+  <tr><td><span class="badge fail">FAIL</span></td><td>Found a violation, reported with a step-by-step counterexample trace in the terms of your code.</td></tr>
   <tr><td><span class="badge err">ERROR</span></td><td>Nothing was checked — a static front-end diagnostic (e.g., level error or missing domain).</td></tr>
 </table>
 
 <div class="callout try">
   <strong>Try it:</strong> Click <strong>Check</strong> on <code>Countdown</code>. It fails
-  <code>strictly_positive</code> because <code>step()</code> reaches <code>n == 0</code>!
+  <span class="py"><code>strictly_positive</code></span><span class="ts"><code>strictlyPositive</code></span> because <code>step()</code> reaches <code>n = 0</code>!
   Fix either the invariant (<code>s.n &gt;= 0</code>) or the guard (<code>s.n &gt; 1</code>)
   and check again to see <span class="badge pass">PASS</span>.
 </div>

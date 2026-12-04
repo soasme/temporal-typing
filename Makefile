@@ -99,6 +99,7 @@ DOCS_DOMAIN := temporal-typing.julin.ai
 DOCS_REMOTE ?= $(shell git remote get-url origin)
 
 build-docs:
+	cd typescript && { [ -d node_modules ] || npm ci; } && npm run -s build && npm run -s bundle
 	uv run --quiet --only-group docs python scripts/build_docs.py $(DOCS_DIR)
 
 deploy-docs: build-docs

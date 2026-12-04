@@ -1,14 +1,15 @@
-        <p>What happens when you give an action <strong>both</strong> an <code>Action(predicate)</code>
-<em>and</em> a Python body?</p>
+        <p>What happens when you give an action <strong>both</strong> a predicate
+(<span class="py"><code>Action(predicate)</code></span><span class="ts"><code>@action(predicate)</code></span>)
+<em>and</em> a method body?</p>
 
 <p>That declares a <strong>conformance obligation</strong>. In every reachable state, for every
-argument where <code>Requires</code> holds, the checker verifies that the step produced by
-running the Python body:</p>
+argument where its guard holds, the checker verifies that the step produced by
+running the body:</p>
 
 <ul>
-  <li>satisfies the <code>Action</code> predicate,</li>
-  <li>satisfies every <code>Ensures</code> clause (where <code>result</code> binds the return value),</li>
-  <li>changes only the variables permitted by <code>Modifies</code>, and</li>
+  <li>satisfies the <span class="py"><code>Action</code></span><span class="ts"><code>@action</code></span> predicate,</li>
+  <li>satisfies every <span class="py"><code>Ensures</code></span><span class="ts"><code>@ensures</code></span> clause (where <code>result</code> binds the return value),</li>
+  <li>changes only the variables permitted by <span class="py"><code>Modifies</code></span><span class="ts"><code>@modifies</code></span>, and</li>
   <li>satisfies every <code>assert</code> it reaches.</li>
 </ul>
 
@@ -16,7 +17,9 @@ running the Python body:</p>
 fails immediately with the exact state and action where the two part ways.</p>
 
 <div class="callout try">
-  <strong>Try it:</strong> Change <code>self.available -= 1</code> to <code>self.available -= 2</code>
-  (or change <code>return True</code> to <code>return False</code>) and click <strong>Check</strong>
-  to see a <code>FAIL conformance</code> report!
+  <strong>Try it:</strong> Change
+  <span class="py"><code>self.available -= 1</code> to <code>self.available -= 2</code>
+  (or change <code>return True</code> to <code>return False</code>)</span><span class="ts"><code>this.available -= 1</code> to <code>this.available -= 2</code>
+  (or change <code>return true</code> to <code>return false</code>)</span>
+  and click <strong>Check</strong> to see a <code>FAIL conformance</code> report!
 </div>

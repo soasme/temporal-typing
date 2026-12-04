@@ -1,7 +1,9 @@
 """Render A Tour of Temporal Typing from docs/tour/src/ into a site directory.
 
 docs/tour/src/modules.json lists the modules and their lessons; each lesson's
-prose, code and TLA+ are files of docs/tour/src/lessons/<module>/<n>/.
+prose, code and TLA+ are files of docs/tour/src/lessons/<module>/<n>/. Its
+code is in Python and in TypeScript, as are its hint and solution where it
+has them; its prose gives what differs in <span class="py"> and <span class="ts">.
 """
 
 from __future__ import annotations
@@ -23,18 +25,28 @@ class Module:
     count: int
 
 
+# The languages a lesson is in, and the extension of each one's files
+LANGS = {"python": "py", "ts": "ts"}
+
+
+@dataclass(frozen=True)
+class Code:
+    """A lesson in one language."""
+
+    code: str
+    hint: str | None
+    solution: str | None
+
+
 @dataclass(frozen=True)
 class Lesson:
     module: Module
     num: int
     title: str
     model: str
-    mode: str
     prose: str
-    code: str
     tla: str
-    hint: str | None
-    solution: str | None
+    langs: dict[str, Code]
 
     @property
     def path(self) -> str:
@@ -58,12 +70,16 @@ def lessons() -> list[Lesson]:
                     num=num,
                     title=entry["title"],
                     model=entry["model"],
-                    mode=entry["mode"],
                     prose=(d / "prose.html").read_text(encoding="utf-8"),
-                    code=(d / "lesson.py").read_text(encoding="utf-8"),
                     tla=(d / "lesson.tla").read_text(encoding="utf-8"),
-                    hint=_read(d, "hint.txt"),
-                    solution=_read(d, "solution.py"),
+                    langs={
+                        lang: Code(
+                            code=(d / f"lesson.{ext}").read_text(encoding="utf-8"),
+                            hint=_read(d, f"hint.{ext}.txt"),
+                            solution=_read(d, f"solution.{ext}"),
+                        )
+                        for lang, ext in LANGS.items()
+                    },
                 )
             )
     return out
@@ -115,16 +131,14 @@ def _page(template: str, all_lessons: list[Lesson], i: int) -> str:
         "module": module.slug,
         "num": lesson.num,
         "title": lesson.title,
-        "code": lesson.code,
+        "langs": {lang: {"code": c.code, "hint": c.hint, "solution": c.solution} for lang, c in lesson.langs.items()},
         "tla": lesson.tla,
-        "hint": lesson.hint,
-        "solution": lesson.solution,
-        "checker": {"mode": lesson.mode, "model": lesson.model},
+        "model": lesson.model,
         "prevUrl": _href(lesson, all_lessons[i - 1]) if i > 0 else None,
         "nextUrl": _href(lesson, all_lessons[i + 1]) if i + 1 < len(all_lessons) else None,
     }
-    hint = '<button class="btn" id="btn-hint" type="button">Hint</button>' if lesson.hint else ""
-    solution = '<button class="btn" id="btn-solution" type="button">Solution</button>' if lesson.solution else ""
+    hint = '<button class="btn" id="btn-hint" type="button">Hint</button>' if lesson.langs["python"].hint else ""
+    solution = '<button class="btn" id="btn-solution" type="button">Solution</button>' if lesson.langs["python"].solution else ""
     mod_title = html.escape(module.title)
     title = html.escape(lesson.title)
     values = {

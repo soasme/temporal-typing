@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-lang="python">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,6 +20,7 @@
 <meta name="twitter:image" content="https://temporal-typing.julin.ai/assets/og.png">
 <style>
 {{style}}</style>
+<script>try { if (localStorage.getItem("tt-docs-lang") === "ts") document.documentElement.dataset.lang = "ts"; } catch (_) {}</script>
 </head>
 <body>
 <div class="app">
@@ -33,6 +34,9 @@
       <span class="module-crumb">{{crumb}}</span>
     </div>
     <div class="topbar-right">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="top-btn" data-lang-btn="python" type="button">Python</button><button class="top-btn" data-lang-btn="ts" type="button">TypeScript</button>
+      </div>
       <button class="top-btn active" id="btn-syntax" type="button" title="Toggle syntax highlighting">Syntax</button>
       <button class="top-btn" id="btn-toc" type="button" title="Table of Contents">&#9776; Contents</button>
     </div>
@@ -55,7 +59,7 @@
         <div class="gutter" id="gutter" aria-hidden="true">1</div>
         <div class="code-stage">
           <pre class="code-highlight" id="code-highlight" aria-hidden="true"></pre>
-          <textarea class="code-input" id="code-input" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Python specification editor"></textarea>
+          <textarea class="code-input" id="code-input" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Specification editor"></textarea>
         </div>
       </div>
 

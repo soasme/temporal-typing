@@ -1,21 +1,24 @@
-        <p>Each action method has up to four clause kinds inside its <code>Annotated[...]</code> return type:</p>
+        <p class="py">Each action method has up to four clause kinds inside its <code>Annotated[...]</code> return type:</p>
+<p class="ts">Each action method has up to four clause kinds, as decorators above it:</p>
 
 <ul>
-  <li><code>Requires(p)</code> — the guard. The action is enabled only when every <code>Requires</code> holds.</li>
-  <li><code>Action(p)</code> — the transition, relating before (<code>s.x</code>) and after (<code>prime(s.x)</code>).</li>
-  <li><code>Ensures(p)</code> — postcondition on the step and return <code>result</code>.</li>
-  <li><code>Modifies("v", ...)</code> — explicit frame restricting which variables may change.</li>
+  <li><span class="py"><code>Requires(p)</code></span><span class="ts"><code>@requires(p)</code></span> — the guard. The action is enabled only when every one holds.</li>
+  <li><span class="py"><code>Action(p)</code></span><span class="ts"><code>@action(p)</code></span> — the transition, relating before (<code>s.x</code>) and after (<code>prime(s.x)</code>).</li>
+  <li><span class="py"><code>Ensures(p)</code></span><span class="ts"><code>@ensures(p)</code></span> — postcondition on the step and return <code>result</code>.</li>
+  <li><span class="py"><code>Modifies("v", ...)</code></span><span class="ts"><code>@modifies("v", ...)</code></span> — explicit frame restricting which variables may change.</li>
 </ul>
 
 <p><strong>Automatic frame rule:</strong> In TLA⁺ you must manually write
 <code>UNCHANGED &lt;&lt;...&gt;&gt;</code> for every variable an action leaves alone. In
 Temporal Typing, an action changes <em>only</em> the variables in its frame (the
-ones named in <code>Modifies</code>, written by its body, or placed under <code>prime(...)</code>).
+ones named in <span class="py"><code>Modifies</code></span><span class="ts"><code>@modifies</code></span>,
+written by its body, or placed under <code>prime(...)</code>).
 Every other variable is implicitly unchanged — though you may still write
 <code>unchanged(s.level)</code> explicitly for emphasis.</p>
 
 <div class="callout try">
   <strong>Try it:</strong> Look at <code>fill</code>: it primes only <code>s.level</code>, so
-  <code>valve_open</code> stays unchanged automatically. Change <code>s.level &lt; 5</code> to
-  <code>s.level &lt;= 5</code> and click <strong>Check</strong> to violate <code>within_capacity</code>.
+  <span class="py"><code>valve_open</code></span><span class="ts"><code>valveOpen</code></span> stays unchanged automatically.
+  Change <code>s.level &lt; 5</code> to <code>s.level &lt;= 5</code> and click <strong>Check</strong>
+  to violate <span class="py"><code>within_capacity</code></span><span class="ts"><code>withinCapacity</code></span>.
 </div>

@@ -43,6 +43,11 @@ jobs:
       - name: Typecheck, lint and read the examples
         run: make typecheck lint frontend
 
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
       - name: Build the documentation site
         run: make build-docs DOCS_DIR=build/site
 
@@ -124,3 +129,4 @@ jobs:
 
       - name: Check the examples, tests/mir and random specifications through MIR
         run: make rust-mir CHARON=$PWD/build/charon/charon TANNY=tanny
+

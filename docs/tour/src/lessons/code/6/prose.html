@@ -5,14 +5,14 @@ it has <strong>two bugs</strong>:</p>
 
 <ol>
   <li><code>deposit</code> has no guard preventing <code>balance</code> from exceeding
-      <code>capacity</code> (violating <code>within_cap</code>).</li>
+      <code>capacity</code> (violating <code class="py">within_cap</code><code class="ts">withinCap</code>).</li>
   <li><code>withdraw</code> returns <code>amount - 1</code> instead of <code>amount</code>
-      (violating <code>Ensures</code> and return-type <code>Positive</code>).</li>
+      (violating its <span class="py"><code>Ensures</code></span><span class="ts"><code>@ensures</code></span> and return type <code>Positive</code>).</li>
 </ol>
 
 <div class="callout exercise">
   <strong>Exercise:</strong> Click <strong>Check</strong> to inspect the failure, then:
-  <br>1. Add <code>Requires(lambda s, amount: s.balance + amount &lt;= s.capacity),</code> to <code>deposit</code>.
+  <br>1. Add <span class="py"><code>Requires(lambda s, amount: s.balance + amount &lt;= s.capacity),</code> to <code>deposit</code></span><span class="ts"><code>@requires((s: Vault, amount: Positive) =&gt; s.balance + amount &lt;= s.capacity)</code> above <code>deposit</code></span>.
   <br>2. Fix <code>withdraw</code> so it returns <code>amount</code>.
   <br>Click <strong>Check</strong> until you see <span class="badge pass">PASS (5 states)</span>.
 </div>

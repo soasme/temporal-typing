@@ -1,13 +1,15 @@
         <p>Congratulations — you've completed <strong>A Tour of Temporal Typing</strong>!</p>
 
-<p>You now know how to specify state machines, invariants, conforming Python implementations,
+<p>You now know how to specify state machines, invariants, conforming implementations,
 refined types, ghost variables, function contracts, temporal properties, weak and strong
 fairness, refinement mappings, and finite models.</p>
 
 <h3>Try it on your own machine</h3>
 
-<pre><code>pip install temporal-typing
+<pre class="py"><code>pip install temporal-typing
 python -m temporal_typing path/to/your_spec.py</code></pre>
+<pre class="ts"><code>npm install temporal-typing
+npx temporal-typing path/to/your_spec.ts</code></pre>
 
 <h3>Checkers &amp; further reading</h3>
 
@@ -18,6 +20,7 @@ python -m temporal_typing path/to/your_spec.py</code></pre>
   <li><a href="../../guide.md">Guide (<code>docs/guide.md</code>)</a> — concise written tour of every declaration.</li>
   <li><a href="../../semantics.md">Semantics (<code>docs/semantics.md</code>)</a> — exact TLA⁺ meaning of every construct.</li>
   <li><a href="../../checker.md">Checker Specification (<code>docs/checker.md</code>)</a> — what every conforming checker accepts, checks, and reports.</li>
+  <li class="ts"><a href="../../languages/typescript.md">TypeScript (<code>docs/languages/typescript.md</code>)</a> — every declaration in TypeScript, and the JavaScript meaning it is given.</li>
   <li><a href="../../../examples/">Examples (<code>examples/</code>)</a> — HourClock, DieHard, BankAccount, RingBuffer, Mutex, Semaphore, TwoPhaseCommit, and Contracts.</li>
 </ul>
 

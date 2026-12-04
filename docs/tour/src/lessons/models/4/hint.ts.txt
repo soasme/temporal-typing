@@ -1,0 +1,6 @@
+Import actionInvariant instead of invariant, use actionInvariant((s: BrokenSpec) => prime(s.x) >= s.x), and give step a method body such as:
+  step(): void {
+    if (this.x < 5) {
+      this.x += 1;
+    }
+  }

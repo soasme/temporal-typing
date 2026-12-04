@@ -1,19 +1,24 @@
-        <p>Before any backend runs, the shared front-end (<code>python -m temporal_typing PATH ...</code>)
-parses your source and rejects anything no checker could verify soundly — always in plain
-Python terms with a diagnostic code and <code>file:line</code>:</p>
+        <p>Before any backend runs, the front-end
+(<code class="py">python -m temporal_typing PATH ...</code><code class="ts">npx temporal-typing PATH ...</code>)
+reads your source and rejects anything no checker could verify soundly — always in the terms
+of your code, with a diagnostic code and <code>file:line</code>:</p>
 
 <ul>
-  <li><code>level-error</code> — e.g., <code>prime(...)</code> inside an <code>Invariant</code>.</li>
-  <li><code>no-transition</code> — <code>Action()</code> on a method whose body is <code>...</code>.</li>
+  <li><code>level-error</code> — e.g., <code>prime(...)</code> inside an invariant.</li>
+  <li><code>no-transition</code> — <span class="py"><code>Action()</code> on a method whose body is <code>...</code></span><span class="ts"><code>@action()</code> with no predicate on an action with no body</span>.</li>
   <li><code>no-init</code>, <code>missing-domain</code>, <code>bad-binding</code>, <code>misplaced-clause</code>.</li>
-  <li><code>unsupported</code> — constructs outside the verifiable Python subset (such as float
+  <li class="py"><code>unsupported</code> — constructs outside the verifiable Python subset (such as float
       division <code>/</code> instead of <code>//</code>, <code>try</code>, <code>with</code>, or I/O).</li>
+  <li class="ts"><code>unsupported</code> — constructs outside the verifiable TypeScript subset (such as
+      <code>a / b</code> instead of <code>Math.floor(a / b)</code>, <code>==</code>, <code>null</code>, or
+      iterating a <code>Set</code>). A type error <code>tsc</code> reports refuses the file, too.</li>
 </ul>
 
 <div class="callout exercise">
-  <strong>Exercise — Fix the Diagnostics:</strong> Click <strong>Check</strong> to see the two
-  front-end errors on the right. Fix both:
-  <br>1. Change <code>Invariant</code> to <code>ActionInvariant</code> (and import it).
-  <br>2. Replace <code>...</code> in <code>step</code> with a real body (e.g., <code>if self.x &lt; 5: self.x += 1</code>).
+  <strong>Exercise — Fix the Diagnostics:</strong> The spec on the right has two bugs, and
+  <strong>Check</strong> reports one of them at a time. Fix both:
+  <br>1. Change <span class="py"><code>Invariant</code> to <code>ActionInvariant</code></span><span class="ts"><code>invariant</code> to <code>actionInvariant</code></span> (and import it).
+  <br>2. Give <code>step</code> a real body
+  (e.g., <span class="py"><code>if self.x &lt; 5: self.x += 1</code></span><span class="ts"><code>step(): void { if (this.x &lt; 5) this.x += 1; }</code></span>).
   <br>Click <strong>Check</strong> until you get <span class="badge pass">PASS</span>!
 </div>

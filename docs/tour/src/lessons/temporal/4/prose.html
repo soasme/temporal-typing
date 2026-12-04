@@ -6,18 +6,20 @@ Whenever <code>p2</code> holds the lock, <code>acquire(p1)</code> is <em>disable
 <code>acquire(p1)</code> is never <em>continuously</em> enabled! Under weak fairness alone,
 <code>p1</code> can starve forever.</p>
 
-<p><strong><code>strong_fairness(s.acquire(p))</code></strong> — TLA⁺'s
+<p><strong><code class="py">strong_fairness(s.acquire(p))</code><code class="ts">strongFairness(s.acquire(p))</code></strong> — TLA⁺'s
 <code>SF<sub>vars</sub>(acquire(p))</code> — says: <em>if an action is enabled infinitely
 often (even if repeatedly interrupted), it must eventually happen.</em></p>
 
-<p>Combined with <code>weak_fairness(s.release(p))</code>, strong fairness on
-<code>acquire</code> proves <code>starvation_free</code>: every waiting process eventually
-becomes the holder.</p>
+<p>Combined with <code class="py">weak_fairness(s.release(p))</code><code class="ts">weakFairness(s.release(p))</code>,
+strong fairness on <code>acquire</code> proves <code class="py">starvation_free</code><code class="ts">starvationFree</code>:
+every waiting process eventually becomes the holder.</p>
 
 <div class="callout try">
-  <strong>Try it:</strong> Click <strong>Check</strong> to verify <code>starvation_free</code>
-  passes across all 20 states. Now replace <code>strong_fairness</code> with
-  <code>weak_fairness</code> on line 34 and click <strong>Check</strong> — watch the checker
+  <strong>Try it:</strong> Click <strong>Check</strong> to verify
+  <code class="py">starvation_free</code><code class="ts">starvationFree</code>
+  passes across all 20 states. Now replace
+  <span class="py"><code>strong_fairness</code> with <code>weak_fairness</code></span><span class="ts"><code>strongFairness</code> with <code>weakFairness</code></span>
+  in the <code>fair</code> clause and click <strong>Check</strong> — watch the checker
   produce the exact starvation cycle where <code>p1</code> waits forever while <code>p2</code>
   hogs the lock!
 </div>

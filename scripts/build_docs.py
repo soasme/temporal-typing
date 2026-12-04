@@ -1271,6 +1271,12 @@ def build(out_dir: Path) -> None:
         ROOT / "docs", out_dir, dirs_exist_ok=True, ignore=lambda d, _names: ["src"] if Path(d) == tour_src.parent else []
     )
     build_tour.build(out_dir / "tour")
+    frontend = ROOT / "typescript" / "dist" / "browser" / "frontend.js"
+    if not frontend.is_file():
+        raise SystemExit(
+            f"{frontend.relative_to(ROOT)} is missing: the tour's TypeScript lessons need it (make build-docs builds it)"
+        )
+    shutil.copy2(frontend, out_dir / "tour" / "frontend.js")
     if (ROOT / "skills").is_dir():
         shutil.copytree(ROOT / "skills", out_dir / "skills", dirs_exist_ok=True)
     # Point deployed tour doc links at rendered HTML docs instead of raw .md / repo-root paths
@@ -1285,6 +1291,7 @@ def build(out_dir: Path) -> None:
             ('href="../../semantics.md"', 'href="../../reference/semantics/index.html"'),
             ('href="../../checker.md"', 'href="../../reference/checker/index.html"'),
             ('href="../../../examples/"', 'href="../../examples/index.html"'),
+            ('href="../../languages/typescript.md"', 'href="../../reference/typescript/index.html"'),
         ],
     }
     for fpath, pairs in tour_rewrites.items():

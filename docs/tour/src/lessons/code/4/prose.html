@@ -2,19 +2,24 @@
 Three constructs make this effortless:</p>
 
 <ul>
-  <li><strong><code>Ghost[T]</code></strong> declares a specification-only variable. Look at
-      <code>ledger</code>: the Python bodies of <code>deposit</code> and <code>withdraw</code>
-      never touch <code>self.ledger</code>! The checker updates <code>ledger</code> from the
-      <code>Action</code> predicate while checking the body's real <code>balance</code> changes.</li>
-  <li><strong><code>Pure[T]</code></strong> marks a side-effect-free operator or property
+  <li><strong><code class="py">Ghost[T]</code><code class="ts">Ghost&lt;T&gt;</code></strong> declares a specification-only variable. Look at
+      <code>ledger</code>: the bodies of <code>deposit</code> and <code>withdraw</code>
+      never touch <code class="py">self.ledger</code><code class="ts">this.ledger</code>! The checker updates <code>ledger</code> from the
+      action predicate while checking the body's real <code>balance</code> changes.</li>
+  <li><strong><code class="py">Pure[T]</code><code class="ts">Pure&lt;T&gt;</code></strong> marks a side-effect-free operator or
+      <span class="py">property</span><span class="ts">getter</span>
       (like <code>available</code>) that predicates may read (<code>s.available</code>).</li>
-  <li><strong><code>ActionInvariant</code></strong> asserts <code>&#9633;[P]<sub>vars</sub></code>:
+  <li><strong><code class="py">ActionInvariant</code><code class="ts">actionInvariant</code></strong> asserts <code>&#9633;[P]<sub>vars</sub></code>:
       a step-level invariant over <code>s.x</code> and <code>prime(s.x)</code>, such as
-      <code>ledger_append_only</code>.</li>
+      <code class="py">ledger_append_only</code><code class="ts">ledgerAppendOnly</code>.</li>
 </ul>
+
+<p class="ts">Arrays are compared with <code>equal(a, b)</code>, since <code>===</code> compares
+them by reference: <code>equal(prime(s.ledger), [...s.ledger, amount])</code>.</p>
 
 <div class="callout try">
   <strong>Try it:</strong> Click <strong>Check</strong> to explore all 884 states bounded by
-  <code>len(s.ledger) &lt;= 4</code>. Then change <code>self.balance -= amount</code> to
-  <code>self.balance -= amount + 1</code> and watch conformance catch the drift immediately!
+  <code class="py">len(s.ledger) &lt;= 4</code><code class="ts">s.ledger.length &lt;= 4</code>. Then change
+  <span class="py"><code>self.balance -= amount</code> to <code>self.balance -= amount + 1</code></span><span class="ts"><code>this.balance -= amount</code> to <code>this.balance -= amount + 1</code></span>
+  and watch conformance catch the drift immediately!
 </div>

@@ -59,6 +59,9 @@ class AIArtifacts(unittest.TestCase):
                         self.assertEqual(program.errors_of(model), (), f"{path.name}[{i}]::{model.name}")
 
     @unittest.skipUnless(importlib.util.find_spec("markdown"), "the docs group is not installed")
+    @unittest.skipUnless(
+        (ROOT / "typescript" / "dist" / "browser" / "frontend.js").is_file(), "the TypeScript front-end is not bundled"
+    )
     def test_build_docs_emits_llms_full(self) -> None:
         build_docs = _load_build_docs()
         with tempfile.TemporaryDirectory() as tmp:
@@ -74,6 +77,9 @@ class AIArtifacts(unittest.TestCase):
             self.assertTrue((out / "skills" / "temporal-typing" / "SKILL.md").is_file())
 
     @unittest.skipUnless(importlib.util.find_spec("markdown"), "the docs group is not installed")
+    @unittest.skipUnless(
+        (ROOT / "typescript" / "dist" / "browser" / "frontend.js").is_file(), "the TypeScript front-end is not bundled"
+    )
     def test_the_site_is_the_documents_with_an_example_in_each_language(self) -> None:
         build_docs = _load_build_docs()
         content = sys.modules["_docs_content"]

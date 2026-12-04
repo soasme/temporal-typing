@@ -425,3 +425,11 @@ kbd {
   .editor-wrap { min-height: 320px; }
   .output-wrap { min-height: 220px; }
 }
+
+/* One language at a time: the prose's .py and .ts, and the switch */
+html[data-lang="python"] .ts, html[data-lang="ts"] .py { display: none; }
+.lang-switch { display: inline-flex; margin-right: 8px; }
+.lang-switch .top-btn { border-radius: 0; }
+.lang-switch .top-btn:first-child { border-radius: 3px 0 0 3px; }
+.lang-switch .top-btn:last-child { border-radius: 0 3px 3px 0; margin-left: -1px; }
+html[data-lang="python"] [data-lang-btn="python"], html[data-lang="ts"] [data-lang-btn="ts"] { background: var(--surface); color: var(--fg); border-color: var(--fg); font-weight: 600; position: relative; }

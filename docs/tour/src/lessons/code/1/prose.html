@@ -1,16 +1,25 @@
-        <p>You do not have to write every transition twice. Give a method a real Python body and
-<code>Action()</code> with no predicate, and the checker uses the <strong>Python body itself</strong>
-as the transition.</p>
+        <p>You do not have to write every transition twice. Give a method a real body and
+<span class="py"><code>Action()</code></span><span class="ts"><code>@action()</code></span> with no predicate,
+and the checker uses the <strong>method body itself</strong> as the transition.</p>
 
-<p>Everything inside the body keeps its exact Python semantics: floor division (<code>//</code>),
+<p class="py">Everything inside the body keeps its exact Python semantics: floor division (<code>//</code>),
 negative indexing, short-circuiting <code>and</code>/<code>or</code>, and mutation of state
 attributes. An <code>assert</code> statement inside an action body is verified across every
 reachable state — a failing <code>assert</code> is reported as <code>FAIL assertion</code>,
 and a <code>raise</code> on a reachable path fails too.</p>
+<p class="ts">Everything inside the body keeps its exact JavaScript semantics: <code>%</code> as the
+remainder of truncation, short-circuiting <code>&amp;&amp;</code>/<code>||</code>, truthiness,
+and mutation of state fields. A <code>number</code> holds integers: a fraction is refused, and
+arithmetic past the safe integers fails. An <code>assert(...)</code> (imported from
+<code>temporal-typing</code>) inside an action body is verified across every reachable state —
+a failing one is reported as <code>FAIL assertion</code>. A <code>throw</code> before the state
+changes means the step is not taken.</p>
 
 <div class="callout try">
-  <strong>Try it:</strong> Remove <code>Requires(lambda s: s.x &gt; 0),</code> from
-  <code>decrement</code> and click <strong>Check</strong>. From the initial state
-  <code>x = 0</code>, <code>decrement()</code> immediately hits <code>assert self.x &gt;= 0</code>
+  <strong>Try it:</strong> Remove
+  <span class="py"><code>Requires(lambda s: s.x &gt; 0),</code></span><span class="ts"><code>@requires((s: Counter) =&gt; s.x &gt; 0)</code></span>
+  from <code>decrement</code> and click <strong>Check</strong>. From the initial state
+  <code>x = 0</code>, <code>decrement()</code> immediately hits
+  <span class="py"><code>assert self.x &gt;= 0</code></span><span class="ts"><code>assert(this.x &gt;= 0)</code></span>
   and fails with an <code>assertion</code> trace!
 </div>

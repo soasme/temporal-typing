@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Annotated
 
-from temporal_typing import Action, Assume, Constant, Invariant, Model, Requires, State, spec
+from temporal_typing import Action, Assume, Constant, Invariant, Model, Requires, State, prime, spec
 
 
 @spec(

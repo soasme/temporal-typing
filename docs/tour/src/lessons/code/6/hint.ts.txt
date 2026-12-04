@@ -1,0 +1,1 @@
+On deposit, add @requires((s: Vault, amount: Positive) => s.balance + amount <= s.capacity) above @action. In withdraw, change return amount - 1 to return amount.
