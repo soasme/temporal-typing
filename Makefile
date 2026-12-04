@@ -1,7 +1,7 @@
 # make check: everything a release needs except the benchmark.
 PY := uv run --quiet python
 
-.PHONY: check test typecheck lint frontend typescript rust rust-mir charon charon-rust coverage fuzz rust-fuzz typescript-fuzz bench bench-check tla build-docs deploy-docs
+.PHONY: check test typecheck lint frontend typescript rust rust-mir charon charon-rust coverage fuzz rust-fuzz typescript-fuzz bench bench-check tla build-docs deploy-docs tour
 
 check: test typecheck lint frontend typescript rust
 
@@ -65,6 +65,11 @@ build/charon/charon:
 	cd build/charon/src/charon && cargo +$(CHARON_RUST) build --release --target-dir ../../target
 	cp build/charon/target/release/charon build/charon/target/release/charon-driver build/charon/
 	rm -rf build/charon/src build/charon/target
+
+# every lesson of the tour in Python and in TypeScript, checked by TANNY: the two agree
+tour:
+	cd typescript && { [ -d node_modules ] || npm ci; } && npm run -s build
+	$(PY) scripts/check_tour.py --tanny $(TANNY)
 
 # random TypeScript specifications, explored as node runs them and checked by TANNY through the IR
 typescript-fuzz:
