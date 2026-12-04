@@ -1,6 +1,6 @@
 {
   "name": "temporal-typing",
-  "version": "0.1.0",
+  "version": "0.7.0",
   "description": "Behavioural specifications for TypeScript, written as decorators and types, with the semantics of TLA+.",
   "license": "MIT",
   "type": "module",
@@ -19,6 +19,7 @@
   },
   "scripts": {
     "build": "tsc -p .",
+    "prepack": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p .",
     "test": "tsc -p . && node --test dist/tests/*.test.js"
   },
   "dependencies": {
@@ -27,6 +28,8 @@
   "devDependencies": {
     "@types/node": "^22"
   },
+  "homepage": "https://temporal-typing.julin.ai/reference/typescript/",
+  "keywords": ["tla+", "formal-verification", "model-checking", "specification", "decorators"],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/soasme/temporal-typing.git",

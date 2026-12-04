@@ -1,9 +1,9 @@
 # Temporal Typing for TypeScript
 
 Behavioural specifications for TypeScript, written as decorators and types,
-with the semantics of TLA⁺ ([docs/semantics.md](../docs/semantics.md)). The
+with the semantics of TLA⁺ ([docs/semantics.md](https://github.com/soasme/temporal-typing/blob/main/docs/semantics.md)). The
 front-end reads them from source, never running it, and writes each model as
-a [Temporal IR](../docs/ir.md) document that a checker, such as Tanny, checks.
+a [Temporal IR](https://github.com/soasme/temporal-typing/blob/main/docs/ir.md) document that a checker, such as Tanny, checks.
 
 This is version 0.1, before 1.0: the API and the IR may change.
 
@@ -44,5 +44,5 @@ The declarations, and the meaning each construct has, are in
 [docs/guide.md](https://github.com/soasme/temporal-typing/blob/main/docs/guide.md)
 is a tour, in TypeScript and in Python.
 
-The examples in [examples](examples) are the Python examples, ported, with
+The examples in [examples](https://github.com/soasme/temporal-typing/tree/main/typescript/examples) are the Python examples, ported, with
 the same verdicts.

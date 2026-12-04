@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Prepare a release: update the changelog, version and lockfile, then commit, tag and push.
 
-Pushing the ``vX.Y.Z`` tag triggers .github/workflows/publish.yml, which publishes to PyPI.
+The Python and npm packages share the version. Pushing the ``vX.Y.Z`` tag triggers
+.github/workflows/publish.yml, which publishes both, to PyPI and to npm.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ VERSION_PATTERN = re.compile(r"^version = \"([^\"]+)\"$", re.MULTILINE)
 RELEASE_VERSION_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 PULL_REQUEST_PATTERN = re.compile(r" \(#(\d+)\)$")
 CHANGELOG_HEADER = "# Changelog\n"
-RELEASE_FILES = ("CHANGELOG.md", "pyproject.toml", "uv.lock")
+RELEASE_FILES = ("CHANGELOG.md", "pyproject.toml", "uv.lock", "typescript/package.json", "typescript/package-lock.json")
 
 
 def run(*args: str, cwd: Path) -> str:
@@ -99,6 +100,7 @@ def prepare_release(root: Path, part: str) -> str:
     update_changelog(root / "CHANGELOG.md", version, entries)
     update_pyproject(root / "pyproject.toml", version)
     run_checked("uv", "lock", cwd=root)
+    run_checked("npm", "version", version, "--no-git-tag-version", cwd=root / "typescript")
     run_checked("uv", "build", "--out-dir", "dist", cwd=root)
     return version
 
