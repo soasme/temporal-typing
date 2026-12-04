@@ -75,6 +75,13 @@ def corpus() -> list[Path]:
     )
 
 
+COPIED = 50  # nodes: a call larger than this is not copied into its own arguments
+
+
+def size(node: ast.AST) -> int:
+    return sum(1 for _ in ast.walk(node))
+
+
 class Mutator(ast.NodeTransformer):
     def __init__(self, rng: random.Random, rate: float) -> None:
         self.rng = rng
@@ -98,7 +105,9 @@ class Mutator(ast.NodeTransformer):
         r = self.rng.random()
         if r < self.rate:
             node.args = node.args[:-1] if node.args else [ast.Constant(1)]
-        elif r < 2 * self.rate:
+        elif r < 2 * self.rate and size(node) <= COPIED:
+            # A call copied into itself doubles at every level of nesting it is copied at:
+            # unbounded, eight nested calls are 256 times the file, and gigabytes.
             node.args = [*node.args, copy.deepcopy(node)]
         elif r < 3 * self.rate:
             node.func = ast.Name(self.rng.choice(CALLS), ast.Load())

@@ -30,6 +30,16 @@ class Fuzz(unittest.TestCase):
                 with self.subTest(round=i, file=original.name):
                     mutate.check(target, original, execute=False)
 
+    def test_a_mutation_grows_a_file_a_bounded_amount(self) -> None:
+        # Every call takes the branch that copies it into its own arguments, which unbounded grows the file exponentially.
+        class Copying(random.Random):
+            def random(self) -> float:
+                return 0.15
+
+        source = "x = " + "f(" * 6 + "1" + ")" * 6
+        tree = mutate.Mutator(Copying(), 0.1).visit(mutate.ast.parse(source))
+        self.assertLess(mutate.size(tree), 100 * mutate.size(mutate.ast.parse(source)))
+
 
 if __name__ == "__main__":
     unittest.main()
