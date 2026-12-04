@@ -1,20 +1,21 @@
 /** Source files as one TypeScript program, the library's names in it, and diagnostics. */
 
-import * as fs from "node:fs";
-import * as path from "node:path";
-import { fileURLToPath } from "node:url";
+import type * as nodePath from "node:path";
 import ts from "typescript";
 
 import { type At, type Code, type Diagnostic, WARNINGS } from "./ir.js";
 
-/** The declarations' file, which every specification imports as `temporal-typing`. */
-const LIBRARY = (() => {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  for (const candidate of [path.join(here, "..", "index.d.ts"), path.join(here, "..", "index.ts")]) {
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  throw new Error(`temporal-typing: cannot find its own declarations next to ${here}`);
-})();
+/** Where a program is read: Node's files, or files in memory in a browser. */
+export interface Env {
+  /** Path arithmetic of the paths given. */
+  readonly path: Pick<typeof nodePath, "resolve" | "relative" | "dirname" | "basename" | "sep">;
+  /** The directory relative paths are of. */
+  readonly cwd: string;
+  /** The declarations' file, which every specification imports as `temporal-typing`. */
+  readonly library: string;
+  /** How the compiler reads files; TypeScript's own of Node's files when absent. */
+  readonly host?: ts.CompilerHost;
+}
 
 /** What refuses a unit: a diagnostic at a node. */
 export class Refused extends Error {
@@ -31,28 +32,6 @@ export function refuse(code: Code, node: ts.Node, message: string): never {
   throw new Refused(code, node, message);
 }
 
-/** The `.ts` files the paths name, directories searched, in a stable order. */
-export function files(paths: readonly string[]): string[] {
-  const out: string[] = [];
-  const walk = (p: string): void => {
-    const stat = fs.statSync(p, { throwIfNoEntry: false });
-    if (stat === undefined) {
-      out.push(p);
-    } else if (stat.isDirectory()) {
-      for (const name of fs.readdirSync(p).sort()) {
-        if (name === "node_modules" || name.startsWith(".")) continue;
-        walk(path.join(p, name));
-      }
-    } else if (/\.(c|m)?tsx?$/.test(p) && !/\.d\.(c|m)?ts$/.test(p)) {
-      out.push(p);
-    } else if (paths.includes(p)) {
-      out.push(p);
-    }
-  };
-  for (const p of paths) walk(p);
-  return [...new Set(out)];
-}
-
 export class Program {
   readonly program: ts.Program;
   readonly checker: ts.TypeChecker;
@@ -61,8 +40,12 @@ export class Program {
   /** The module name of each file: its path from the files' common directory, without extension. */
   private readonly modules = new Map<string, string>();
 
-  constructor(paths: readonly string[]) {
-    this.files = files(paths);
+  constructor(
+    files: readonly string[],
+    private readonly env: Env,
+  ) {
+    const path = env.path;
+    this.files = [...files];
     const options: ts.CompilerOptions = {
       target: ts.ScriptTarget.ES2024,
       lib: ["lib.es2024.d.ts", "lib.esnext.collection.d.ts"],
@@ -72,14 +55,14 @@ export class Program {
       noEmit: true,
       skipLibCheck: true,
       types: [],
-      paths: { "temporal-typing": [LIBRARY] },
+      paths: { "temporal-typing": [env.library] },
     };
-    this.program = ts.createProgram(this.files, options);
+    this.program = ts.createProgram(this.files, options, env.host);
     this.checker = this.program.getTypeChecker();
-    const common = commonDirectory(this.files.map((f) => path.resolve(f)));
+    const common = commonDirectory(env, this.files.map((f) => path.resolve(env.cwd, f)));
     for (const f of this.files) {
-      const rel = path.relative(common, path.resolve(f)).replace(/\.(c|m)?tsx?$/, "");
-      this.modules.set(path.resolve(f), rel.split(path.sep).join("."));
+      const rel = path.relative(common, path.resolve(env.cwd, f)).replace(/\.(c|m)?tsx?$/, "");
+      this.modules.set(path.resolve(env.cwd, f), rel.split(path.sep).join("."));
     }
     for (const f of this.files) {
       const source = this.program.getSourceFile(f);
@@ -100,11 +83,16 @@ export class Program {
     return this.files.map((f) => this.program.getSourceFile(f)).filter((s): s is ts.SourceFile => s !== undefined);
   }
 
+  /** A path as one of the program's files. */
+  private resolve(file: string): string {
+    return this.env.path.resolve(this.env.cwd, file);
+  }
+
   fileIndex(file: string): number {
-    const resolved = path.resolve(file);
-    const i = this.files.findIndex((f) => path.resolve(f) === resolved);
+    const resolved = this.resolve(file);
+    const i = this.files.findIndex((f) => this.resolve(f) === resolved);
     if (i >= 0) return i;
-    this.files.push(path.relative(process.cwd(), resolved));
+    this.files.push(this.env.path.relative(this.env.cwd, resolved));
     return this.files.length - 1;
   }
 
@@ -116,8 +104,8 @@ export class Program {
 
   /** The dotted module name of a file. */
   module(source: ts.SourceFile): string {
-    const resolved = path.resolve(source.fileName);
-    return this.modules.get(resolved) ?? path.basename(resolved).replace(/\.(c|m)?tsx?$/, "");
+    const resolved = this.resolve(source.fileName);
+    return this.modules.get(resolved) ?? this.env.path.basename(resolved).replace(/\.(c|m)?tsx?$/, "");
   }
 
   add(unit: string | null, code: Code, at: At, message: string): void {
@@ -143,7 +131,7 @@ export class Program {
     const s = this.symbol(ts.isPropertyAccessExpression(node) ? node.name : ts.isQualifiedName(node) ? node.right : node);
     const decl = s?.declarations?.[0];
     if (s === undefined || decl === undefined) return undefined;
-    return path.resolve(decl.getSourceFile().fileName) === path.resolve(LIBRARY) ? s.name : undefined;
+    return this.resolve(decl.getSourceFile().fileName) === this.resolve(this.env.library) ? s.name : undefined;
   }
 
   /** Whether a name stands for one of JavaScript's globals, as `Math`. */
@@ -155,14 +143,15 @@ export class Program {
   /** The declaration a name stands for, in the program's own files. */
   declaration(node: ts.Node): ts.Declaration | undefined {
     const decl = this.symbol(node)?.declarations?.[0];
-    if (decl === undefined || path.resolve(decl.getSourceFile().fileName) === path.resolve(LIBRARY)) return undefined;
+    if (decl === undefined || this.resolve(decl.getSourceFile().fileName) === this.resolve(this.env.library)) return undefined;
     if (this.program.isSourceFileDefaultLibrary(decl.getSourceFile())) return undefined;
     return decl;
   }
 }
 
-function commonDirectory(paths: string[]): string {
-  if (paths.length === 0) return process.cwd();
+function commonDirectory(env: Env, paths: string[]): string {
+  const path = env.path;
+  if (paths.length === 0) return env.cwd;
   let common = path.dirname(paths[0] as string);
   for (const p of paths) {
     while (!(p + path.sep).startsWith(common + path.sep) && common !== path.dirname(common)) common = path.dirname(common);

@@ -22,13 +22,15 @@
   "scripts": {
     "build": "tsc -p .",
     "prepack": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p .",
-    "test": "tsc -p . && node --test dist/tests/*.test.js"
+    "test": "tsc -p . && node scripts/bundle.mjs && node --test dist/tests/*.test.js",
+    "bundle": "node scripts/bundle.mjs"
   },
   "dependencies": {
     "typescript": "~6.0.3"
   },
   "devDependencies": {
-    "@types/node": "^22"
+    "@types/node": "^22",
+    "esbuild": "0.28.2"
   },
   "homepage": "https://temporal-typing.julin.ai/reference/typescript/",
   "keywords": [
