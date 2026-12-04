@@ -59,7 +59,7 @@ jobs:
           path: dist/
 
       - name: Pack the npm package
-        run: cd typescript && npm pack --pack-destination ../npm-dist
+        run: mkdir npm-dist && cd typescript && npm pack --pack-destination ../npm-dist
 
       - name: Install the npm package and read an example with it
         run: |
