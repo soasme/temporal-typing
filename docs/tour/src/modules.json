@@ -1,136 +1,26 @@
 [
   {
     "slug": "welcome",
-    "lessons": [
-      {
-        "title": "Hello, Temporal Typing",
-        "model": "hour_clock_model"
-      },
-      {
-        "title": "Plain Code, Zero Cost",
-        "model": "lamp_model"
-      },
-      {
-        "title": "TLA⁺ Semantics & Verdicts",
-        "model": "countdown_model"
-      }
-    ],
     "title": "Welcome",
     "description": "Start here: your first specification, plain execution, and TLA⁺ semantics."
   },
   {
     "slug": "basics",
-    "lessons": [
-      {
-        "title": "A Specification Is a Class",
-        "model": "counter_model"
-      },
-      {
-        "title": "Initial States & Defaults",
-        "model": "thermostat_model"
-      },
-      {
-        "title": "Actions, Guards, and prime",
-        "model": "tank_model"
-      },
-      {
-        "title": "Invariants & Counterexamples (DieHard)",
-        "model": "die_hard_model"
-      },
-      {
-        "title": "Constants, Assumptions & Levels",
-        "model": "limiter_model"
-      },
-      {
-        "title": "Exercise: Traffic Light",
-        "model": "light_model"
-      }
-    ],
     "title": "Specifications & State",
     "description": "Classes as state machines: State, Init, Action, Requires, Invariant, Constant, Assume, and counterexamples."
   },
   {
     "slug": "code",
-    "lessons": [
-      {
-        "title": "Code as Its Own Specification",
-        "model": "counter_model"
-      },
-      {
-        "title": "Conformance: Code Meets Spec",
-        "model": "semaphore_model"
-      },
-      {
-        "title": "Refined Types (Where)",
-        "model": "wallet_model"
-      },
-      {
-        "title": "Ghost State, Pure & ActionInvariant",
-        "model": "small_account_model"
-      },
-      {
-        "title": "Function Contracts",
-        "model": "clamp_model"
-      },
-      {
-        "title": "Exercise: Conforming Vault",
-        "model": "vault_model"
-      }
-    ],
     "title": "Code, Contracts & Types",
     "description": "Verify real method bodies, conformance, refined types with Where, Ghost state, Pure operators, and function contracts."
   },
   {
     "slug": "temporal",
-    "lessons": [
-      {
-        "title": "Model Values & Parameterized Actions",
-        "model": "mutex_safety_model"
-      },
-      {
-        "title": "Temporal Properties & Stuttering",
-        "model": "unfair_model"
-      },
-      {
-        "title": "Weak Fairness",
-        "model": "fair_model"
-      },
-      {
-        "title": "Strong Fairness",
-        "model": "mutex_model"
-      },
-      {
-        "title": "Case Study: Two-Phase Commit",
-        "model": "two_phase_model"
-      }
-    ],
     "title": "Liveness & Fairness",
     "description": "Model values, temporal properties, stuttering, weak fairness, strong fairness, and Two-Phase Commit."
   },
   {
     "slug": "models",
-    "lessons": [
-      {
-        "title": "Refinement (Refines[A])",
-        "model": "ring_buffer_model"
-      },
-      {
-        "title": "Finite Models & Domains",
-        "model": "worker_model"
-      },
-      {
-        "title": "Symmetry, Constraints & Slicing",
-        "model": "full_model"
-      },
-      {
-        "title": "Front-End Diagnostics & Subset",
-        "model": "broken_model"
-      },
-      {
-        "title": "Where to Go From Here",
-        "model": "playground_model"
-      }
-    ],
     "title": "Refinement & Models",
     "description": "Refinement mappings, finite domains, symmetry reduction, constraints, front-end diagnostics, and next steps."
   }

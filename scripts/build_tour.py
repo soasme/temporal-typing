@@ -1,17 +1,26 @@
 """Render A Tour of Temporal Typing from docs/tour/src/ into a site directory.
 
-docs/tour/src/modules.json lists the modules and their lessons; each lesson's
-prose, code and TLA+ are files of docs/tour/src/lessons/<module>/<n>/. Its
-code is in Python and in TypeScript, as are its hint and solution where it
-has them; its prose gives what differs in <span class="py"> and <span class="ts">.
+docs/tour/src/modules.json lists the modules; their lessons are the
+directories docs/tour/src/lessons/<module>/1, 2, .... A lesson's lesson.md
+is its title, as front matter, and its prose in Markdown, rendered as the
+docs' pages are. Its code is in Python and in TypeScript, as are its hint
+and solution where it has them.
+
+What the prose says of one language only is marked with the class py or ts:
+<span class="py">...</span> inline, a line {: .py } under a paragraph or a
+list item, a fence ```py for code, and <div class="py" markdown="1"> around
+anything else. A callout is <div class="callout try" markdown="span">.
 """
 
 from __future__ import annotations
 
 import html
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
+
+import markdown
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "docs" / "tour" / "src"
@@ -43,7 +52,6 @@ class Lesson:
     module: Module
     num: int
     title: str
-    model: str
     prose: str
     tla: str
     langs: dict[str, Code]
@@ -57,20 +65,37 @@ def _read(d: Path, name: str) -> str | None:
     return (d / name).read_text(encoding="utf-8") if (d / name).is_file() else None
 
 
+FRONT_MATTER = re.compile(r"---\ntitle: (.+)\n---\n")
+
+
+def prose(text: str) -> tuple[str, str]:
+    """A lesson.md's title and its prose as HTML."""
+    m = FRONT_MATTER.match(text)
+    if not m:
+        raise ValueError("a lesson.md starts with ---, title: ..., ---")
+    body = markdown.markdown(text[m.end() :], extensions=["tables", "fenced_code", "attr_list", "md_in_html"])
+    # a fence ```py or ```ts is code in that language only
+    body = re.sub(
+        r'<pre><code class="language-(py|ts)">([\s\S]*?)\n?</code></pre>', r'<pre class="\1"><code>\2</code></pre>', body
+    )
+    return m[1], body + "\n"
+
+
 def lessons() -> list[Lesson]:
     """Every lesson of the tour, in order."""
     out: list[Lesson] = []
     for m in json.loads((SRC / "modules.json").read_text(encoding="utf-8")):
-        module = Module(m["slug"], m["title"], m["description"], len(m["lessons"]))
-        for num, entry in enumerate(m["lessons"], 1):
-            d = SRC / "lessons" / module.slug / str(num)
+        dirs = sorted((d for d in (SRC / "lessons" / m["slug"]).iterdir() if d.is_dir()), key=lambda d: int(d.name))
+        module = Module(m["slug"], m["title"], m["description"], len(dirs))
+        for num, d in enumerate(dirs, 1):
+            assert d.name == str(num), f"{d}: lessons are numbered 1, 2, ..."
+            title, body = prose((d / "lesson.md").read_text(encoding="utf-8"))
             out.append(
                 Lesson(
                     module=module,
                     num=num,
-                    title=entry["title"],
-                    model=entry["model"],
-                    prose=(d / "prose.html").read_text(encoding="utf-8"),
+                    title=title,
+                    prose=body,
                     tla=(d / "lesson.tla").read_text(encoding="utf-8"),
                     langs={
                         lang: Code(
@@ -133,7 +158,6 @@ def _page(template: str, all_lessons: list[Lesson], i: int) -> str:
         "title": lesson.title,
         "langs": {lang: {"code": c.code, "hint": c.hint, "solution": c.solution} for lang, c in lesson.langs.items()},
         "tla": lesson.tla,
-        "model": lesson.model,
         "prevUrl": _href(lesson, all_lessons[i - 1]) if i > 0 else None,
         "nextUrl": _href(lesson, all_lessons[i + 1]) if i + 1 < len(all_lessons) else None,
     }
