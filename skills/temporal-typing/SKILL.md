@@ -24,9 +24,9 @@ Follow this loop whenever writing or editing a specification:
      ```sh
      python -m temporal_typing <path>
      ```
-   - For TypeScript, the front-end writes the models as a Temporal IR document, which Tanny checks:
+   - For TypeScript, with `temporal-typing` installed in the project (`npm install temporal-typing`), the same command checks a `.ts` file or a directory of them; Tanny reads each with the TypeScript front-end:
      ```sh
-     npx temporal-typing --ir <path.ts> > model.json && uvx tanny check --json model.json
+     uvx tanny check --json <path.ts>
      ```
 3. **Inspect the verdict (`PASS`, `FAIL`, `ERROR`)**:
    - `PASS`: Confirm the state count is non-trivial and matches the intended reachable state space. Check `warnings` (`unannotated-mutator`, `symmetry-dropped`, `unused-domain`).

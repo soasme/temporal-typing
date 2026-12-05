@@ -410,11 +410,12 @@ typescript/examples/bank_account.ts:66: smallAccountModel: BankAccount; 2 action
 ```
 
 With `--ir`, a front-end writes the models as a [Temporal IR](ir.md)
-document, which a checker of any language reads:
+document, which a checker of any language reads. Tanny 0.5.0 and later
+runs the front-end itself, installed in the project with
+`npm install temporal-typing`, on a `.ts` file or a directory of them:
 
 ```
-$ npx temporal-typing --ir typescript/examples/bank_account.ts > bank_account.json
-$ tanny check bank_account.json
+$ tanny check typescript/examples/bank_account.ts
 PASS typescript/examples/bank_account.ts::smallAccountModel  884 states; deposit.amount ∈ 1..3, withdraw.amount ∈ 1..3; bounded by state_constraint
 ```
 

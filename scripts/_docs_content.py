@@ -389,8 +389,7 @@ def _examples_page() -> str:
             "tip",
             "Check them all",
             "<p><code>python -m temporal_typing examples/</code> and <code>npx temporal-typing typescript/examples/</code> "
-            "read every declaration; <code>tanny check examples/</code> checks the Python models, and "
-            "<code>tanny check</code> of the TypeScript front-end's <code>--ir</code> document the TypeScript ones.</p>",
+            "read every declaration; <code>tanny check examples/ typescript/examples/</code> checks the models of both.</p>",
         ),
     ]
     for stem, title, verdict, tour in EXAMPLES:
@@ -532,8 +531,7 @@ def _home_page() -> str:
         "$ npx temporal-typing typescript/examples/hour_clock.ts\n"
         "typescript/examples/hour_clock.ts:23: hourClockModel: HourClock; 1 action; invariants typeOk\n"
         "1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings\n\n"
-        "$ npx temporal-typing --ir typescript/examples/hour_clock.ts > hour_clock.json\n"
-        "$ tanny check hour_clock.json\n"
+        "$ tanny check typescript/examples/hour_clock.ts\n"
         "PASS typescript/examples/hour_clock.ts::hourClockModel  12 states",
         title="TypeScript",
     )

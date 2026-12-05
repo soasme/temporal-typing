@@ -14,7 +14,8 @@ npm install temporal-typing
 The front-end reads the declarations from source, with the TypeScript
 compiler's types and without running them, and reports what no checker could
 check. With `--ir` it writes the models as a [Temporal IR](../ir.md)
-document, which a checker reads:
+document, which a checker reads; Tanny 0.5.0 and later runs it on a `.ts`
+file, or on each specification in a directory, itself:
 
 ```
 $ npx temporal-typing typescript/examples/hour_clock.ts
@@ -23,8 +24,7 @@ typescript/examples/hour_clock.ts:23: hourClockModel: HourClock; 1 action; invar
 ```
 
 ```
-$ npx temporal-typing --ir typescript/examples/hour_clock.ts > hour_clock.json
-$ tanny check hour_clock.json
+$ tanny check typescript/examples/hour_clock.ts
 PASS typescript/examples/hour_clock.ts::hourClockModel  12 states
 ```
 
