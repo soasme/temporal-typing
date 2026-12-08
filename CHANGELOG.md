@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0
+
+* Say in why.md what a review of a specified change reads: the clauses, the code they call, a body that is its own transition, and the model
+* Teach the agent skill to write a predicate from what an action must do, to plant a bug to show a specification can fail, and to ask before weakening one
+* Check a TypeScript specification with tanny check on the .ts file in the docs and the agent skill, as Tanny 0.5.0 runs the front-end itself
+* Write the tour's lessons in Markdown, rendered as the docs' pages are, where their prose was HTML and their titles were in modules.json
+* Check every lesson of the tour in Python and in TypeScript in CI: the two give the same verdicts, and each solution passes
+* Show the tour in Python or in TypeScript, with a switch on every page, and check either in the browser
+* Read TypeScript specifications in a browser: the front-end bundled with TypeScript's compiler, on files in memory
+* Render the tour's pages from docs/tour/src at build time, where each of its 25 pages was a 114 KB copy of one template, its CSS and its script
+* Fix the release workflow's npm publish: give the package as a path, where npm read it as a GitHub repository and v0.8.1 was not published to npm
+
 ## 0.8.1
 
 * Fix the release workflow's npm pack: make the folder it packs into, where the v0.8.0 build failed and nothing was published
