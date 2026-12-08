@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use temporal_typing_frontend::load;
 
@@ -80,9 +81,12 @@ fn verdicts(
     tanny: &str,
     doc: &temporal_typing_frontend::ir::Document,
 ) -> (BTreeMap<String, String>, String) {
+    // tests run in parallel, some on documents of one first file: each call its own folder
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "temporal-typing-rs-verdicts-{}-{}",
+        "temporal-typing-rs-verdicts-{}-{}-{}",
         std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed),
         doc.files
             .first()
             .map_or("", |f| f.rsplit('/').next().unwrap_or(f))
