@@ -47,3 +47,23 @@ A checker never reports PASS for a check it did not make. It does not make
 up a domain, skip what it cannot resolve, or pass a construct it cannot
 give its exact meaning in the source language. What it cannot check is an
 ERROR, which says why ([checker.md](checker.md)).
+
+## What a review reads
+
+A PASS says the code does what its specification says, in every state of
+the model. It cannot say the specification is the one that was meant. So
+a review of a specified change reads what says what is meant:
+
+- the clauses: `Assume`, `Init`, `Invariant`, `ActionInvariant`,
+  `Property`, `Fairness`, each action's predicate, `Requires`, `Ensures`,
+  `Modifies` and `Where`, and the mapping of a `Refines`;
+- the code they call: `Pure` helpers and operators;
+- the body of an action that has no predicate, as its body is its
+  transition;
+- the `Model`: its domains, constants, `state_constraint` and `Symmetry`,
+  which bound what was checked.
+
+The body of an action that has a predicate is checked against it, and of
+a contract against its `Ensures`: for what those say, a review can skip
+it. A change that makes one of the first four weaker passes as easily as
+one that makes it stronger, and only a review can tell them apart.
