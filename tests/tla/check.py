@@ -56,6 +56,18 @@ MUTANTS = [
     ("Semantics.tla", "a raise is a failure", "(IF Fail \\in m.out[s] THEN", "(IF m.out[s] \\cap {Fail, Raise} # {} THEN"),
     ("Semantics.tla", "the initial states are round 0", "Rounds(m, start, start, 1)", "Rounds(m, start, start, 0)"),
     (
+        "Semantics.tla",
+        "a Cover is decided before the search is complete",
+        "     ELSE Rounds(m, start, start, 1)",
+        "     ELSE IF start \\cap m.cov = {} THEN Covered(m, start) ELSE Rounds(m, start, start, 1)",
+    ),
+    (
+        "Semantics.tla",
+        "a state the constraint excludes covers",
+        "IF frontier = {} THEN Covered(m, seen)",
+        "IF frontier = {} THEN Covered(m, seen \\cup UNION {Succ(m, s) : s \\in seen})",
+    ),
+    (
         "reference.py",
         "a state whose every step fails is deadlocked",
         "if not steps and not failed and self.m.check_deadlock:",
@@ -72,6 +84,18 @@ MUTANTS = [
         "a raise is a failure",
         "except Raised:\n                        continue",
         'except Raised:\n                        raise Failed("runtime", "raise")',
+    ),
+    (
+        "reference.py",
+        "a state the constraint excludes covers",
+        "                    if k in seen:\n                        continue\n",
+        "                    if k in seen:\n                        continue\n                    self.cover(post, covered)\n",
+    ),
+    (
+        "reference.py",
+        "a Cover is decided before the search is complete",
+        '        if not frontier:\n            return Result("ERROR", "vacuous", "")\n',
+        '        if not frontier:\n            return Result("ERROR", "vacuous", "")\n        if not covered:\n            return Result("FAIL", "cover", "cov", first={("cover", "cov", 0)})\n',
     ),
     (
         "reference.py",

@@ -25,7 +25,7 @@ A checker reads the Python file itself: `tanny check examples/hour_clock.py`.
 
 | Python | Meaning |
 | --- | --- |
-| `@spec(name=clause(...), ...)` on a class | a specification and its clauses: `Assume`, `Init`, `Invariant`, `ActionInvariant`, `Property`, `Fairness` |
+| `@spec(name=clause(...), ...)` on a class | a specification and its clauses: `Assume`, `Init`, `Invariant`, `ActionInvariant`, `Property`, `Fairness`, `Cover` |
 | `x: State[T]`, `Constant[T]`, `Ghost[T]` | a variable, a constant, a ghost variable; a default is the initial value |
 | a method whose return type is `Annotated[R, Action(pred?)]` | an action: its body is the transition, and must conform to `pred` |
 | a method whose body is `...` | an action with no body: `pred` is the transition |

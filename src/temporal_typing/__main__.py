@@ -46,6 +46,8 @@ def describe(model: Model) -> str:
             parts.append("invariants " + ", ".join(model.invariants))
         if model.properties:
             parts.append("properties " + ", ".join(model.properties))
+        if covers := [c.name for c in model.spec.clauses_of("Cover")]:
+            parts.append("covers " + ", ".join(covers))
         if model.state_constraint or model.action_constraint:
             parts.append("bounded by a constraint")
         if model.symmetry:

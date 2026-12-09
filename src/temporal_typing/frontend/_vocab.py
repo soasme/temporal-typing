@@ -45,6 +45,7 @@ CLAUSES: Mapping[ClauseKind, Level] = MappingProxyType(
         "ActionInvariant": Level.ACTION,
         "Property": Level.TEMPORAL,
         "Fairness": Level.TEMPORAL,
+        "Cover": Level.STATE,
     }
 )
 """The class clauses of ``@spec``, and the level each is about."""

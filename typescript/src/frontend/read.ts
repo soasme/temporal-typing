@@ -16,6 +16,7 @@ const CLAUSES: Record<string, ir.ClauseKind | "init"> = {
   actionInvariant: "action_invariant",
   property: "property",
   fairness: "fairness",
+  cover: "cover",
 };
 
 /** The level each clause allows: 0 constant, 1 state, 2 action, 3 temporal (semantics.md §2). */
@@ -26,6 +27,7 @@ const LEVEL: Record<ir.ClauseKind | "init" | "requires" | "action" | "ensures" |
   action_invariant: 2,
   property: 3,
   fairness: 3,
+  cover: 1,
   requires: 1,
   action: 2,
   ensures: 2,

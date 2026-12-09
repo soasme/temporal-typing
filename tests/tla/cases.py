@@ -4,7 +4,8 @@
 
 Each case is a model of Semantics.tla, drawn at random, written as a
 specification: a state n, an action step(k) whose body raises, fails an
-assert or moves to the successor the model gives n and k. The reference
+assert or moves to the successor the model gives n and k, and a Cover of
+the states cov. The reference
 checks it by running it, and MCReference.tla holds that Meaning gives the
 reference's verdict.
 """
@@ -27,12 +28,12 @@ SOURCE = """
 from dataclasses import dataclass
 from typing import Annotated
 
-from temporal_typing import Action, Init, Invariant, Model, State, spec
+from temporal_typing import Action, Cover, Init, Invariant, Model, State, spec
 
 OUT = {out}
 
 
-@spec(start=Init(lambda s: s.n in {init}), inv=Invariant(lambda s: s.n in {inv}))
+@spec(start=Init(lambda s: s.n in {init}), inv=Invariant(lambda s: s.n in {inv}), cov=Cover(lambda s: s.n in {cov}))
 @dataclass
 class Abstract:
     n: State[int] = 0
@@ -66,6 +67,7 @@ class Case(TypedDict):
     out: tuple[tuple[int, int], ...]
     inv: tuple[int, ...]
     con: tuple[int, ...]
+    cov: tuple[int, ...]
     deadlock: bool
 
 
@@ -77,6 +79,7 @@ def draw(rng: random.Random) -> Case:
         "out": tuple((rng.choice(outcomes), rng.choice(outcomes)) for _ in S),
         "inv": tuple(sorted(rng.sample(S, rng.randint(1, 3)))),
         "con": tuple(sorted(rng.sample(S, rng.randint(1, 3)))),
+        "cov": tuple(sorted(rng.sample(S, rng.randint(1, 3)))),
         "deadlock": rng.random() < 0.5,
     }
 
@@ -94,7 +97,9 @@ def verdict(r: reference.Result) -> str:
 
 def record(m: Case) -> str:
     sets = ", ".join(tla(frozenset(o)) for o in m["out"])
-    fields = [f"{k} |-> {tla(frozenset(v))}" for k, v in (("init", m["init"]), ("inv", m["inv"]), ("con", m["con"]))]
+    fields = [
+        f"{k} |-> {tla(frozenset(v))}" for k, v in (("init", m["init"]), ("inv", m["inv"]), ("con", m["con"]), ("cov", m["cov"]))
+    ]
     return f"[S |-> 0..2, out |-> [s \\in 0..2 |-> <<{sets}>>[s + 1]], {', '.join(fields)}, deadlock |-> {tla(m['deadlock'])}]"
 
 

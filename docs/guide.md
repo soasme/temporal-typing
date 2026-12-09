@@ -388,6 +388,61 @@ export const bounded = new Model(Tally, { stateConstraint: (s) => s.x < 5 });
 - A state constraint bounds the search: a result holds of the states the
   search reached.
 
+A PASS says nothing went wrong in the states the search reached; it does
+not say the search reached the states that matter. A guard written too
+strictly, or a constraint too tight, leaves them out, and every invariant
+holds of what is left. A cover is a state the model must reach:
+
+```python
+from temporal_typing import Cover
+
+
+@spec(can_fill=Cover(lambda s: s.n == s.cap), can_empty=Cover(lambda s: s.n == 0))
+@dataclass
+class Tank:
+    cap: Constant[int] = 3
+    n: State[int] = 0
+
+    def fill(self) -> Annotated[None, Action(), Requires(lambda s: s.n < s.cap)]:
+        self.n += 1
+
+    def drain(self) -> Annotated[None, Action(), Requires(lambda s: s.n > 0)]:
+        self.n -= 1
+
+
+tank_model = Model(Tank)
+```
+
+```ts
+import { cover } from "temporal-typing";
+
+@spec({ canFill: cover((s: Tank) => s.n === s.cap), canEmpty: cover((s: Tank) => s.n === 0) })
+export class Tank {
+  cap: Constant<number> = 3;
+  n: State<number> = 0;
+
+  @requires((s: Tank) => s.n < s.cap)
+  @action()
+  fill(): void {
+    this.n += 1;
+  }
+
+  @requires((s: Tank) => s.n > 0)
+  @action()
+  drain(): void {
+    this.n -= 1;
+  }
+}
+
+export const tankModel = new Model(Tank);
+```
+
+A cover is a predicate of one state, as an invariant is, and every model
+of the specification checks each. Once the search is complete with no
+other failure, a cover no state reached satisfies fails the model (`FAIL
+cover can_fill`), with no trace: there is no behaviour to show. A state a
+constraint keeps out does not count.
+
 ## 9. Checking
 
 Temporal Typing does not check; checkers do, as `mypy` and `tsc` do for

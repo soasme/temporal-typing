@@ -32,7 +32,7 @@ declare const sort: unique symbol;
 // Clauses
 // ---------------------------------------------------------------------------
 
-export type ClauseKind = "assume" | "init" | "invariant" | "actionInvariant" | "property" | "fairness";
+export type ClauseKind = "assume" | "init" | "invariant" | "actionInvariant" | "property" | "fairness" | "cover";
 
 /** A named clause of `@spec`, over the state `S`. */
 export interface Clause<S> {
@@ -56,6 +56,8 @@ export const actionInvariant = clause("actionInvariant");
 export const property = clause("property");
 /** `p`, of `weakFairness` and `strongFairness`, is assumed. */
 export const fairness = clause("fairness");
+/** Some state the model reaches satisfies `p`: a model where none does fails. */
+export const cover = clause("cover");
 
 type ClassDecorator<S> = (value: abstract new (...args: never[]) => S, context: ClassDecoratorContext) => void;
 /**

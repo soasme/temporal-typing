@@ -101,7 +101,7 @@ export interface Param {
   wheres: Where[];
 }
 
-export type ClauseKind = "assume" | "invariant" | "action_invariant" | "property" | "fairness";
+export type ClauseKind = "assume" | "invariant" | "action_invariant" | "property" | "fairness" | "cover";
 
 export interface Clause {
   kind: ClauseKind;

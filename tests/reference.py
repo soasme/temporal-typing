@@ -308,6 +308,7 @@ class Checker:
             if a.body is None:
                 raise Skip("an action with no body")
         self.compiled: dict[int, Any] = {}
+        self.covers = [c for c in spec.clauses.values() if c.kind == "Cover"]
 
     def pred(self, pred: Any) -> Any:
         if id(pred) not in self.compiled:
@@ -434,6 +435,16 @@ class Checker:
                 out.append(("runtime", ""))
         return out
 
+    def cover(self, obj: Any, covered: set[str]) -> bool:
+        """Add the covers ``obj`` satisfies to ``covered``; whether evaluating one fails."""
+        for c in self.covers:
+            try:
+                if self.holds(c.predicate, {c.predicate.params[0]: obj}):
+                    covered.add(c.name)
+            except Failed:
+                return True
+        return False
+
     def in_model(self, obj: Any) -> bool:
         c = self.m.state_constraint
         return c is None or self.holds(c, {c.params[0]: obj})
@@ -465,6 +476,7 @@ class Checker:
         seen: dict[Any, int] = {}
         frontier = []
         events: set[tuple[str, str, int]] = set()
+        covered: set[str] = set()  # the covers a state kept satisfies
         for obj in self.init_states():
             events |= {(kind, name, 1) for kind, name in self.violated(obj)}
             k = self.state_key(obj)
@@ -477,6 +489,8 @@ class Checker:
                 continue
             seen[k] = 0
             frontier.append(obj)
+            if self.cover(obj, covered):
+                events.add(("runtime", "", 1))
         if events:
             return self.fail(events, seen)
         if not frontier:
@@ -507,9 +521,15 @@ class Checker:
                     if len(seen) > MAX_STATES:
                         raise Skip("too many states")
                     nxt.append(post)
+                    if self.cover(post, covered):
+                        events.add(("runtime", "", depth + 1))
             if events:
                 return self.fail(events, seen)
             frontier = nxt
+        # a Cover is decided once the search is complete with no other failure
+        missing = [c.name for c in self.covers if c.name not in covered]
+        if missing:
+            return Result("FAIL", "cover", missing[0], distinct=len(seen), first={("cover", n, 0) for n in missing})
         return Result("PASS", distinct=len(seen), states=set(seen))
 
     def fail(self, events: set[tuple[str, str, int]], seen: dict[Any, int]) -> Result:

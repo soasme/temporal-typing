@@ -12,11 +12,13 @@
      inv      the states where the invariants hold
      con      the states the state constraint keeps (§9: the search does
               not go past one it excludes, but checks it)
+     cov      the states where the Cover holds (§9: some state reached
+              must be one, decided once the search is complete)
      deadlock check_deadlock
 
    A verdict: <<"PASS", n>> with n states; <<"vacuous">>; or <<"FAIL", E>>,
    E the events a breadth-first checker may report first, each <<kind,
-   length>>, length the states of its trace. *)
+   length>>, length the states of its trace; a Cover's has none, 0. *)
 EXTENDS Integers, FiniteSets
 
 Raise == -1
@@ -42,9 +44,12 @@ Events(m) ==
   \cup {<<"deadlock", Dist(m, s) + 1, Dist(m, s) + 1>> : s \in {x \in R : m.deadlock /\ m.out[x] \subseteq {Raise}}}
   \cup {<<"invariant", Dist(m, s) + 2, Dist(m, s) + 1>> : s \in {x \in R : Succ(m, x) \ m.inv # {}}}
 
+\* with no other event, the Cover's verdict on the states reached
+Covered(m, R) == IF R \cap m.cov = {} THEN <<"FAIL", {<<"cover", 0>>}>> ELSE <<"PASS", Cardinality(R)>>
+
 Meaning(m) ==
   LET E == Events(m) IN
-  IF E = {} THEN IF Reached(m) = {} THEN <<"vacuous">> ELSE <<"PASS", Cardinality(Reached(m))>>
+  IF E = {} THEN IF Reached(m) = {} THEN <<"vacuous">> ELSE Covered(m, Reached(m))
   ELSE LET f == Min({e[3] : e \in E}) IN <<"FAIL", {<<e[1], e[2]>> : e \in {x \in E : x[3] = f}}>>
 
 \* tests/reference.py's Checker.check: seen, the states counted; frontier,
@@ -56,7 +61,7 @@ StepEvents(m, s, seen, depth) ==
 
 RECURSIVE Rounds(_, _, _, _)
 Rounds(m, seen, frontier, depth) ==
-  IF frontier = {} THEN <<"PASS", Cardinality(seen)>>
+  IF frontier = {} THEN Covered(m, seen)
   ELSE
     LET E == UNION {StepEvents(m, s, seen, depth) : s \in frontier}
         new == {t \in UNION {Succ(m, s) : s \in frontier} : t \notin seen /\ t \in m.con}

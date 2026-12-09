@@ -199,7 +199,7 @@ class TypeRef:
 
 FieldRole = Literal["constant", "state", "ghost"]
 
-ClauseKind = Literal["Assume", "Init", "Invariant", "ActionInvariant", "Property", "Fairness"]
+ClauseKind = Literal["Assume", "Init", "Invariant", "ActionInvariant", "Property", "Fairness", "Cover"]
 
 
 @dataclass(frozen=True)

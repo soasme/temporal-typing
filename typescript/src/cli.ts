@@ -26,6 +26,8 @@ function summary(doc: Document, quiet: boolean): string[] {
       parts.push(`${m.actions.length} action${m.actions.length === 1 ? "" : "s"}`);
       if (m.invariants.length > 0) parts.push(`invariants ${m.invariants.join(", ")}`);
       if (m.properties.length > 0) parts.push(`properties ${m.properties.join(", ")}`);
+      const covers = spec.clauses.filter((c) => c.kind === "cover").map((c) => c.name);
+      if (covers.length > 0) parts.push(`covers ${covers.join(", ")}`);
     } else if (m.contract !== null) {
       parts.push(`contract ${m.contract.split(".").pop()}`);
     }

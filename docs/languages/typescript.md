@@ -32,7 +32,7 @@ PASS typescript/examples/hour_clock.ts::hourClockModel  12 states
 
 | TypeScript | Meaning |
 | --- | --- |
-| `@spec({ name: clause(...) })` on a class | a specification and its clauses: `assume`, `init`, `invariant`, `actionInvariant`, `property`, `fairness` |
+| `@spec({ name: clause(...) })` on a class | a specification and its clauses: `assume`, `init`, `invariant`, `actionInvariant`, `property`, `fairness`, `cover` |
 | `x: State<T>`, `Constant<T>`, `Ghost<T>` | a variable, a constant, a ghost variable; a default is the initial value |
 | `constructor(readonly n: Constant<T>)` | a constant, as a parameter property |
 | `@action(pred?)` on a method | an action: its body is the transition, and must conform to `pred` |

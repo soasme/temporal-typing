@@ -8,7 +8,7 @@ them from source (see ``docs/checker.md`` and ``temporal_typing.frontend``).
 - Roles on types: ``Constant[T]``, ``State[T]``, ``Ghost[T]``, ``Pure[T]``,
   refined with ``Where``.
 - Class clauses, named by keyword in ``@spec(...)``: ``Assume``, ``Init``,
-  ``Invariant``, ``ActionInvariant``, ``Property``, ``Fairness``.
+  ``Invariant``, ``ActionInvariant``, ``Property``, ``Fairness``, ``Cover``.
 - Method clauses, in the return annotation: ``Action``, ``Requires``,
   ``Ensures``, ``Modifies``; and ``Refines`` for a refinement mapping.
 - Expression primitives: ``prime``, ``unchanged``, ``enabled``, ``implies``,
@@ -119,6 +119,11 @@ class Property(_ClassClause):
 @dataclass(frozen=True, repr=False)
 class Fairness(_ClassClause):
     """A fairness assumption, of ``weak_fairness`` and ``strong_fairness``."""
+
+
+@dataclass(frozen=True, repr=False)
+class Cover(_ClassClause):
+    """A predicate of some reachable state: a model where no state it reaches satisfies it fails."""
 
 
 @dataclass(frozen=True, repr=False)
@@ -430,6 +435,7 @@ __all__ = [
     "ActionInvariant",
     "Assume",
     "Constant",
+    "Cover",
     "Ensures",
     "Fairness",
     "Ghost",

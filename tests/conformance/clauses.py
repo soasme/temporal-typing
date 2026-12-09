@@ -8,6 +8,7 @@ from temporal_typing import (
     ActionInvariant,
     Assume,
     Constant,
+    Cover,
     Fairness,
     Init,
     Invariant,
@@ -47,6 +48,10 @@ from temporal_typing import (
     not_a_lambda=Invariant(3),  # E: bad-clause
     calls_action=Invariant(lambda s: s.inc()),  # E: misplaced-clause
     double_prime=ActionInvariant(lambda s: prime(prime(s.x)) == 0),  # E: level-error
+    full=Cover(lambda s: s.x == s.limit),
+    moving=Cover(lambda s: prime(s.x) > s.x),  # E: level-error
+    ever=Cover(lambda s: eventually(s.x == 0)),  # E: level-error
+    two_covers=Cover(lambda s, t: s.x > 0),  # E: bad-binding
 )
 @dataclass
 class Counter:
