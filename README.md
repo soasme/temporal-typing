@@ -30,6 +30,11 @@ sits on the code it specifies, so the two cannot drift apart unnoticed.
   bounds and on code a checker refuses, and checks every step against the
   clauses. It samples behaviours where a checker covers every state, and
   does not check liveness ([guide §10](docs/guide.md#10-property-tests)).
+- **Runtime guard.** In Python, inside `with guard(Spec, contract_fn):`
+  from `temporal_typing.guard`, every call of the guarded actions and
+  contract functions is checked against their clauses, and one that breaks
+  a clause raises `GuardError` naming it. Outside the block it costs
+  nothing ([guide §11](docs/guide.md#11-runtime-guard)).
 
 ## Installation
 

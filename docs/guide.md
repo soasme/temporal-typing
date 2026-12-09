@@ -692,7 +692,62 @@ a checker finds at once, a run of 300 behaviours finds about one time in
 ten. Liveness needs whole, infinite behaviours, so
 `Property` and `Fairness` are left to a checker.
 
-## 11. Type checkers
+## 11. Runtime guard
+
+A property test chooses the calls. The runtime guard checks the calls a
+program makes itself: in Python, inside a `with guard(...)` block from
+`temporal_typing.guard`, every call of a guarded class's action and of a
+guarded contract function is checked against its clauses, as a
+design-by-contract library checks its own:
+
+```python
+from temporal_typing.guard import GuardError, guard
+
+tally = Tally(x=10)
+with guard(Tally, clamp):
+    clamp(5, 0, 9)  # 5, and its Ensures holds of it
+    try:
+        tally.increment()  # its Requires is false: the call is not made
+    except GuardError as e:
+        error = e
+```
+
+```
+GuardError: Requires of increment does not hold before increment()
+  state: x=10
+```
+
+A target is a specification class, a contract function, or a module, which
+guards each such class and function it defines. For the block, the guard
+replaces the class's actions and the function's code in place, so every
+caller is checked, whatever name it imported them by; outside the block
+nothing is checked, and nothing is imported unless you import the guard.
+`@guard(Tally)` on a test function guards that test, in `pytest` and
+`unittest` alike.
+
+| Declaration | On a guarded call |
+| --- | --- |
+| a parameter's `Where`, `Requires` | hold before the call; where one does not, the call is not made |
+| a body | runs; a `raise` refuses the call, which must leave the state as it was (Python keeps a change made before the raise, and the model does not); any other error or a failed `assert` is a failure |
+| an action's predicate, `Ensures`, the result's `Where`, `Modifies` | hold of the call's step |
+| `Invariant`, a variable's `Where` | hold after the call |
+| `ActionInvariant` | holds of a call that changes the state |
+| a contract's `Requires`, its parameters' `Where` | hold before the call; where one does not, the call is not made |
+| a contract's `Ensures`, its result's `Where` | hold of what the call returns |
+| `Init`, `Assume`, `Property`, `Fairness`, refinement; an action with no body | are not checked |
+
+A failure is a `GuardError`, an `AssertionError`, which names the clause,
+the call and the state before and after it, as a property test's failure
+does. An action that another action's body calls is part of that call's
+step: its guard is checked where it is called, and the rest after the
+outer call. A contract function a body calls is checked on its own call.
+A ghost variable the body does not write takes the value the action's
+predicate gives it, on the object.
+
+The guard checks the calls that happen, not every call that could: it is a
+test of the code, as a property test is, and leaves proofs to a checker.
+
+## 12. Type checkers
 
 The declarations are ordinary code of each language, so its type checker
 checks a specification like any other code, predicates included.

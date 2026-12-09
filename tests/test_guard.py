@@ -366,6 +366,15 @@ class Off(unittest.TestCase):
             1 / 0  # noqa: B018
         self.assertIs(vars(Counter)["bump"], bump)
 
+    def test_a_decorated_function_runs_guarded(self) -> None:
+        @guard(halve)
+        def odd() -> int:
+            return halve(3)
+
+        with self.assertRaisesRegex(GuardError, "^Requires 'even' of halve"):
+            odd()
+        self.assertEqual(halve(3), 1)
+
     def test_importing_the_package_does_not_import_the_guard(self) -> None:
         code = "import sys, temporal_typing, temporal_typing.testing; print('temporal_typing.guard' in sys.modules)"
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, cwd=Path(__file__).parent)
