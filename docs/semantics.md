@@ -31,7 +31,8 @@ generic or not. Its declarations are:
 
 A **contract** is a module-level function with a precondition or a
 postcondition (§7): in Python, `Requires` or `Ensures` in its return type;
-in TypeScript, `contract({ requires, ensures }, function f() {...})`.
+in TypeScript, `contract({ requires, ensures }, function f() {...})`. An
+*opaque* function (§7) is a contract too, with or without them.
 
 A **model** (§9) names one specification or contract and makes it finite.
 
@@ -55,7 +56,7 @@ Every expression has a TLA⁺ level, and every clause allows up to one:
 | Level | Allows | Clauses |
 | --- | --- | --- |
 | 0, constant | constants, constant operators | `Assume`, a refined type of a constant |
-| 1, state | level 0 and variables | `Init`, `Invariant`, guards, other refined types, operators, a model's state constraint |
+| 1, state | level 0 and variables | `Init`, `Invariant`, `Cover`, guards, other refined types, operators, a model's state constraint |
 | 2, action | level 1 and `prime`, `unchanged`, `enabled`, the result | `Action`, `ActionInvariant`, postconditions, a model's action constraint |
 | 3, temporal | level 2 and `always`, `eventually`, leads-to, weak and strong fairness | `Property`, `Fairness` |
 
@@ -113,6 +114,7 @@ The class's clauses are named by their key. The predicate's one parameter,
 | `ActionInvariant` | `ActionInvariant(p)` | `actionInvariant(p)` | `[][p]_vars`: every step satisfies `p`, over `s.x` and `prime(s.x)` |
 | `Property` | `Property(p)` | `property(p)` | the temporal formula `p` holds of every behaviour |
 | `Fairness` | `Fairness(p)` | `fairness(p)` | `p`, of weak and strong fairness, is assumed |
+| `Cover` | `Cover(p)` | `cover(p)` | some state the model reaches satisfies `p` (§9) |
 
 **Init** is the conjunction of the `Init` clauses and, for each variable with
 a default (`x: State[int] = 0`, `x: State<number> = 0`, a dataclass field's
@@ -127,6 +129,12 @@ $$\text{Init} \land \square[\text{Next}]_{\text{vars}} \land \text{Fairness}$$
 where `vars` is every variable and ghost variable, `Next` is §5's, and
 `Fairness` is the conjunction of the `Fairness` clauses. Each `Assume`,
 `Invariant`, `ActionInvariant` and `Property` is then a claim about `Spec`.
+
+A `Cover` is a claim of another kind: not that every behaviour satisfies
+something, but that some state is reachable, so that a specification
+whose guards or constraints rule out what it is for does not pass by
+checking nothing. It is a claim about a model's reachable states (§9), not
+about `Spec`; fairness plays no part in it.
 
 ## 5. Actions
 
@@ -234,6 +242,32 @@ parameter refinement holds, the body returns, and the result satisfies
 every postcondition and the return type's refinement. Its predicates bind
 the function's parameters, and the result, as an action's do (§5).
 
+### Opaque functions
+
+An **opaque** function is a contract whose body is not read: in Python
+`Opaque()` in its return type, in TypeScript `opaque: true` among the
+contract's clauses.
+
+| Python | TypeScript |
+| --- | --- |
+| `def parse(text: str) -> Annotated[int, Opaque(), Ensures(lambda result: result >= 0)]` | `contract({ ensures: [(result: number) => result >= 0], opaque: true }, function parse(text: string): number {...})` |
+
+Its body may be anything, inside the part of the language a checker reads
+or not: I/O, a library, a parser. What stands for it is its contract,
+which is **trusted**, never checked: a call from an action's body is a
+call by contract (§9), with no check of the contract first. The trust is
+also that the function changes neither its arguments nor any state, and
+that it returns: a call either fails its precondition or gives a value
+its postconditions and the return type's refinement hold of. Every
+verdict of a model whose actions call an opaque function names it as
+trusted.
+
+An opaque function is called only from an action's body (in Python, or
+from a method that body calls that is not `Pure`): a predicate, an
+operator or another function stays deterministic and runs what it calls.
+A model of an opaque function is an error: there is nothing to check. When
+the program runs, an opaque function runs its body like any other.
+
 ## 8. Refinement
 
 A refinement mapping of a class `C` onto a specification `A` gives each of
@@ -267,6 +301,7 @@ Python, `new Model(spec, { ... })` in TypeScript.
 | state constraint | `state_constraint` | `stateConstraint` | `CONSTRAINT`: the search does not go past a state where it is false |
 | action constraint | `action_constraint` | `actionConstraint` | `ACTION_CONSTRAINT`, of a step |
 | deadlock | `check_deadlock` | `checkDeadlock` | whether a reachable state with no next state is a failure |
+| calls by contract | `by_contract` | `byContract` | the contracts whose calls in action bodies the check takes by their contract, not their body |
 
 ### Domains
 
@@ -284,13 +319,63 @@ declared type is the first that applies:
 A refinement then narrows the domain. A type with no domain, where the
 check needs one, is an error: a checker does not make one up.
 
+### Reachable states and covers
+
+The states a model **reaches** are its initial states the state
+constraint holds of and, from each state reached, each successor the step
+into which the action constraint allows and the state constraint holds of.
+The search does not go past a state the constraints exclude, so neither
+counts it.
+
+Each `Cover` of the specification is checked by every model of it: the
+model has a reachable state where its predicate holds. An initial state
+counts; a state the constraints exclude does not. When the search
+completes with no other failure and a `Cover` holds in no state reached,
+the verdict is a FAIL of kind `cover`, naming the first such `Cover` the
+specification declares, with no trace. A failure the search finds is
+reported as it would be with no `Cover`: a `Cover` is decided only once
+every reachable state is. A `Cover` is evaluated in every state reached,
+and a failure while evaluating it is one in the checked behaviour.
+
+### Calls by contract
+
+A model's `by_contract` (`byContract`) names contracts (§7). For the model,
+a call to one of them in an action's body (in Python, or in a method that
+body calls that is not `Pure`) does not run the function's body; its
+contract stands for it. The same holds of a call to an opaque function
+(§7), named or not. For a call `f(a1, ..., ak)`:
+
+1. If a precondition of `f`, or a refinement of one of its parameters, is
+   false of the arguments, the step is a FAIL of kind `precondition`,
+   naming `f`.
+2. Otherwise the call returns each value `r` of the domain of `f`'s return
+   type (this model's domains, as for a parameter) that satisfies `f`'s
+   postconditions and its return type's refinement: each such `r` is a
+   separate successor, as each argument of an action is.
+3. If there is no such value, the step is a FAIL of kind `contract`,
+   naming `f`: no value of the return type's domain satisfies its
+   postconditions, so the domain lacks what the function returns.
+
+Before the search, each contract the model names is checked on its own
+(§7), its parameters drawn from this model's domains, in the order the
+model names them. The first that fails is the model's verdict, as that
+contract's own model would give it (a FAIL of kind `contract`, naming the
+function, or the runtime failure or assertion in its body). Only a model
+whose named contracts hold is searched. An opaque function's contract is
+not checked: it is trusted.
+
+A call anywhere else, in a predicate, an operator, a function's body, runs
+the function's body, so a predicate stays deterministic.
+
 ### Symmetry
 
 A constant whose value is a symmetry set (`Symmetry(values)` in Python,
 `symmetry(a, b, c)` in TypeScript) declares that permuting its model values
 maps behaviours to behaviours (TLC's `SYMMETRY Permutations(S)`). The
 reduction is unsound for temporal properties, so a model that checks a
-property or a refinement does not use it.
+property or a refinement does not use it. Under a symmetry, each invariant
+and each `Cover` must be symmetric too: permuting the model values does not
+change whether it holds.
 
 ## 10. Expression primitives
 

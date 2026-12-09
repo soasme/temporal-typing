@@ -85,12 +85,17 @@ and a contract function. For each specification a checker builds:
 | Constants | `Constant[T]` fields, with their defaults |
 | Variables | `State[T]` and `Ghost[T]` fields, with their defaults |
 | Operators | `Pure[T]` methods and properties |
-| Clauses | `@spec(name=Clause(...))`, merged along the MRO |
+| Clauses | `@spec(name=Clause(...))`, merged along the MRO: `Assume`, `Init`, `Invariant`, `ActionInvariant`, `Property`, `Fairness`, `Cover` |
 | Actions | Every method whose return annotation carries `Action`, with its parameters, `Requires`, predicate, body, `Ensures`, `Modifies` and frame |
 | Refinements | Every method returning `Refines[A]`, with its mapping |
 
 A method body that is `...` (with or without a docstring) is no body: the
 action's transition is its predicate. `pass` is a body that changes nothing.
+
+A contract is a module-level function whose return type carries
+`Requires`, `Ensures` or `Opaque()`. Of an opaque one ([semantics.md
+§7](semantics.md)) a checker reads the signature and the clauses, never
+the body: whatever the body holds is no diagnostic.
 
 ### Binding predicate parameters
 
@@ -181,6 +186,7 @@ methods.
 | `raise E(...)` | That path gives no successor: the call fails. A `raise` after a write to state on the same path is `unsupported`. |
 | A call to an action or a method on `self` | Its body runs in place, and an action's `Requires` becomes an obligation at the call site. Recursion is `unsupported`. |
 | A call to a `Pure` operator or a module-level function | Its value. The function's body is checked as a `Pure` body. |
+| A call to an opaque function ([semantics.md §7](semantics.md)), in an action's body or a method it calls that is not `Pure` | By its contract (§5.5). Its body is not read. A call to one anywhere else, a predicate, a `Pure` body, a function's body, is `unsupported`. |
 | `try`, `with`, `match`, `global`, `nonlocal`, `import`, nested `def` or `class`, `async`, `yield`, `await`, a value computed and thrown away | `unsupported`. |
 
 A `Pure` body follows the same rules and MUST NOT write state, directly or
@@ -217,6 +223,9 @@ obligations.
 | Each `Property` | `PROPERTY` |
 | **Conformance** of an action with both a predicate and a body | For every parameter value in the domain: `Requires => Pred` with each `prime(v)` the body's new value of `v`, together with the action's `Ensures`, the `Where` of its result, and its frame. |
 | A contract | For every argument tuple in the domains: `Requires /\ Where(args) => Ensures /\ Where(result)` with `result` the body's value |
+| Each `Cover` | Once the search has found no other failure: some state it reached satisfies it (§5.6) |
+| Each contract a model names in `by_contract` | As a contract, over the model's domains, before the search (§5.5) |
+| Each call by contract | `Requires /\ Where(args)` of the function, at the call (§5.5) |
 | Each `assert` | §4.3 |
 
 ### 5.3 Refinement
@@ -240,6 +249,51 @@ A checker MUST NOT apply a symmetry when the model checks a `Property` or a
 refinement, as TLC's reduction is unsound there. It MUST then warn that the
 symmetry was dropped (`symmetry-dropped`).
 
+### 5.5 Calls by contract
+
+[semantics.md §9](semantics.md) gives the meaning; a checker MUST check all
+of it:
+
+1. **The contracts first.** Before the search, each function the model
+   names in `by_contract` is checked as its own model would be (§5.2), with
+   this model's domains, in the order the model names them. The first
+   failure is the verdict: a FAIL of kind `contract` naming the function,
+   or the `runtime` or `assertion` failure of its body. An opaque
+   function's contract is not checked.
+2. **Each call.** In an action's body, and in the bodies of the methods it
+   calls that are not `Pure`, a call to a function the model names, or to
+   any opaque function, is not run. Where the function's precondition or
+   a parameter's `Where` is false of the arguments, the step is a FAIL of
+   kind `precondition` naming the function. Otherwise each value of the
+   domain of its return type that satisfies its `Ensures` and the
+   return type's `Where` is a result, and each result a successor of its
+   own. With none, the step is a FAIL of kind `contract`, naming the
+   function: "no value of the return type's domain satisfies its
+   postconditions".
+3. **Elsewhere.** A call in a predicate, a `Pure` operator or a function's
+   body runs the function's body as before.
+
+A checker MUST NOT take a call by contract where the model does not ask for
+it, nor run an opaque function's body.
+
+### 5.6 Covers
+
+Every `Cover` of the specification is checked by every model of it; a
+model does not select them. A `Cover` holds when some state the search
+reaches satisfies it: an initial state the state constraint keeps, or a
+successor both constraints keep. A state the constraints exclude does not
+count, though the invariants are checked in it. A `Cover` is evaluated in
+every state the search keeps, and a failure while evaluating it is a FAIL
+of kind `runtime`.
+
+A checker decides a `Cover` only once its search is complete and has found
+no other failure: then each `Cover` no state reached satisfies is a FAIL of
+kind `cover`, and the verdict names the first the specification declares.
+A checker that stops before the search is complete (a bound on states, on
+time) MUST NOT report a `Cover` as holding or as failing on what it has
+seen: its verdict is ERROR. `Cover` plays no part in liveness: fairness
+does not change it, and a property is checked as before.
+
 ## 6. Models
 
 - Every name in a `Model` MUST exist: `actions`, `invariants` and
@@ -257,7 +311,14 @@ symmetry was dropped (`symmetry-dropped`).
   type is `bad-domain`. A domain no parameter uses is a warning
   (`unused-domain`).
 - A contract is checked through a `Model` whose specification is the
-  function. It takes `domains` only.
+  function. It takes `domains` only. A model of an opaque function is an
+  ERROR (`bad-model`): its contract is trusted, and there is nothing to
+  check.
+- `by_contract` is a list of functions, each a contract that is not
+  opaque; anything else in it is an ERROR (`bad-model`), and a function
+  named twice is `duplicate-clause`. Every parameter of each, and the
+  result of each and of every opaque function the model's actions call,
+  MUST get a domain as an action's parameter does (`missing-domain`).
 - `state_constraint`, `action_constraint` and `check_deadlock` are passed to
   the backend with their `.cfg` meaning. The constraints are predicates of
   one state and of one step.
@@ -274,8 +335,12 @@ in parallel.
 Each model gets one verdict.
 
 **PASS** MUST say what was checked: the number of initial and distinct
-states, the domains, whether a constraint bounded the search, and which
-symmetries were applied or dropped. For example:
+states, the domains, whether a constraint bounded the search, which
+symmetries were applied or dropped, the functions whose calls it took by
+their contract, and, as **trusted**, each opaque function the model's
+actions call. A checker that compares the verdicts of two versions of a
+program SHOULD name a function trusted in the new one and not in the old
+as checking less. For example:
 
 ```
 PASS bank_account.py::small_account_model  884 states; deposit.amount, withdraw.amount ∈ 1..3; bounded by state_constraint
@@ -292,7 +357,9 @@ action that is never enabled SHOULD be a warning.
 | `invariant` | The `Invariant` or the variable's `Where` |
 | `action-invariant` | The `ActionInvariant` |
 | `conformance` | The action, its parameter values, and the conjunct that failed (predicate, `Ensures`, frame on variable `v`) |
-| `contract` | The function, its arguments and its result |
+| `contract` | The function, its arguments and its result; for a call by contract, the function and its arguments, where no value of the return type's domain satisfies its postconditions |
+| `precondition` | The function a call by contract calls, its arguments, and the action whose step calls it |
+| `cover` | The `Cover`: no state reached satisfies it. It has no trace |
 | `assertion` | The action and the `assert` line |
 | `refinement` | The abstract specification and the part: init, step, fairness, invariant, property |
 | `property` | The `Property` |
@@ -328,8 +395,8 @@ terms. These are all of them:
 | `bad-binding` | A clause's parameter binds nothing, or a clause takes the wrong parameters; an override changes an action's parameters |
 | `bad-clause` | A clause takes no predicate it can use: not a lambda or a module-level function, a description not a string literal; `@spec` without its clauses |
 | `role-conflict` | One field has two roles, a `ClassVar` has a role, `Pure` marks a field, a method is both an action and `Pure`, or a base's role changes in a subclass |
-| `level-error` | An expression above its clause's level ([semantics.md §2](semantics.md)): `prime` in an `Invariant`, a variable in an `Assume`, `eventually` in an `Ensures` |
-| `misplaced-clause` | A clause where it does not belong: a class clause on a method or as an attribute, `Requires` on a method without `Action`, an action called in a predicate, `weak_fairness` outside `Fairness`, `Refines` outside a refinement method, `Action(...)` outside `Annotated`, `@dataclass(slots=True)` above `@spec`, which makes a class `@spec` did not see; a library name other than `@spec` of a class used as a decorator |
+| `level-error` | An expression above its clause's level ([semantics.md §2](semantics.md)): `prime` in an `Invariant` or a `Cover`, a variable in an `Assume`, `eventually` in an `Ensures` |
+| `misplaced-clause` | A clause where it does not belong: a class clause on a method or as an attribute, `Requires` on a method without `Action`, an action called in a predicate, `weak_fairness` outside `Fairness`, `Refines` outside a refinement method, `Action(...)` outside `Annotated`, `Opaque` other than in a module-level function's return type, `@dataclass(slots=True)` above `@spec`, which makes a class `@spec` did not see; a library name other than `@spec` of a class used as a decorator |
 | `duplicate-clause` | Two clauses, two `Action`s or two `Modifies` with one name; a clause named as a member; `@spec` applied twice; a name given twice in a `Model` or `Modifies` |
 | `no-init` | A variable has no initial value; of a `Protocol`, its implementations give one |
 | `no-actions` | A model has no action |
@@ -339,8 +406,8 @@ terms. These are all of them:
 | `unbound-constant` | A constant with no default is not bound in `constants` |
 | `vacuous` | A domain is empty |
 | `bad-domain` | A domain or constant holds a value not of its type, or is not a finite collection; a `Symmetry` holds something other than model values |
-| `bad-model` | A `Model` field that does not exist or has the wrong form; a model of something that is no specification or contract |
-| `unsupported` | A construct outside §4 |
+| `bad-model` | A `Model` field that does not exist or has the wrong form; a model of something that is no specification or contract, or of an opaque function; `by_contract` naming what is not a contract, or an opaque function |
+| `unsupported` | A construct outside §4; a call to an opaque function other than from an action's body |
 | `bad-write` | A body assigns a constant, `Modifies` names a constant, or a `Pure` body writes state |
 | `missing-mapping` | A refinement does not say what an abstract variable or constant is |
 | `bad-arity` | An operator, action or builtin called with the wrong number of arguments |

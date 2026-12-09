@@ -156,8 +156,10 @@ A clause:
 {"kind": "invariant", "name": "type_ok", "pred": Pred}
 ```
 
-`kind` is `assume`, `invariant`, `action_invariant`, `property` or
-`fairness`, with the meaning of semantics.md §4.
+`kind` is `assume`, `invariant`, `action_invariant`, `property`,
+`fairness` or `cover`, with the meaning of semantics.md §4. A `cover`
+clause is a state predicate every model of the specification checks
+(semantics.md §9, checker.md §5.6).
 
 ### 3.3 Actions
 
@@ -214,6 +216,12 @@ A function with `requires` or `ensures` is a contract (semantics.md §7).
 Any function is a routine a predicate or body may `apply` by its qualified
 name; its body reads no state.
 
+An opaque function (semantics.md §7) has `"opaque": true` and `"body":
+null`: the front-end has not read its body, and a checker never runs it.
+It is a contract, whose clauses are trusted. `opaque` is absent from every
+other function. The front-end has checked that only an action's body
+applies one.
+
 ### 3.6 Refinements
 
 ```json
@@ -242,6 +250,10 @@ name (semantics.md §8).
   "state_constraint": Pred,
   "action_constraint": null,
   "check_deadlock": true,
+  "by_contract": [
+    {"function": "contracts.clamp", "domains": [["value", [0, 1, 2]], ["low", [0]], ["high", [2]], ["return", [0, 1, 2]]]},
+    {"function": "io.parse", "domains": [["return", [0, 1, 2]]]}
+  ],
   "diagnostics": [0, 3]
 }
 ```
@@ -256,6 +268,21 @@ the values of each parameter quantified over, by
 the parameter's `wheres` narrow them.
 
 `symmetry` names the constants whose model values the check may permute.
+
+Every `cover` clause of the specification is checked; a model does not
+select them.
+
+`by_contract` lists the functions whose calls in the model's action bodies
+are taken by their contract, not their body (semantics.md §9, checker.md
+§5.5), each by its qualified name with the values of its parameters and of
+its result (`return`, a name no parameter has), before the `wheres` narrow
+them. It holds each function the source's `by_contract` names, in its
+order, with every parameter's domain and the result's; then each opaque
+function an action the model checks applies in its body, ordered by
+qualified name, with the result's domain only. A function here that is not
+opaque is checked as a contract, over these domains, before the search;
+one that is opaque is trusted, and the verdict names it so. A call to a
+function not here runs its body. `by_contract` is absent when it is empty.
 
 `diagnostics` are the indexes of the diagnostics of what the model reads
 (checker.md §1). With an error among them, the model's verdict is ERROR and
