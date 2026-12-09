@@ -108,7 +108,7 @@ class Dependencies(unittest.TestCase):
             self.assertEqual(sources, public, module)
 
     def test_the_run_time_checks_use_the_declarations_and_their_clauses_only(self) -> None:
-        for module, uses in (("_clauses", {None}), ("testing", {None, "_clauses"}), ("guard", {"_clauses"})):
+        for module, uses in (("_clauses", {None}), ("testing", {None, "_clauses", "guard"}), ("guard", {"_clauses"})):
             tree = ast.parse((PACKAGE / f"{module}.py").read_text(encoding="utf-8"))
             sources = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level}
             self.assertEqual(sources, uses, module)

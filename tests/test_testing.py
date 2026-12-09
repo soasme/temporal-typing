@@ -31,6 +31,7 @@ from temporal_typing import (
     Invariant,
     Model,
     Modifies,
+    Opaque,
     Requires,
     State,
     Where,
@@ -317,6 +318,49 @@ class Hypothesis(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"hypothesis": None, "hypothesis.stateful": None}):
             with self.assertRaisesRegex(ImportError, r"temporal-typing\[testing\]"):
                 machine(counter)
+
+
+def halve(n: int) -> Annotated[int, Opaque(), Ensures(lambda n, result: 0 <= result <= n, "a half of n")]:
+    return n // 2
+
+
+def halve_badly(n: int) -> Annotated[int, Opaque(), Ensures(lambda n, result: 0 <= result <= n, "a half of n")]:
+    return n - 3  # below zero for a small n: the contract a checker trusts is false
+
+
+@spec(init=Init(lambda s: s.n == 8))
+@dataclass
+class Halving:
+    n: State[int]
+
+    def step(self) -> Annotated[None, Action()]:
+        self.n = halve(self.n)
+
+
+@spec(init=Init(lambda s: s.n == 8))
+@dataclass
+class HalvingBadly:
+    n: State[int]
+
+    def step(self) -> Annotated[None, Action()]:
+        self.n = halve_badly(self.n)
+
+
+class OpaqueFunctions(unittest.TestCase):
+    """A checker trusts an opaque function's contract; a property test checks it on each call."""
+
+    def test_an_opaque_function_that_keeps_its_contract_passes(self) -> None:
+        run(Model(Halving))
+
+    def test_an_opaque_function_that_breaks_its_contract_fails_naming_it(self) -> None:
+        with self.assertRaisesRegex(AssertionError, r"a half of n[\s\S]*halve_badly\(n=2\)|halve_badly\(n=2\)[\s\S]*a half of n"):
+            run(Model(HalvingBadly))
+
+    def test_after_a_step_the_opaque_function_is_itself_again(self) -> None:
+        code = halve_badly.__code__
+        with self.assertRaises(AssertionError):
+            run(Model(HalvingBadly))
+        self.assertIs(halve_badly.__code__, code)
 
 
 if __name__ == "__main__":

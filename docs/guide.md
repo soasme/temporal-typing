@@ -293,7 +293,9 @@ The contract is trusted: that the function returns, satisfies its
 postconditions, and changes neither its arguments nor any state. Every
 verdict of a model whose actions call one names it as trusted, so what a
 PASS rests on is in plain sight. Only an action's body calls an opaque
-function. When the program runs, its body runs as any other.
+function. When the program runs, its body runs as any other, and what is
+trusted gets tested: a property test (§10) and the runtime guard (§11)
+check its contract on every call.
 
 ## 6. Fairness and liveness
 
@@ -668,6 +670,7 @@ Each step is checked as [semantics.md](semantics.md) says:
 | a body | is the step; a `raise` means no step is taken, and is a failure if the body changed the state first, which Python keeps; any other error or a failed `assert` is a failure |
 | an action's predicate | with a body, holds of every step; with none, is the step, from its conjuncts `prime(s.x) == e` |
 | `Ensures`, the result's `Where`, `Modifies` | hold of every step |
+| an opaque function's contract, in its module | holds of every call a step makes: what a checker trusts is tested |
 | `ActionInvariant` | holds of every step that changes the state |
 | a state or action constraint | a step past it is checked, and the behaviour goes on from the state before it |
 | `Property`, `Fairness`, refinement, deadlock | are not checked |

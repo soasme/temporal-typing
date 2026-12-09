@@ -57,7 +57,7 @@ import, the one back edge allowed ([ADR 0003](adr/0003-builders-and-scanner.md))
 | replay | `temporal_typing/replay.py` | Replaying a checker's counterexample on the code. Uses the public API only. |
 | CLI | `temporal_typing/__main__.py` | Printing a `Program`, and each replay's outcome. Uses the public API only. |
 | run-time clauses | `temporal_typing/_clauses.py` | A specification's or contract's clauses read from the class or function at run time; a step taken and checked as semantics.md says. Imports the declarations only. |
-| property tests, guard | `temporal_typing/testing.py`, `guard.py` | Hypothesis state machines from a model; the clauses checked on real calls. Use the declarations and `_clauses` only. |
+| property tests, guard | `temporal_typing/testing.py`, `guard.py` | Hypothesis state machines from a model; the clauses checked on real calls. Use the declarations and `_clauses` only; the property tests use the guard for opaque functions. |
 
 ## State ownership
 

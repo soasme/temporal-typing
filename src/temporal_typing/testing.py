@@ -21,11 +21,13 @@ import ast
 import copy
 import dataclasses
 import enum
+import inspect
+import sys
 import types
 from collections.abc import Iterable, Mapping
-from typing import TYPE_CHECKING, Any, Literal, Union, get_args, get_origin
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Union, get_args, get_origin, get_type_hints
 
-from . import Model
+from . import Ensures, Model, Opaque, Requires
 from ._clauses import Spec, _Action, _conjuncts, _error, _Failure, _Predicate, _Primitives, _split, _variable, call, fail_with
 
 if TYPE_CHECKING:
@@ -63,16 +65,41 @@ def machine(
 
     # each drawn as one dict: a name such as ``target`` is Hypothesis's own keyword
     namespace: dict[str, Any] = {"init": initialize(variables=st.fixed_dictionaries(spec.initial_values()))(init)}
+    trusted = _opaque(spec.cls)
     for action in spec.rules():
-        namespace[action.name] = rule(args=st.fixed_dictionaries(spec.arguments(action)))(_take(spec, action))
+        namespace[action.name] = rule(args=st.fixed_dictionaries(spec.arguments(action)))(_take(spec, action, trusted))
     return type(f"{spec.cls.__name__}Machine", (RuleBasedStateMachine,), namespace)
 
 
-def _take(spec: _Spec, action: _Action) -> Any:
+def _opaque(cls: type) -> list[Any]:
+    """The opaque functions of ``cls``'s module that have a contract to check.
+
+    A checker trusts their contracts; a step runs their bodies, and the
+    guard checks each call against its contract, which tests what is trusted.
+    """
+    module = sys.modules.get(cls.__module__)
+    found = []
+    for fn in vars(module).values() if module else ():
+        if not (inspect.isfunction(fn) and fn.__module__ == cls.__module__):
+            continue
+        try:
+            returns = get_type_hints(fn, include_extras=True).get("return")
+        except Exception:  # an annotation that does not evaluate: no contract read here
+            continue
+        marks = get_args(returns)[1:] if get_origin(returns) is Annotated else ()
+        if any(isinstance(m, Opaque) for m in marks) and any(isinstance(m, Requires | Ensures) for m in marks):
+            found.append(fn)
+    return found
+
+
+def _take(spec: _Spec, action: _Action, trusted: list[Any]) -> Any:
     def take(self: Any, args: dict[str, Any]) -> None:
         pre = self.state
         label = call(action.name, args)
-        step = fail_with(spec.step, pre, action, args, context=f"in {label}\n  before: {spec.show(pre)}")
+        from .guard import guard  # only where a step runs: importing testing loads no guard
+
+        with guard(*trusted):
+            step = fail_with(spec.step, pre, action, args, context=f"in {label}\n  before: {spec.show(pre)}")
         if step is None:
             return  # not enabled: no step is taken
         post, result = step
