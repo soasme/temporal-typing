@@ -6,7 +6,7 @@ checked by `tests/test_architecture.py`; breaking one fails `make check`.
 
 ## The product
 
-Three things, in one distribution:
+Four things, in one distribution:
 
 - **The declarations** (`temporal_typing`): what a user writes on Python
   classes and functions to state a TLA⁺ specification. Passive: importing,
@@ -21,6 +21,10 @@ Three things, in one distribution:
   replay`): runs the code. It takes a counterexample a checker found,
   imports the model's module, calls each step's action on the
   specification's object and compares its state with the checker's.
+- **The run-time checks** (`temporal_typing.testing`, `temporal_typing.guard`):
+  run the code and check its steps against the clauses, evaluated in
+  Python. The property tests choose the behaviours; the guard checks the
+  calls a program makes, inside a `with guard(...)` block only.
 
 Checkers (the Manyan one, others) are separate packages that consume the
 front-end's public IR. There is no UI, storage, network, authentication,
@@ -52,6 +56,8 @@ import, the one back edge allowed ([ADR 0003](adr/0003-builders-and-scanner.md))
 | API | `frontend/__init__.py` | `load`, `files`, `Program`. |
 | replay | `temporal_typing/replay.py` | Replaying a checker's counterexample on the code. Uses the public API only. |
 | CLI | `temporal_typing/__main__.py` | Printing a `Program`, and each replay's outcome. Uses the public API only. |
+| run-time clauses | `temporal_typing/_clauses.py` | A specification's or contract's clauses read from the class or function at run time; a step taken and checked as semantics.md says. Imports the declarations only. |
+| property tests, guard | `temporal_typing/testing.py`, `guard.py` | Hypothesis state machines from a model; the clauses checked on real calls. Use the declarations and `_clauses` only. |
 
 ## State ownership
 

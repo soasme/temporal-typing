@@ -31,6 +31,10 @@ class _Failure(Exception):
     """A clause that does not hold, or a body that fails: the message names it."""
 
 
+class GuardError(AssertionError):
+    """A clause a real call does not satisfy: the message names it, the call and the state around it."""
+
+
 class _Refused(Exception):
     """A ``raise`` in a body that refused the call, leaving the state as it was: ``error``."""
 
@@ -231,6 +235,8 @@ def run(name: str, body: Callable[[], Any]) -> Any:
     """``body()``, the code of ``name``: a ``raise`` refuses the call, any other error is a failure."""
     try:
         return body()
+    except GuardError:
+        raise  # a call the body made broke its clause: that call's failure, not the body's
     except Exception as e:
         if _raised(e):
             raise _Refused(e) from e
@@ -301,6 +307,7 @@ class _Reader:
 
     def annotations(self, owner: Any) -> dict[str, Any]:
         """``owner``'s own annotations, evaluated; a string's lambdas can be read back from it."""
+        owner = inspect.unwrap(owner) if inspect.isfunction(owner) else owner  # under the guard, the method it wraps
         module = sys.modules.get(getattr(owner, "__module__", ""))
         globalns = getattr(owner, "__globals__", None) or (vars(module) if module else {})
         out = {}
@@ -312,7 +319,7 @@ class _Reader:
             out[name] = value
         return out
 
-    def signature(self, name: str, fn: Any, hints: Mapping[str, Any], *, stateful: bool) -> _Action:
+    def signature(self, name: str, hints: Mapping[str, Any], *, stateful: bool, has_body: bool = True) -> _Action:
         """``fn``'s clauses, read from its annotations ``hints``."""
         _, meta = _split(hints.get("return"))
         of = f"of {name}"
@@ -327,7 +334,7 @@ class _Reader:
             ensures=[self.predicate(m, "Ensures", of, stateful=stateful) for m in meta if isinstance(m, Ensures)],
             modifies=next((m.variables for m in meta if isinstance(m, Modifies)), None),
             results=[self.predicate(m, "Where", f"of the result of {name}") for m in meta if isinstance(m, Where)],
-            has_body=_has_body(fn),
+            has_body=has_body,
         )
 
     def predicate(self, clause: Requires | Ensures | Where, kind: str, of: str, *, stateful: bool = True) -> _Predicate:
@@ -377,7 +384,7 @@ class _Reader:
 def contract(fn: Any) -> _Action:
     """The clauses of the contract function ``fn``."""
     reader = _Reader()
-    found = reader.signature(fn.__name__, fn, reader.annotations(fn), stateful=False)
+    found = reader.signature(fn.__name__, reader.annotations(fn), stateful=False)
     if not (found.requires or found.ensures):
         raise TypeError(f"{fn.__qualname__} is no contract: its return type has no Requires or Ensures")
     return found
@@ -436,7 +443,7 @@ class Spec(_Reader):
                     continue
                 if not any(isinstance(m, Action) for m in _split(hints.get("return"))[1]):
                     continue
-                actions[name] = self.signature(name, getattr(self.cls, name), hints, stateful=True)
+                actions[name] = self.signature(name, hints, stateful=True, has_body=_has_body(getattr(self.cls, name)))
                 if actions[name].predicate is None and not actions[name].has_body:
                     raise TypeError(f"the action {name} has neither a predicate nor a body")
         return actions
