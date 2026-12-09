@@ -82,8 +82,8 @@ MUTANTS = [
     (
         "reference.py",
         "a raise is a failure",
-        "except Raised:\n                        continue",
-        'except Raised:\n                        raise Failed("runtime", "raise")',
+        "        except Raised:\n            return None\n",
+        '        except Raised:\n            raise Failed("runtime", "raise")\n',
     ),
     (
         "reference.py",
