@@ -478,7 +478,73 @@ counterexample replayed as a test that asserts it is REPRODUCED, as the
 Rust front-end's `--playback` does: it passes while the code has the bug,
 and fails once the bug is fixed or the code no longer takes those steps.
 
-## 10. Type checkers
+## 10. Property tests
+
+A checker explores every state of a small model. A property test runs the
+code itself, on random behaviours, as far past the model's bounds as you
+ask, and on code a checker refuses as `unsupported`, floats for one. In
+Python, `temporal_typing.testing` makes a model a
+[Hypothesis](https://hypothesis.works) state machine. It needs the
+`testing` extra:
+
+```sh
+pip install 'temporal-typing[testing]'
+```
+
+One line in a test file is a test case, which `pytest` and `unittest` run:
+
+```python
+from dataclasses import replace
+
+from temporal_typing.testing import machine
+
+TestMutex = machine(mutex_model).TestCase
+TestTally = machine(replace(bounded, state_constraint=None)).TestCase  # past the model's bound
+```
+
+`machine(model, domains=...)` adds to the model's domains or replaces
+them, keyed the same way, by a collection or a Hypothesis strategy:
+`domains={Positive: st.integers()}` draws any positive amount where the
+model gave three. Hypothesis's `settings` set how many behaviours it tries
+and how long each is: `TestMutex.settings = settings(max_examples=500,
+stateful_step_count=100)`.
+
+Each step is checked as [semantics.md](semantics.md) says:
+
+| Declaration | In a property test |
+| --- | --- |
+| a variable's initial value | its default, or a value an `Init` conjunct `s.x == e` or `s.x in e` gives it, or else its type's domain; a draw where an `Init` clause is false is discarded |
+| `Assume`, a constant's `Where` | hold of the constants |
+| `Invariant`, a variable's `Where` | hold in the initial state and after every step |
+| `Requires`, a parameter's `Where` | the action is taken only where they hold |
+| a body | is the step; a `raise` means no step is taken, and any other error or a failed `assert` is a failure |
+| an action's predicate | with a body, holds of every step; with none, is the step, from its conjuncts `prime(s.x) == e` |
+| `Ensures`, the result's `Where`, `Modifies` | hold of every step |
+| `ActionInvariant` | holds of every step that changes the state |
+| a state or action constraint | a step past it is checked, and the behaviour goes on from the state before it |
+| `Property`, `Fairness`, refinement, deadlock | are not checked |
+
+A failure names the clause, the step and the states around it, and
+Hypothesis shrinks the behaviour to a short one. A bank account whose
+`withdraw` takes one too many:
+
+```
+AssertionError: Action of withdraw does not hold after withdraw(amount=1)
+  before: balance=0, ledger=()
+  after:  balance=-2, ledger=(-1,)
+Failing test case: <state machine>
+state = BankAccountMachine()
+state.init(variables={'balance': 0, 'ledger': ()})
+state.withdraw(args={'amount': 1})
+```
+
+A property test samples behaviours; it proves nothing. A pass means that
+none of the behaviours it tried failed: DieHard's six-step solution, which
+a checker finds at once, a run of 300 behaviours finds about one time in
+ten. Liveness needs whole, infinite behaviours, so
+`Property` and `Fairness` are left to a checker.
+
+## 11. Type checkers
 
 The declarations are ordinary code of each language, so its type checker
 checks a specification like any other code, predicates included.

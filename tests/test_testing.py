@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import importlib.util
 import io
 import subprocess
 import sys
+import tempfile
 import unittest
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Annotated, Any
 from unittest import mock
 
+from test_docs import ROOT, blocks
 from test_examples import EXAMPLES, expected, load
 
 try:
@@ -53,6 +56,13 @@ QUICK = settings(
 
 def run(model: Any, **kwargs: Any) -> None:
     run_state_machine_as_test(machine(model, **kwargs), settings=QUICK)
+
+
+def passes(case: type[unittest.TestCase]) -> bool:
+    """Whether the test case ``machine(...).TestCase`` passes, run as unittest runs it."""
+    setattr(case, "settings", QUICK)  # noqa: B010 -- Hypothesis reads it from the class
+    result = unittest.TextTestRunner(stream=io.StringIO()).run(unittest.defaultTestLoader.loadTestsFromTestCase(case))
+    return result.wasSuccessful() and result.testsRun == 1
 
 
 Positive = Annotated[int, Where(lambda x: x > 0, "positive")]
@@ -102,11 +112,24 @@ class TheExamples(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "a model of a specification class"):
             machine(load("contracts").clamp_model)
 
+    def test_the_guide_s_property_tests_pass(self) -> None:
+        source = "\n".join(b.strip("\n") for b in blocks(ROOT / "docs" / "guide.md", "python"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "guide.py"
+            path.write_text("from __future__ import annotations\n" + source, encoding="utf-8")
+            spec = importlib.util.spec_from_file_location("guide", path)
+            assert spec is not None and spec.loader is not None
+            guide = importlib.util.module_from_spec(spec)
+            with mock.patch.dict(sys.modules, {"guide": guide}):
+                spec.loader.exec_module(guide)
+                cases = {name: case for name, case in vars(guide).items() if name.startswith("Test")}
+                self.assertEqual(set(cases), {"TestMutex", "TestTally"})
+                for name, case in cases.items():
+                    with self.subTest(name):
+                        self.assertTrue(passes(case))
+
     def test_one_line_makes_a_test_case(self) -> None:
-        case = machine(load("hour_clock").hour_clock_model).TestCase
-        case.settings = QUICK
-        result = unittest.TextTestRunner(stream=io.StringIO()).run(unittest.defaultTestLoader.loadTestsFromTestCase(case))
-        self.assertTrue(result.wasSuccessful() and result.testsRun == 1)
+        self.assertTrue(passes(machine(load("hour_clock").hour_clock_model).TestCase))
 
 
 class PlantedBugs(unittest.TestCase):

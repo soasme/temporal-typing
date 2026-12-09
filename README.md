@@ -24,11 +24,18 @@ sits on the code it specifies, so the two cannot drift apart unnoticed.
 - **One checker for every language.** Each language's front-end writes the
   models as a [Temporal IR](docs/ir.md) document; a checker of the IR, such
   as [Tanny](https://github.com/soasme/tanny), checks them all.
+- **Property tests.** In Python, `machine(model).TestCase` from
+  `temporal_typing.testing` runs the specification's own code as a
+  [Hypothesis](https://hypothesis.works) state machine, past the model's
+  bounds and on code a checker refuses, and checks every step against the
+  clauses. It samples behaviours where a checker covers every state, and
+  does not check liveness ([guide §10](docs/guide.md#10-property-tests)).
 
 ## Installation
 
 ```sh
 pip install temporal-typing        # Python 3.10 or later, no dependencies
+pip install 'temporal-typing[testing]'  # and Hypothesis, for property tests
 npm install temporal-typing        # TypeScript 5 or later, Node 22 or later
 ```
 

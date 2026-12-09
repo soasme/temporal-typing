@@ -45,7 +45,11 @@ class Docs(unittest.TestCase):
                 os.chdir(ROOT)  # the documents name files as paths from the repository's root
                 try:
                     for body in blocks(path, "python"):
-                        exec(compile(body, str(path), "exec", flags=LAZY, dont_inherit=True), module.__dict__)
+                        try:
+                            exec(compile(body, str(path), "exec", flags=LAZY, dont_inherit=True), module.__dict__)
+                        except ImportError as e:
+                            if e.name != "hypothesis":  # the testing extra, not installed without the dev dependencies
+                                raise
                 finally:
                     os.chdir(cwd)
                     del sys.modules[module.__name__]
