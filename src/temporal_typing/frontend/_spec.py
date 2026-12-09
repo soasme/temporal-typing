@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING
@@ -17,6 +18,8 @@ from ._vocab import CLAUSES, Level
 
 if TYPE_CHECKING:
     from ._scan import Scanner
+
+OPAQUE_ON_METHOD = "Opaque marks a module-level function's return type, not a method's"
 
 
 @dataclass
@@ -181,11 +184,17 @@ class SpecBuild:
             elif m.is_property or pure:
                 kinds[name] = "property" if m.is_property else "operator"
                 for n, call, cmod in metas:
-                    s.error(cmod, call, "misplaced-clause", f"{n} belongs to an action; {name} is Pure")
+                    s.error(
+                        cmod,
+                        call,
+                        "misplaced-clause",
+                        OPAQUE_ON_METHOD if n == "Opaque" else f"{n} belongs to an action; {name} is Pure",
+                    )
             else:
                 kinds[name] = "method"
                 for n, call, cmod in metas:
-                    s.error(cmod, call, "misplaced-clause", f"{n} without Action: mark {name} as an action with Action(...)")
+                    message = f"{n} without Action: mark {name} as an action with Action(...)"
+                    s.error(cmod, call, "misplaced-clause", OPAQUE_ON_METHOD if n == "Opaque" else message)
             self.members.arities[name] = arity(m.node, method=True)
         for name, kind in kinds.items():
             if kind != "refinement":
@@ -193,7 +202,7 @@ class SpecBuild:
 
         actions: dict[str, ir.Action] = {}
         operators: dict[str, ir.Operator] = {}
-        facts_of: dict[str, tuple[set[str], set[str]]] = {}
+        facts_of: dict[str, BodyFacts] = {}
         for name, chain in merged.items():
             role = kinds.get(name)
             m, mod = chain[-1]
@@ -204,37 +213,40 @@ class SpecBuild:
             elif role in ("operator", "property"):
                 params = s.types.params(mod, m.node, skip_receiver=True)
                 if not is_ellipsis_body(m.node.body):
-                    facts = self.method_body(mod, m.node, f"the Pure operator {name}", writes=False)
-                    facts_of[name] = (facts.writes, facts.calls)
+                    facts_of[name] = self.method_body(mod, m.node, f"the Pure operator {name}", writes=False)
                 returns = m.annotation.type
                 if returns is not None:
                     s.checker.wheres(returns, f"{name}'s result")
                 operators[name] = ir.Operator(name, tuple(params), returns, m.node, m.is_property, True, mod.at(m.node), mod.name)
         # Helpers an action or operator calls are checked as bodies too.
-        pending = {c for _, calls in facts_of.values() for c in calls if kinds.get(c) == "method"}
+        pending = {c for facts in facts_of.values() for c in facts.calls if kinds.get(c) == "method"}
         while pending:
             name = pending.pop()
             if name in facts_of:
                 continue
             m, mod = merged[name][-1]
             params = s.types.params(mod, m.node, skip_receiver=True)
-            facts = self.method_body(mod, m.node, f"the method {name}", writes=True)
-            facts_of[name] = (facts.writes, facts.calls)
+            facts = facts_of[name] = self.method_body(mod, m.node, f"the method {name}", writes=True)
             operators[name] = ir.Operator(
                 name, tuple(params), m.annotation.type, m.node, m.is_property, False, mod.at(m.node), mod.name
             )
             pending |= {c for c in facts.calls if kinds.get(c) == "method" and c not in facts_of}
         self.check_calls(kinds, facts_of)
-        writes = self.transitive_writes(facts_of)
+        writes = self.transitive(facts_of, lambda f: f.writes)
+        opaque = self.transitive(facts_of, lambda f: set(f.opaque))
+        opaque_defs = {q: d for f in facts_of.values() for q, d in f.opaque.items()}
         for name, op in list(operators.items()):
+            m, mod = merged[name][-1]
             if op.is_pure and writes.get(name):
-                m, mod = merged[name][-1]
                 s.error(
                     mod,
                     m.node,
                     "bad-write",
                     f"the Pure operator {name} writes {', '.join(sorted(writes[name]))}, through what it calls",
                 )
+            if op.is_pure and opaque.get(name):
+                called = ", ".join(sorted(q.rpartition(".")[2] for q in opaque[name]))
+                s.error(mod, m.node, "unsupported", f"the Pure operator {name} calls the opaque {called}, through what it calls")
         for name, action in list(actions.items()):
             primed = self.primed_of[name]
             frame: tuple[str, ...]
@@ -245,13 +257,12 @@ class SpecBuild:
                 frame = tuple(v for v, f in self.variables.items() if v in written or (f.role == "ghost" and v in primed))
             else:
                 frame = tuple(v for v in self.variables if v in primed)
-            actions[name] = replace(action, frame=frame)
+            contracts = (s.contract(opaque_defs[q]) for q in sorted(opaque.get(name, ())))
+            actions[name] = replace(action, frame=frame, opaque_calls=tuple(c for c in contracts if c is not None))
         self.unannotated(kinds, merged)
         return actions, operators
 
-    def action(
-        self, name: str, chain: list[tuple[RawMethod, Module]], facts_of: dict[str, tuple[set[str], set[str]]]
-    ) -> ir.Action | None:
+    def action(self, name: str, chain: list[tuple[RawMethod, Module]], facts_of: dict[str, BodyFacts]) -> ir.Action | None:
         s = self.s
         m, mod = chain[-1]
         fn = m.node
@@ -279,6 +290,9 @@ class SpecBuild:
             for kind, call in raw.annotation.meta:
                 if kind in CLAUSES:
                     s.error(rmod, call, "misplaced-clause", f"{kind} is a class clause; it goes in @spec")
+                    continue
+                if kind == "Opaque":
+                    s.error(rmod, call, "misplaced-clause", OPAQUE_ON_METHOD)
                     continue
                 if kind == "Modifies":
                     if modifies is not None:
@@ -317,8 +331,7 @@ class SpecBuild:
         body_owner = next(((raw, rmod) for raw, rmod in reversed(chain) if not is_ellipsis_body(raw.node.body)), None)
         if body_owner is not None:
             braw, bmod = body_owner
-            facts = self.method_body(bmod, braw.node, f"the body of {name}", writes=True)
-            facts_of[name] = (facts.writes, facts.calls)
+            facts_of[name] = self.method_body(bmod, braw.node, f"the body of {name}", writes=True)
             body = tuple(braw.node.body)
         elif predicate is None:
             s.error(
@@ -377,11 +390,11 @@ class SpecBuild:
                                 out |= set(self.variables)  # an operator may read any variable
         return out
 
-    def check_calls(self, kinds: dict[str, MemberKind], facts_of: dict[str, tuple[set[str], set[str]]]) -> None:
+    def check_calls(self, kinds: dict[str, MemberKind], facts_of: dict[str, BodyFacts]) -> None:
         """Actions and helpers calling each other in a cycle cannot be inlined."""
         graph = {
-            n: {c for c in calls if kinds.get(c) in ("action", "method")}
-            for n, (_, calls) in facts_of.items()
+            n: {c for c in facts.calls if kinds.get(c) in ("action", "method")}
+            for n, facts in facts_of.items()
             if kinds.get(n) in ("action", "method")
         }
         state: dict[str, int] = {}
@@ -403,23 +416,24 @@ class SpecBuild:
             if n not in state:
                 visit(n, [n])
 
-    def transitive_writes(self, facts_of: dict[str, tuple[set[str], set[str]]]) -> dict[str, set[str]]:
+    @staticmethod
+    def transitive(facts_of: dict[str, BodyFacts], of: Callable[[BodyFacts], set[str]]) -> dict[str, set[str]]:
+        """What ``of`` gives of each body and of every method it calls, directly or not."""
         out: dict[str, set[str]] = {}
 
-        def writes(n: str, seen: frozenset[str]) -> set[str]:
+        def reach(n: str, seen: frozenset[str]) -> set[str]:
             if n in out:
                 return out[n]
             if n not in facts_of or n in seen:
                 return set()
-            w, calls = facts_of[n]
-            total = set(w)
-            for c in calls:
-                total |= writes(c, seen | {n})
+            total = set(of(facts_of[n]))
+            for c in facts_of[n].calls:
+                total |= reach(c, seen | {n})
             out[n] = total
             return total
 
         for n in facts_of:
-            writes(n, frozenset())
+            reach(n, frozenset())
         return out
 
     def unannotated(self, kinds: dict[str, MemberKind], merged: dict[str, list[tuple[RawMethod, Module]]]) -> None:

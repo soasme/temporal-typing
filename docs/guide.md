@@ -242,6 +242,59 @@ the postconditions (`FAIL contract clamp`): the domain lacks what the
 function returns. A call in a predicate, an operator or another function
 runs the body, so a predicate means one thing.
 
+Some code no checker can read: a parser, I/O, a library. Mark such a
+function opaque, and its contract stands for it in every model, without
+its body being read or its contract checked:
+
+```python
+import json
+
+from temporal_typing import Opaque
+
+
+def read_count(text: str) -> Annotated[int, Opaque(), Ensures(lambda result: result >= 0)]:
+    return max(0, int(json.loads(text)["count"]))
+
+
+@spec()
+@dataclass
+class Loader:
+    count: State[int] = 0
+
+    def load(self) -> Annotated[None, Action()]:
+        self.count = read_count('{"count": 2}')
+
+
+loader_model = Model(Loader, domains={int: range(3)})
+```
+
+```ts
+export const readCount = contract(
+  { ensures: [(result: number, _text: string) => result >= 0], opaque: true },
+  function readCount(text: string): number {
+    return Math.max(0, Number(JSON.parse(text).count));
+  },
+);
+
+@spec()
+export class Loader {
+  count: State<number> = 0;
+
+  @action()
+  load(): void {
+    this.count = readCount('{"count": 2}');
+  }
+}
+
+export const loaderModel = new Model(Loader, { domains: { number: range(0, 3) } });
+```
+
+The contract is trusted: that the function returns, satisfies its
+postconditions, and changes neither its arguments nor any state. Every
+verdict of a model whose actions call one names it as trusted, so what a
+PASS rests on is in plain sight. Only an action's body calls an opaque
+function. When the program runs, its body runs as any other.
+
 ## 6. Fairness and liveness
 
 A property is a temporal formula. A fairness clause is what the system may

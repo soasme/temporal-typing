@@ -236,6 +236,8 @@ class Action:
 
     ``body`` is ``None`` when the method's body is ``...``. ``frame`` is the
     variables the action may change, by semantics.md §5's rule.
+    ``opaque_calls`` are the opaque functions its body calls, directly or
+    through the methods it calls.
     """
 
     name: str
@@ -250,6 +252,7 @@ class Action:
     node: ast.FunctionDef
     location: Location
     module: str
+    opaque_calls: tuple[Contract, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -299,7 +302,10 @@ class Spec:
 
 @dataclass(frozen=True)
 class Contract:
-    """A module-level function with ``Requires`` or ``Ensures``."""
+    """A module-level function with ``Requires``, ``Ensures`` or ``Opaque``.
+
+    An ``opaque`` one's body is not read: its contract is trusted.
+    """
 
     name: str
     qualname: str
@@ -310,6 +316,7 @@ class Contract:
     ensures: tuple[Predicate, ...]
     node: ast.FunctionDef
     location: Location
+    opaque: bool = False
 
 
 @dataclass(frozen=True)

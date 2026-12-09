@@ -120,10 +120,11 @@ class Scope:
 
 @dataclass
 class BodyFacts:
-    """What a body does: the state it writes and the methods it calls."""
+    """What a body does: the state it writes, the methods it calls, and the opaque functions, by qualified name."""
 
     writes: set[str] = field(default_factory=set)
     calls: set[str] = field(default_factory=set)
+    opaque: dict[str, Def] = field(default_factory=dict)
 
 
 class Checker:
@@ -466,7 +467,14 @@ class Checker:
             if a.vararg or a.kwarg or a.kwonlyargs:
                 self.report.add(b.module.at(b.node), "unsupported", f"{b.name} takes plain parameters only")
             self._arity(scope, node, b.name, *arity(b.node, method=False))
-            self.function(b)
+            if not self.opaque(b):
+                self.function(b)
+            elif facts is not None and scope.writes:
+                facts.opaque[b.qualname] = b
+            else:
+                self.error(
+                    scope, node, "unsupported", f"{b.name} is opaque: an opaque function is called only from an action's body"
+                )
             return self._args(scope, node, facts)
         if isinstance(func, ast.Attribute) and b is None:
             if func.attr in MUTATORS:
@@ -592,6 +600,13 @@ class Checker:
         )
 
     # -- bodies -----------------------------------------------------------
+
+    def opaque(self, d: Def) -> bool:
+        """Whether the function ``d`` is marked ``Opaque()``, so that its body is not read."""
+        returns = d.node.returns if isinstance(d.node, ast.FunctionDef) else None
+        return returns is not None and any(
+            isinstance(n, ast.Call) and self.loader.resolve(d.module, n.func) == Lib("Opaque") for n in ast.walk(returns)
+        )
 
     def function(self, d: Def) -> None:
         """Check a module-level function's body, once: a contract's, or one a predicate or body calls."""

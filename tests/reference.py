@@ -541,6 +541,8 @@ class Checker:
 
     def check(self) -> Result:
         for c in self.m.by_contract:
+            if c.contract.opaque:
+                continue  # trusted, not checked
             r = check_contract(self.p, c.contract, c.domains)
             if r.verdict != "PASS":
                 return r

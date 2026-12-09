@@ -50,8 +50,11 @@ CLAUSES: Mapping[ClauseKind, Level] = MappingProxyType(
 )
 """The class clauses of ``@spec``, and the level each is about."""
 
-METHOD_CLAUSES = frozenset({"Action", "Requires", "Ensures", "Modifies"})
-"""The clauses of a method, in its return annotation."""
+METHOD_CLAUSES = frozenset({"Action", "Requires", "Ensures", "Modifies", "Opaque"})
+"""The clauses of a method or a function, in its return annotation: ``Opaque`` is a function's only."""
+
+FUNCTION_CLAUSES = frozenset({"Requires", "Ensures", "Opaque"})
+"""The clauses of a module-level function: any of them makes it a contract."""
 
 TYPE_CLAUSES = frozenset({"Where"})
 """The clause of a type, in ``Annotated``."""

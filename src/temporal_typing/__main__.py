@@ -52,8 +52,10 @@ def describe(model: Model) -> str:
             parts.append("bounded by a constraint")
         if model.symmetry:
             parts.append("symmetry of " + ", ".join(model.symmetry))
-    if model.by_contract:
-        parts.append("by contract " + ", ".join(c.contract.name for c in model.by_contract))
+    if named := [c.contract.name for c in model.by_contract if not c.contract.opaque]:
+        parts.append("by contract " + ", ".join(named))
+    if trusted := [c.contract.name for c in model.by_contract if c.contract.opaque]:
+        parts.append("trusts " + ", ".join(trusted))
     for key, values in model.domains.items():
         parts.append(f"{key} in {span(values)}")
     for c in model.by_contract:

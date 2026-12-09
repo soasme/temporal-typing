@@ -33,6 +33,7 @@ A checker reads the Python file itself: `tanny check examples/hour_clock.py`.
 | a method or property returning `Pure[T]` | an operator predicates may call |
 | a method returning `Refines[A]`, whose body returns `Refines(field=...)` | a refinement mapping |
 | a function with `Requires` or `Ensures` in its return type | a function contract |
+| a function with `Opaque()` in its return type | an opaque function: its body is not read, and its contract, trusted, stands for each call from an action's body |
 | `Annotated[T, Where(pred, "name")]` | `T`, narrowed to the values the predicate holds of |
 | `class Proc(ModelValue)`, `Proc("p1")` | a model value of a sort |
 | `Model(Spec, constants=..., domains=...)` | a finite model: `actions`, `invariants`, `properties`, `state_constraint`, `action_constraint`, `check_deadlock`, and `by_contract`, the contracts whose calls in action bodies the check takes by their contract |

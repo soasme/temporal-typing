@@ -95,7 +95,9 @@ action's transition is its predicate. `pass` is a body that changes nothing.
 A contract is a module-level function whose return type carries
 `Requires`, `Ensures` or `Opaque()`. Of an opaque one ([semantics.md
 §7](semantics.md)) a checker reads the signature and the clauses, never
-the body: whatever the body holds is no diagnostic.
+the body: nothing in it is refused as outside §4. The file is still
+Python: a syntax error or a name nothing binds in it is an error, as
+anywhere in the file (§2).
 
 ### Binding predicate parameters
 

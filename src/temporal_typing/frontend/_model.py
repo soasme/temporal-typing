@@ -52,6 +52,9 @@ class ModelBuild:
             if spec is None:
                 self.error(target, "bad-model", f"{b.name} has no Requires or Ensures, so there is nothing to check")
                 return None
+            if spec.opaque:
+                self.error(target, "bad-model", f"{b.name} is opaque: its contract is trusted, so there is nothing to check")
+                return None
         elif isinstance(b, Unresolved):
             self.error(target, "unresolved-import", b.message())
             return None
@@ -97,10 +100,14 @@ class ModelBuild:
         }
         entries = self.entries(kw.get("domains"))
         domains = self.resolve(kw.get("domains"), params, entries)
-        calls = tuple(
+        calls = [
             ir.ContractCall(c, MappingProxyType(self.resolve(kw.get("domains"), self.signature(c), entries)))
             for c in self.contracts(kw.get("by_contract"))
-        )
+        ]
+        trusted = {c.qualname: c for a in actions if a in spec.actions for c in spec.actions[a].opaque_calls}
+        for _, c in sorted(trusted.items()):
+            returns = {"return": (c.returns, f"{c.name}'s result")}
+            calls.append(ir.ContractCall(c, MappingProxyType(self.resolve(kw.get("domains"), returns, entries))))
         self.unused(kw.get("domains"), entries)
         state_constraint = self.constraint(kw.get("state_constraint"), "state_constraint", Level.STATE, spec)
         action_constraint = self.constraint(kw.get("action_constraint"), "action_constraint", Level.ACTION, spec)
@@ -133,7 +140,7 @@ class ModelBuild:
             check_deadlock,
             symmetric,
             dropped,
-            calls,
+            tuple(calls),
         )
 
     def model(
@@ -291,6 +298,12 @@ class ModelBuild:
             c = self.s.contract(b)
             if c is None:
                 self.s.report.add(module.at(e), "bad-model", f"{b.name} has no Requires or Ensures, so it is no contract")
+            elif c.opaque:
+                self.s.report.add(
+                    module.at(e),
+                    "bad-model",
+                    f"{b.name} is opaque: its calls are by its contract already, which is trusted, not checked",
+                )
             elif any(x.qualname == c.qualname for x in out):
                 self.s.report.add(module.at(e), "duplicate-clause", f"by_contract names {b.name} twice")
             else:

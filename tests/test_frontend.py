@@ -354,5 +354,52 @@ class Unpacking(unittest.TestCase):
         self.assertEqual(model(self.PROGRAM, "m").domains["step.k"], (1, 2, 3))
 
 
+class Contracts(unittest.TestCase):
+    PROGRAM = read(
+        """
+        from temporal_typing import Opaque
+
+        def double(x: int) -> Annotated[int, Ensures(lambda x, result: result == 2 * x)]:
+            return 2 * x
+
+        def roll() -> Annotated[int, Opaque(), Ensures(lambda result: result > 0)]:
+            try:
+                return 1
+            except ValueError:
+                return 2
+
+        @spec()
+        @dataclass
+        class S:
+            n: State[int] = 0
+
+            def step(self) -> Annotated[None, Action()]:
+                self.n = double(self.n) % 3
+
+            def jump(self) -> Annotated[None, Action()]:
+                self._set()
+
+            def _set(self) -> None:
+                self.n = roll() % 3
+
+        named = Model(S, domains={int: range(3)}, by_contract=[double])
+        stepping = Model(S, actions=["step"])
+        """
+    )
+
+    def test_by_contract_gives_each_function_its_domains(self) -> None:
+        self.assertEqual(self.PROGRAM.diagnostics, ())
+        calls = model(self.PROGRAM, "named").by_contract
+        self.assertEqual([(c.contract.name, c.contract.opaque) for c in calls], [("double", False), ("roll", True)])
+        self.assertEqual(dict(calls[0].domains), {"x": (0, 1, 2), "return": (0, 1, 2)})
+        self.assertEqual(dict(calls[1].domains), {"return": (0, 1, 2)})
+
+    def test_an_action_calls_an_opaque_function_through_the_methods_it_calls(self) -> None:
+        s = spec(self.PROGRAM, "S")
+        self.assertEqual([c.name for c in s.actions["jump"].opaque_calls], ["roll"])
+        self.assertEqual(s.actions["step"].opaque_calls, ())
+        self.assertEqual(model(self.PROGRAM, "stepping").by_contract, ())
+
+
 if __name__ == "__main__":
     unittest.main()

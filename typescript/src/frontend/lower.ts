@@ -34,6 +34,8 @@ export interface Scope {
   result?: ts.Symbol;
   /** Inside `enabled` or a fairness primitive: an action may be named. */
   step?: boolean;
+  /** An action's body: where an opaque function may be called. */
+  action?: boolean;
 }
 
 /** Calls a body or predicate makes to a function of the program, or to a contract: its qualified name. */
@@ -329,6 +331,8 @@ export class Lower {
       const fn = target === undefined || ts.isFunctionDeclaration(target) ? target : this.contractOf(target);
       if (target !== undefined && fn !== undefined) {
         if (fn.parameters.length !== args.length) refuse("bad-arity", node, `${callee.text} takes ${fn.parameters.length} arguments`);
+        if (ts.isVariableDeclaration(target) && this.isOpaque(target) && sc.action !== true)
+          refuse("unsupported", node, `${callee.text} is opaque: an opaque function is called only from an action's body`);
         return { k: "apply", function: this.functions(target, node), args: args.map((a) => this.expr(a, sc)) };
       }
     }
@@ -341,6 +345,13 @@ export class Lower {
     if (init === undefined || !ts.isCallExpression(init) || this.p.library(init.expression) !== "contract") return undefined;
     const fn = init.arguments[1];
     return fn !== undefined && (ts.isFunctionExpression(fn) || ts.isArrowFunction(fn)) ? fn : undefined;
+  }
+
+  /** Whether a contract's clauses say `opaque: true`. */
+  isOpaque(decl: ts.VariableDeclaration): boolean {
+    const clauses = decl.initializer !== undefined && ts.isCallExpression(decl.initializer) ? decl.initializer.arguments[0] : undefined;
+    if (clauses === undefined || !ts.isObjectLiteralExpression(clauses)) return false;
+    return clauses.properties.some((p) => ts.isPropertyAssignment(p) && p.name.getText() === "opaque" && p.initializer.kind === ts.SyntaxKind.TrueKeyword);
   }
 
   /** `s.a(args)` in `enabled` or a fairness primitive: the action and its arguments. */

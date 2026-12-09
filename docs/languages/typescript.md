@@ -41,6 +41,7 @@ PASS typescript/examples/hour_clock.ts::hourClockModel  12 states
 | a method or getter returning `Pure<T>` | an operator predicates may call |
 | `@refines(Target)` on a method returning an object | a refinement mapping |
 | `contract({ requires, ensures }, function f() {...})` | a function contract |
+| `contract({ requires, ensures, opaque: true }, function f() {...})` | an opaque function: its body is not read, and its contract, trusted, stands for each call from an action's body |
 | `Where<T, typeof p>` | `T`, narrowed to the values `p` holds of |
 | `ModelValue<"Proc">`, `modelValue<Proc>("p1")` | a model value of a sort |
 | `new Model(Spec, { constants, domains, ... })` | a finite model: `actions`, `invariants`, `properties`, `stateConstraint`, `actionConstraint`, `checkDeadlock`, and `byContract`, the contracts whose calls in action bodies the check takes by their contract |

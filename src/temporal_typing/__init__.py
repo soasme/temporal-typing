@@ -11,6 +11,7 @@ them from source (see ``docs/checker.md`` and ``temporal_typing.frontend``).
   ``Invariant``, ``ActionInvariant``, ``Property``, ``Fairness``, ``Cover``.
 - Method clauses, in the return annotation: ``Action``, ``Requires``,
   ``Ensures``, ``Modifies``; and ``Refines`` for a refinement mapping.
+  ``Opaque`` marks a function whose trusted contract stands for its body.
 - Expression primitives: ``prime``, ``unchanged``, ``enabled``, ``implies``,
   ``choose``, ``always``, ``eventually``, ``leads_to``, ``weak_fairness``,
   ``strong_fairness``.
@@ -164,6 +165,17 @@ class Action:
         if self.description is not None:
             args.append(f"description={self.description!r}")
         return f"Action({', '.join(args)})"
+
+
+@dataclass(frozen=True)
+class Opaque:
+    """On a function's return type: a checker does not read its body, and trusts its contract.
+
+    ``def parse(text: str) -> Annotated[int, Opaque(), Ensures(lambda result: result >= 0)]``
+    may hold anything; a call from an action's body gives any value of the
+    return type's domain its ``Ensures`` allow. When the program runs, the
+    body runs.
+    """
 
 
 @dataclass(frozen=True, init=False)
@@ -452,6 +464,7 @@ __all__ = [
     "Model",
     "ModelValue",
     "Modifies",
+    "Opaque",
     "Property",
     "Pure",
     "Refines",

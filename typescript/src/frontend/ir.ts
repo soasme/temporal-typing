@@ -158,7 +158,10 @@ export interface Function {
   return_wheres: Where[];
   requires: Pred[];
   ensures: Pred[];
-  body: Stmt[];
+  /** null for an opaque function, whose body is not read */
+  body: Stmt[] | null;
+  /** an opaque function's: its contract is trusted; absent otherwise */
+  opaque?: true;
   at: At;
 }
 

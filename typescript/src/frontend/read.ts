@@ -447,7 +447,7 @@ export class Reader {
       if (new Set(modifies).size !== modifies.length) refuse("duplicate-clause", mods[0].call, "@modifies names a variable twice");
     }
     const returns = this.returnType(returnType);
-    const body = block === null ? null : this.lower.body(block, this.bodyScope(shape, parameters, params), true);
+    const body = block === null ? null : this.lower.body(block, { ...this.bodyScope(shape, parameters, params), action: true }, true);
     // an override keeps its base's clauses
     if (base !== undefined) {
       if (base.params.length !== params.length) refuse("bad-binding", m, `${name} overrides an action with other parameters`);
@@ -638,7 +638,12 @@ export class Reader {
         if (s !== undefined) sc.params.set(s, (params[i] as ir.Param).name);
       });
       const t = this.p.checker.getTypeFromTypeNode(fn.type);
-      const body = ts.isBlock(fn.body) ? this.lower.body(fn.body, sc, false) : [{ k: "return" as const, value: this.lower.expr(fn.body, sc) }];
+      const opaque = clauses.properties.find((p) => p.name?.getText() === "opaque");
+      if (opaque !== undefined && !(ts.isPropertyAssignment(opaque) && [ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword].includes(opaque.initializer.kind)))
+        refuse("bad-clause", opaque, "opaque is true or false");
+      const isOpaque = this.lower.isOpaque(d);
+      // an opaque function's body is not read
+      const body = isOpaque ? null : ts.isBlock(fn.body) ? this.lower.body(fn.body, sc, false) : [{ k: "return" as const, value: this.lower.expr(fn.body, sc) }];
       const f: ir.Function = {
         name,
         qualname,
@@ -650,6 +655,7 @@ export class Reader {
         body,
         at: this.p.at(d.name),
       };
+      if (isOpaque) f.opaque = true;
       this.functions.set(d, f);
       this.fnList.push(f);
     } catch (e) {
@@ -787,6 +793,9 @@ export class Reader {
           ["return", this.domain(f.returns, fn.type, domains, used, fn.type ?? call)],
         ],
       }));
+      // each opaque function the model's actions call, which it trusts
+      for (const { f, fn } of this.opaqueCalls(spec.actions.filter((a) => m.actions.includes(a.name))))
+        calls.push({ function: f.qualname, domains: [["return", this.domain(f.returns, fn.type, domains, used, fn.type ?? call)]] });
       if (calls.length > 0) m.by_contract = calls;
       const constraint = (key: "stateConstraint" | "actionConstraint", level: "state_constraint" | "action_constraint"): Pred | null => {
         const e = opts.get(key);
@@ -807,6 +816,7 @@ export class Reader {
       this.depend(qualname);
       const f = this.fnList.find((x) => x.qualname === qualname);
       if (f === undefined) return;
+      if (f.opaque) refuse("bad-model", target, `${f.name} is opaque: its contract is trusted, so there is nothing to check`);
       const fnNode = decl.initializer.arguments[1];
       for (const key of opts.keys()) if (key !== "domains") refuse("bad-model", opts.get(key) as ts.Node, `a contract's model takes domains only, not ${key}`);
       f.params.forEach((p, i) => {
@@ -821,6 +831,25 @@ export class Reader {
     }
   }
 
+  /** The opaque functions the actions' bodies apply, by qualified name, with the function each declares. */
+  private opaqueCalls(actions: ir.Action[]): { f: ir.Function; fn: ts.FunctionExpression | ts.ArrowFunction }[] {
+    const applied = new Set<string>();
+    const visit = (x: unknown): void => {
+      if (Array.isArray(x)) return x.forEach(visit);
+      if (typeof x !== "object" || x === null) return;
+      const o = x as Record<string, unknown>;
+      if (o.k === "apply" && typeof o.function === "string") applied.add(o.function);
+      Object.values(o).forEach(visit);
+    };
+    visit(actions.map((a) => a.body));
+    const out: { f: ir.Function; fn: ts.FunctionExpression | ts.ArrowFunction }[] = [];
+    for (const [decl, f] of this.functions) {
+      const fn = ts.isVariableDeclaration(decl) ? this.lower.contractOf(decl) : undefined;
+      if (f?.opaque && fn !== undefined && applied.has(f.qualname)) out.push({ f, fn });
+    }
+    return out.sort((a, b) => (a.f.qualname < b.f.qualname ? -1 : 1));
+  }
+
   /** The contracts `byContract` names, each once, with the function each declares. */
   private byContract(node: ts.Expression | undefined): { f: ir.Function; fn: ts.FunctionExpression | ts.ArrowFunction }[] {
     if (node === undefined) return [];
@@ -833,6 +862,7 @@ export class Reader {
       const qualname = this.fn(decl, e);
       const f = this.fnList.find((x) => x.qualname === qualname);
       if (f === undefined) continue; // refused, with its diagnostics
+      if (f.opaque) refuse("bad-model", e, `${f.name} is opaque: its calls are by its contract already, which is trusted, not checked`);
       if (f.requires.length + f.ensures.length === 0) refuse("bad-model", e, `${f.name} has no requires or ensures, so it is no contract`);
       if (out.some((x) => x.f === f)) refuse("duplicate-clause", e, `byContract names ${f.name} twice`);
       out.push({ f, fn });

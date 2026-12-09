@@ -449,6 +449,37 @@ function dec(n: number): number { return n - 1; }
     refused(read(`${spec}\nexport const m = new Model(inc, { domains: { number: [0, 1] }, byContract: [inc] });`), "bad-model");
   });
 
+  it("an opaque contract's body is not read, and a model of one is refused", () => {
+    const doc = read(`export const roll = contract({ ensures: [(r: number) => 1 <= r && r <= 6], opaque: true }, function roll(): number { try { return Math.random(); } finally { } });
+@spec() class S { x: State<number> = 0; @action() step(): void { this.x = roll(); } }
+export const m = new Model(S, { domains: { number: [1, 2] } });`);
+    assert.deepEqual(doc.diagnostics, []);
+    assert.equal(doc.functions[0]?.body, null);
+    assert.equal(doc.functions[0]?.opaque, true);
+    assert.deepEqual(doc.models[0]?.by_contract, [{ function: "m.roll", domains: [["return", [1, 2]]] }]);
+    const opaque = `export const roll = contract({ ensures: [(r: number) => r > 0], opaque: true }, function roll(): number { return 1; });`;
+    refused(read(`${opaque}\nexport const m = new Model(roll);`), "bad-model", "opaque");
+    refused(read(`${opaque}\nexport const m = new Model(roll, { domains: { number: [1] } });`), "bad-model", "opaque");
+    refused(read(`export const roll = contract({ opaque: 1 }, function roll(): number { return 1; });`), "bad-clause");
+  });
+
+  it("an opaque function is called only from an action's body", () => {
+    const opaque = `export const roll = contract({ ensures: [(r: number) => r > 0], opaque: true }, function roll(): number { return 1; });`;
+    refused(read(`${opaque}
+@spec({ i: invariant((s: S) => s.x !== roll()) }) class S { x: State<number> = 0; @action() step(): void { this.x = 1; } }
+export const m = new Model(S);`), "unsupported", "opaque");
+    refused(read(`${opaque}
+@spec() class S { x: State<number> = 0; get r(): Pure<number> { return roll(); } @action() step(): void { this.x = 1; } }
+export const m = new Model(S);`), "unsupported", "opaque");
+    refused(read(`${opaque}
+function twice(): number { return roll() * 2; }
+@spec() class S { x: State<number> = 0; @action() step(): void { this.x = twice(); } }
+export const m = new Model(S);`), "unsupported", "opaque");
+    refused(read(`${opaque}
+@spec() class S { x: State<number> = 0; @action() step(): void { this.x = 1; } }
+export const m = new Model(S, { domains: { number: [1] }, byContract: [roll] });`), "bad-model", "opaque");
+  });
+
   it("a throw in a function is refused", () => {
     refused(read(`function f(n: number): number { if (n < 0) throw new Error(); return n; }
 @spec() class S { x: State<number> = 0; @action() step(): void { this.x = f(this.x); } }

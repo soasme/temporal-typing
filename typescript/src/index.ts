@@ -116,11 +116,16 @@ export function refines<A>(target: abstract new (...args: never[]) => A): <S>(
   return () => {};
 }
 
-/** A function, with its contract: checked on its own for every argument a model gives. */
+/**
+ * A function, with its contract: checked on its own for every argument a model gives.
+ * With `opaque: true`, a checker does not read its body and trusts the contract,
+ * which stands for each call from an action's body.
+ */
 export function contract<A extends unknown[], R>(
   clauses: {
     readonly requires?: readonly ((...args: A) => boolean)[];
     readonly ensures?: readonly ((result: R, ...args: A) => boolean)[];
+    readonly opaque?: boolean;
   },
   fn: (...args: A) => R,
 ): (...args: A) => R {
