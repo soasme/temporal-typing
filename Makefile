@@ -82,10 +82,11 @@ bench:
 bench-check:
 	$(PY) bench/frontend.py --check
 
-# TLA+ tools 1.8.0, pinned by checksum; Java from JAVA
+# TLA+ tools 1.7.4, pinned by checksum: a release, as v1.8.0 is a prerelease
+# whose jar is rebuilt in place, which the checksum then refuses; Java from JAVA
 TLA_JAR := build/tla2tools.jar
-TLA_URL := https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
-TLA_SHA256 := df7cef5d37bcca879817424c001696e07fd094d68a72690449af3045fd972469
+TLA_URL := https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+TLA_SHA256 := 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 JAVA ?= java
 
 # the TLA+ models of the semantics, and the bugs planted in them and in tests/reference.py
