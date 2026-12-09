@@ -250,7 +250,7 @@ contract's clauses.
 
 | Python | TypeScript |
 | --- | --- |
-| `def parse(text: str) -> Annotated[int, Opaque(), Ensures(lambda result: result >= 0)]` | `contract({ ensures: [(result: number) => result >= 0], opaque: true }, function parse(text: string): number {...})` |
+| `def parse(text: str) -> Annotated[int, Opaque(), Ensures(lambda result: result >= 0)]` | `contract({ ensures: [(result: number, _text: string) => result >= 0], opaque: true }, function parse(text: string): number {...})` |
 
 Its body may be anything, inside the part of the language a checker reads
 or not: I/O, a library, a parser. What stands for it is its contract,
