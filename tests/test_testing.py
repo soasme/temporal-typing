@@ -236,6 +236,20 @@ class Raising(unittest.TestCase):
         self.assertTrue(taken)
         self.assertNotIn(2, taken)
 
+    def test_a_raise_after_a_change_is_a_failure(self) -> None:
+        class Bug(Counter):
+            def bump(self, n: Any) -> Any:
+                self.x += n
+                if n == 2:
+                    raise ValueError("no twos")
+                return self.x
+
+        with self.assertRaises(AssertionError) as raised:
+            run(replace(counter, spec=Bug))
+        message = str(raised.exception)
+        self.assertTrue(message.startswith("a refused call changed x: bump raised ValueError: no twos at line"), message)
+        self.assertIn("in bump(n=2)\n  before: x=0, y=0", message)
+
 
 class BeyondTheModel(unittest.TestCase):
     def test_wider_domains_reach_a_bug_the_model_cannot(self) -> None:

@@ -9,7 +9,7 @@ and checks each step as docs/semantics.md says: the initial state satisfies
 ``Init``, and after every step each ``Invariant``, each variable's ``Where``,
 the action's predicate, ``Ensures``, ``Modifies`` and the result's ``Where``,
 and each ``ActionInvariant``. A ``raise`` in a body means the step is not
-taken. It samples behaviours, so a pass is no proof; ``Property`` and
+taken, and the body must not have changed the state before it. It samples behaviours, so a pass is no proof; ``Property`` and
 ``Fairness`` are about whole behaviours and are not checked.
 
 It needs Hypothesis: ``pip install 'temporal-typing[testing]'``.

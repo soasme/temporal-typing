@@ -479,8 +479,20 @@ class Spec(_Reader):
         return post, result
 
     def take(self, pre: Any, post: Any, action: _Action, args: Mapping[str, Any], body: Callable[[], Any]) -> Any:
-        """The result of ``body``, ``action``'s body run on ``post``, the state ``pre`` or a copy of it."""
-        result = run(action.name, body)
+        """The result of ``body``, ``action``'s body run on ``post``, the state ``pre`` or a copy of it.
+
+        A ``raise`` refuses the call, and a refused call takes no step: one
+        that changed a variable first, which Python keeps, is a failure.
+        """
+        try:
+            result = run(action.name, body)
+        except _Refused as refused:
+            changed = next((v for v in self.variables if _value(post, v) != _value(pre, v)), None)
+            if changed:
+                raise _Failure(
+                    f"a refused call changed {changed}: {action.name} raised {_error(refused.error)}"
+                ) from refused.error
+            raise
         if action.predicate:  # a ghost the body does not write takes the value the predicate gives it
             for v, value in action.predicate.assigns(pre, args).items():
                 if _role(self.variables.get(v)) is Role.GHOST and _value(post, v) == _value(pre, v):

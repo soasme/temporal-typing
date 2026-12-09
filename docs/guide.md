@@ -665,7 +665,7 @@ Each step is checked as [semantics.md](semantics.md) says:
 | `Assume`, a constant's `Where` | hold of the constants |
 | `Invariant`, a variable's `Where` | hold in the initial state and after every step |
 | `Requires`, a parameter's `Where` | the action is taken only where they hold |
-| a body | is the step; a `raise` means no step is taken, and any other error or a failed `assert` is a failure |
+| a body | is the step; a `raise` means no step is taken, and is a failure if the body changed the state first, which Python keeps; any other error or a failed `assert` is a failure |
 | an action's predicate | with a body, holds of every step; with none, is the step, from its conjuncts `prime(s.x) == e` |
 | `Ensures`, the result's `Where`, `Modifies` | hold of every step |
 | `ActionInvariant` | holds of every step that changes the state |
