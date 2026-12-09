@@ -66,7 +66,7 @@ calls (**enforced**: no module-level mutable state in `frontend/`).
 | Concept | Source | Derived or checked against it |
 |---|---|---|
 | Library names | `temporal_typing.__all__` | `_vocab` classifies every one exactly once (**enforced**) |
-| Diagnostic codes | `ir.Code` | every `Report.add` call (mypy), checker.md §9's table and the conformance fixtures (**enforced**) |
+| Diagnostic codes | `ir.Code` | every `Report.add` call (ty), checker.md §9's table and the conformance fixtures (**enforced**) |
 | A clause's or primitive's level | `_vocab` | `_spec`, `_subset` |
 | `Model`'s fields | `temporal_typing.Model` | `_vocab.MODEL_FIELDS` (**enforced**) |
 | Methods that change a value in place | `_subset.MUTATORS` | `_subset.fields_written`, which `_spec` reads frames from |

@@ -29,7 +29,6 @@ dev = [
     { include-group = "docs" },
     "coverage>=7.16.2",
     "manyan==0.21.0",
-    "mypy>=2.4.1",
     "pyright>=1.1.414",
     "ruff>=0.17.6",
     "ty>=1.0.0",
@@ -47,14 +46,6 @@ extend-exclude = ["tests/conformance", "tests/checker"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E501"]
-
-[tool.mypy]
-exclude = ["tests/conformance/", "tests/checker/"]
-
-# Manyan, which make tla runs, ships no types
-[[tool.mypy.overrides]]
-module = ["manyan"]
-ignore_missing_imports = true
 
 [tool.pyright]
 include = ["src"]

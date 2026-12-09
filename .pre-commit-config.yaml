@@ -28,12 +28,6 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
-      - id: mypy
-        name: mypy --strict
-        entry: uv run --quiet mypy --strict src tests examples fuzz bench
-        language: system
-        types: [python]
-        pass_filenames: false
       - id: pyright
         name: pyright
         entry: uv run --quiet pyright src

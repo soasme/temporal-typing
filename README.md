@@ -157,7 +157,7 @@ Issues and pull requests are welcome. The tools come in the `dev` dependency
 group:
 
 ```sh
-make check   # every front-end's tests, the conformance suite, mypy, pyright, ty, ruff, tsc, clippy
+make check   # every front-end's tests, the conformance suite, pyright, ty, ruff, tsc, clippy
 make fuzz    # the front-end against mutated specifications
 make bench   # re-measure docs/benchmark.md
 ```

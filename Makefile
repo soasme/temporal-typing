@@ -9,7 +9,6 @@ test:
 	$(PY) -m unittest discover -s tests
 
 typecheck:
-	uv run --quiet mypy --strict src tests examples fuzz bench
 	uv run --quiet pyright src
 	uv run --quiet ty check --error-on-warning src tests examples fuzz bench scripts
 
