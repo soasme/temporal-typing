@@ -109,6 +109,11 @@ typescript/examples/hour_clock.ts:23: hourClockModel: HourClock; 1 action; invar
 1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
 ```
 
+A counterexample a checker finds, `python -m temporal_typing replay
+report.json` replays on the Python code itself: each step, then the failure.
+It says whether the code reproduces it, or where the code and the checker's
+steps diverge ([guide §9](docs/guide.md#9-checking)).
+
 ## The declarations
 
 | | Python | TypeScript |

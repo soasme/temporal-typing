@@ -6,7 +6,7 @@ checked by `tests/test_architecture.py`; breaking one fails `make check`.
 
 ## The product
 
-Two things, in one distribution:
+Three things, in one distribution:
 
 - **The declarations** (`temporal_typing`): what a user writes on Python
   classes and functions to state a TLA⁺ specification. Passive: importing,
@@ -17,11 +17,16 @@ Two things, in one distribution:
   running them, and gives every checker the same resolved, checked
   declarations, or the diagnostics that make a checker refuse a model.
   Specified by [checker.md](../checker.md).
+- **The replay** (`temporal_typing.replay`, and `python -m temporal_typing
+  replay`): runs the code. It takes a counterexample a checker found,
+  imports the model's module, calls each step's action on the
+  specification's object and compares its state with the checker's.
 
 Checkers (the Manyan one, others) are separate packages that consume the
 front-end's public IR. There is no UI, storage, network, authentication,
-configuration file or environment variable: the inputs are paths, and the
-outputs are a `Program` or the CLI's text and JSON.
+configuration file or environment variable: the inputs are paths and a checker's
+report, and the outputs are a `Program`, replays' outcomes, or the CLI's
+text and JSON.
 
 ## Modules and dependency direction
 
@@ -45,7 +50,8 @@ import, the one back edge allowed ([ADR 0003](adr/0003-builders-and-scanner.md))
 | builders | `frontend/_spec.py`, `_contract.py`, `_model.py` | Building one `Spec`, `Contract`, `Model` from its source. |
 | scanner | `frontend/_scan.py` | Finding units in a module, building each once, in units of the report. |
 | API | `frontend/__init__.py` | `load`, `files`, `Program`. |
-| CLI | `temporal_typing/__main__.py` | Printing a `Program`. Uses the public API only. |
+| replay | `temporal_typing/replay.py` | Replaying a checker's counterexample on the code. Uses the public API only. |
+| CLI | `temporal_typing/__main__.py` | Printing a `Program`, and each replay's outcome. Uses the public API only. |
 
 ## State ownership
 

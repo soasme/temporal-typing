@@ -101,10 +101,11 @@ class Dependencies(unittest.TestCase):
                     else:
                         self.assertLess(rank[name], rank[path.stem])
 
-    def test_the_cli_uses_the_public_api_only(self) -> None:
-        tree = ast.parse((PACKAGE / "__main__.py").read_text(encoding="utf-8"))
-        sources = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level}
-        self.assertEqual(sources, {"frontend"})
+    def test_the_cli_and_the_replay_use_the_public_api_only(self) -> None:
+        for module, public in (("__main__", {"frontend", "replay"}), ("replay", {None, "frontend"})):
+            tree = ast.parse((PACKAGE / f"{module}.py").read_text(encoding="utf-8"))
+            sources = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level}
+            self.assertEqual(sources, public, module)
 
     def test_the_declarations_do_not_know_the_front_end(self) -> None:
         tree = ast.parse((PACKAGE / "__init__.py").read_text(encoding="utf-8"))

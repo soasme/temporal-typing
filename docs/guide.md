@@ -439,6 +439,45 @@ What a checker's result means:
   wrong; the point is that they can no longer differ silently.
 - **ERROR** means nothing was checked, and says why.
 
+A counterexample is the checker's reading of your code. Replay it on the
+code itself before you fix anything: `python -m temporal_typing replay`
+reads the steps of each FAIL in `tanny check --json`'s report, the state
+after each step as [IR values](ir.md), and runs them in Python:
+
+```
+$ tanny check --json examples/die_hard.py > report.json
+$ python -m temporal_typing replay report.json
+NOT CONFIRMED examples/die_hard.py::spec_model  fill_big is not an action with a body: its step is not replayed
+REPRODUCED examples/die_hard.py::impl_model  invariant not_solved is false after step 7
+2 failures: 1 reproduced, 0 diverged, 1 not confirmed
+```
+
+It imports the model's module, makes the specification's object with
+`cls.__new__(cls)`, not `__init__`, and sets its constants to the model's
+and its variables to the first state. It calls each step's action with the
+step's arguments and compares every variable with the checker's after it;
+a ghost variable is the checker's, set before each step and not compared.
+Then it confirms the failure in Python:
+
+| Kind | Confirmed when |
+| --- | --- |
+| `invariant` | the invariant, or the `Where` of the variable it names, is false in the last state |
+| `runtime`, `assertion` | the action raises in the last state with some argument of its domain whose guard holds: an `AssertionError` for an assertion. An exception a `raise` statement raises is a refusal, not a failure |
+| `deadlock` | no action, with any argument of its domain, can take a step in the last state: its guard is false, or its body raises |
+| `property` | an action takes the last state back to the state the loop starts from (the trace's `back to state N`): the loop is taken once. That the property is false on it is the checker's |
+
+Each FAIL is **REPRODUCED**; or **DIVERGED** at a step, with the variable
+and the code's and the checker's values, or with the failure the code does
+not have: the checker's reading of the code, or the specification, is
+wrong, and that is the bug to fix first; or **NOT CONFIRMED**, with why: an
+action with no body, a kind only a checker evaluates (`action-invariant`,
+`refinement`, `conformance`), a predicate that reads `prime` or `enabled`,
+or a FAIL with no steps. The command exits 1 when one diverged, 2 when the
+report cannot be read, and 0 otherwise. `--pytest FILE` writes each
+counterexample replayed as a test that asserts it is REPRODUCED, as the
+Rust front-end's `--playback` does: it passes while the code has the bug,
+and fails once the bug is fixed or the code no longer takes those steps.
+
 ## 10. Type checkers
 
 The declarations are ordinary code of each language, so its type checker
