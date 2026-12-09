@@ -46,7 +46,7 @@ by the task and do not require repeated confirmation.
 * `tests/reference.py` checks a model by running it in CPython; each PASS
   and FAIL the suite states must agree with it (`tests/test_reference.py`).
   A verdict it disagrees with is the suite's mistake, or semantics.md's.
-* `make tla` (Java needed) checks `tests/tla/Semantics.tla`, the verdict
+* `make tla` has Manyan check `tests/tla/Semantics.tla`, the verdict
   semantics.md §5 and §9 give, against the reference's search and the
   reference itself, and that each planted bug is found. A change to how
   the reference or semantics.md reads a verdict changes the model, with a

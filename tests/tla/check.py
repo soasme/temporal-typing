@@ -1,6 +1,8 @@
 """Check the TLA+ models of temporal-typing's semantics, and that they find bugs planted.
 
-    python3 tests/tla/check.py "TLC CMD"
+    python3 tests/tla/check.py [MANYAN]
+
+MANYAN is Manyan's command; without it, the dev environment's manyan package's.
 
 MCSemantics checks Search, the search tests/reference.py runs, against
 Meaning, semantics.md's verdict, on every abstract model of its domains.
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -92,9 +95,9 @@ def stage(directory: Path, replace: tuple[str, str, str] | None = None) -> None:
     subprocess.run([sys.executable, str(HERE / "cases.py"), str(directory)], check=True, capture_output=True, env=env)
 
 
-def run(tlc: list[str], directory: Path, model: str) -> tuple[bool, str]:
+def run(manyan: list[str], directory: Path, model: str) -> tuple[bool, str]:
     done = subprocess.run(
-        [*tlc, "-workers", "auto", "-metadir", str(directory / "tlc"), "-config", f"{model}.cfg", f"{model}.tla"],
+        [*manyan, "-config", f"{model}.cfg", f"{model}.tla"],
         cwd=directory,
         capture_output=True,
         text=True,
@@ -109,15 +112,20 @@ MODELS = ["MCReference", "MCSemantics"]
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("tlc")
+    ap.add_argument("manyan", nargs="?")
     args = ap.parse_args()
-    tlc = args.tlc.split()
+    if args.manyan:
+        manyan = args.manyan.split()
+    else:
+        from manyan import find_manyan_bin
+
+        manyan = [str(find_manyan_bin())]
     bad = 0
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
         stage(d)
         for m in MODELS:
-            ok, out = run(tlc, d, m)
+            ok, out = run(manyan, d, m)
             print(f"{m}: {'ok' if ok else 'FAILS'}")
             if not ok:
                 bad += 1
@@ -128,14 +136,16 @@ def main() -> int:
             stage(d, (file, old, new))
             found = None
             for m in MODELS:
-                ok, out = run(tlc, d, m)
-                if "Parse Error" in out or "Semantic errors" in out:
-                    found = "does not parse"
-                    bad += 1
-                    break
-                if not ok:
+                ok, out = run(manyan, d, m)
+                if ok:
+                    continue
+                # found is an invariant violated, not Manyan failing to read or evaluate the mutant
+                if re.search(r"Invariant \w+ is violated", out):
                     found = f"found by {m}"
-                    break
+                else:
+                    found = f"{m} fails with no invariant violated:\n{out[-1500:]}"
+                    bad += 1
+                break
             if not found:
                 bad += 1
             print(f"mutant {file}: {name}: {found or 'NOT FOUND'}")

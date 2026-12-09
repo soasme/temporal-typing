@@ -82,22 +82,12 @@ bench:
 bench-check:
 	$(PY) bench/frontend.py --check
 
-# TLA+ tools 1.7.4, pinned by checksum: a release, as v1.8.0 is a prerelease
-# whose jar is rebuilt in place, which the checksum then refuses; Java from JAVA
-TLA_JAR := build/tla2tools.jar
-TLA_URL := https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
-TLA_SHA256 := 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
-JAVA ?= java
+# Manyan's command line (defaults to the dev environment's manyan package)
+MANYAN ?=
 
 # the TLA+ models of the semantics, and the bugs planted in them and in tests/reference.py
-tla: $(TLA_JAR)
-	$(PY) tests/tla/check.py "$(JAVA) -XX:+UseParallelGC -cp $(abspath $(TLA_JAR)) tlc2.TLC"
-
-$(TLA_JAR):
-	mkdir -p $(dir $@)
-	curl -fsSL -o $@.tmp $(TLA_URL)
-	echo "$(TLA_SHA256)  $@.tmp" | shasum -a 256 -c -
-	mv $@.tmp $@
+tla:
+	$(PY) tests/tla/check.py $(MANYAN)
 
 # Documentation site deployed to gh-pages (https://temporal-typing.julin.ai)
 DOCS_DIR := build/site
