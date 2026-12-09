@@ -36,8 +36,8 @@ export interface Scope {
   step?: boolean;
 }
 
-/** Calls a body or predicate makes to a function of the program: its qualified name. */
-export type Functions = (decl: ts.FunctionDeclaration, at: ts.Node) => string;
+/** Calls a body or predicate makes to a function of the program, or to a contract: its qualified name. */
+export type Functions = (decl: ts.FunctionDeclaration | ts.VariableDeclaration, at: ts.Node) => string;
 
 const lit = (v: Extract<Expr, { k: "lit" }>["v"]): Expr => ({ k: "lit", v });
 const op = (name: string, ...args: Expr[]): Expr => ({ k: "op", op: name, args });
@@ -325,12 +325,22 @@ export class Lower {
     }
     if (ts.isIdentifier(callee)) {
       const decl = this.p.declaration(callee);
-      if (decl !== undefined && ts.isFunctionDeclaration(decl)) {
-        if (decl.parameters.length !== args.length) refuse("bad-arity", node, `${callee.text} takes ${decl.parameters.length} arguments`);
-        return { k: "apply", function: this.functions(decl, node), args: args.map((a) => this.expr(a, sc)) };
+      const target = decl !== undefined && (ts.isFunctionDeclaration(decl) || ts.isVariableDeclaration(decl)) ? decl : undefined;
+      const fn = target === undefined || ts.isFunctionDeclaration(target) ? target : this.contractOf(target);
+      if (target !== undefined && fn !== undefined) {
+        if (fn.parameters.length !== args.length) refuse("bad-arity", node, `${callee.text} takes ${fn.parameters.length} arguments`);
+        return { k: "apply", function: this.functions(target, node), args: args.map((a) => this.expr(a, sc)) };
       }
     }
     refuse("unsupported", node, `calling ${callee.getText()} is not supported`);
+  }
+
+  /** The function `const f = contract({...}, function f(...) {...})` declares. */
+  contractOf(decl: ts.VariableDeclaration): ts.FunctionExpression | ts.ArrowFunction | undefined {
+    const init = decl.initializer;
+    if (init === undefined || !ts.isCallExpression(init) || this.p.library(init.expression) !== "contract") return undefined;
+    const fn = init.arguments[1];
+    return fn !== undefined && (ts.isFunctionExpression(fn) || ts.isArrowFunction(fn)) ? fn : undefined;
   }
 
   /** `s.a(args)` in `enabled` or a fairness primitive: the action and its arguments. */

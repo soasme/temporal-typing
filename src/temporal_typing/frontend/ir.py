@@ -313,13 +313,27 @@ class Contract:
 
 
 @dataclass(frozen=True)
+class ContractCall:
+    """A function whose calls in a model's action bodies its contract stands for (semantics.md §9).
+
+    ``domains`` gives each of its parameters, and its result as ``"return"``,
+    the model's collection, before ``Where`` narrows it.
+    """
+
+    contract: Contract
+    domains: Mapping[str, tuple[Value, ...]]
+
+
+@dataclass(frozen=True)
 class Model:
     """A ``Model``, everything resolved: what a checker checks.
 
     ``domains`` gives each quantified parameter (``"action.param"`` or the
     contract's ``"param"``) its collection, before ``Where`` narrows it.
     ``symmetry`` names the constants whose ``Symmetry`` the check may use,
-    and ``dropped_symmetry`` those it may not. ``spec`` is None only for a
+    and ``dropped_symmetry`` those it may not. ``by_contract`` holds the
+    functions whose calls in the action bodies are taken by their contract,
+    in the order the model names them. ``spec`` is None only for a
     model whose specification could not be read, which has errors.
     """
 
@@ -339,3 +353,4 @@ class Model:
     location: Location
     sources: tuple[str, ...] = ()
     """The files the model is read from: its own and every local module it imports."""
+    by_contract: tuple[ContractCall, ...] = ()

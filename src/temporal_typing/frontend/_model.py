@@ -70,7 +70,9 @@ class ModelBuild:
                     continue
                 if field_name in kw:
                     self.error(kw[field_name], "bad-model", f"a contract's model takes domains only, not {field_name}")
-            domains = self.domains(kw.get("domains"), {p.name: p for p in spec.params}, spec)
+            entries = self.entries(kw.get("domains"))
+            domains = self.resolve(kw.get("domains"), {p.name: (p.type, p.name) for p in spec.params}, entries)
+            self.unused(kw.get("domains"), entries)
             return self.model(spec, {}, domains, (), (), (), None, None, True, (), ())
         constants = self.constants(kw.get("constants"), spec)
         actions = self.names(kw.get("actions"), "actions", spec, set(spec.actions)) or tuple(spec.actions)
@@ -90,8 +92,16 @@ class ModelBuild:
             self.error(
                 kw.get("actions", call), "no-actions", f"the model of {spec.name} has no action, so no state has a successor"
             )
-        params = {f"{a}.{p.name}": p for a in actions if a in spec.actions for p in spec.actions[a].params}
-        domains = self.domains(kw.get("domains"), params, spec)
+        params = {
+            f"{a}.{p.name}": (p.type, f"{a}.{p.name}") for a in actions if a in spec.actions for p in spec.actions[a].params
+        }
+        entries = self.entries(kw.get("domains"))
+        domains = self.resolve(kw.get("domains"), params, entries)
+        calls = tuple(
+            ir.ContractCall(c, MappingProxyType(self.resolve(kw.get("domains"), self.signature(c), entries)))
+            for c in self.contracts(kw.get("by_contract"))
+        )
+        self.unused(kw.get("domains"), entries)
         state_constraint = self.constraint(kw.get("state_constraint"), "state_constraint", Level.STATE, spec)
         action_constraint = self.constraint(kw.get("action_constraint"), "action_constraint", Level.ACTION, spec)
         check_deadlock = True
@@ -123,6 +133,7 @@ class ModelBuild:
             check_deadlock,
             symmetric,
             dropped,
+            calls,
         )
 
     def model(
@@ -138,6 +149,7 @@ class ModelBuild:
         deadlock: bool,
         symmetry: tuple[str, ...],
         dropped: tuple[str, ...],
+        by_contract: tuple[ir.ContractCall, ...] = (),
     ) -> ir.Model:
         return ir.Model(
             name=self.d.name,
@@ -155,6 +167,7 @@ class ModelBuild:
             dropped_symmetry=dropped,
             location=self.module.at(self.d.node),
             sources=tuple(m.display for m in self.module.closure()),
+            by_contract=by_contract,
         )
 
     def literal(self, node: ast.expr) -> tuple[Module, ast.expr]:
@@ -258,9 +271,41 @@ class ModelBuild:
 
     # -- domains ----------------------------------------------------------
 
-    def domains(
-        self, node: ast.expr | None, params: dict[str, ir.Param], spec: ir.Spec | ir.Contract
-    ) -> dict[str, tuple[ir.Value, ...]]:
+    def contracts(self, node: ast.expr | None) -> list[ir.Contract]:
+        """The contracts ``by_contract`` names, each once."""
+        out: list[ir.Contract] = []
+        if node is None:
+            return out
+        module, lit = self.literal(node)
+        if not isinstance(lit, (ast.List, ast.Tuple)):
+            self.error(node, "bad-model", "by_contract is a list of functions with a contract")
+            return out
+        for e in lit.elts:
+            b = self.s.loader.resolve(module, e)
+            if isinstance(b, Unresolved):
+                self.s.report.add(module.at(e), "unresolved-import", b.message())
+                continue
+            if not (isinstance(b, Def) and isinstance(b.node, ast.FunctionDef)):
+                self.s.report.add(module.at(e), "bad-model", f"by_contract names functions with a contract, not {ast.unparse(e)}")
+                continue
+            c = self.s.contract(b)
+            if c is None:
+                self.s.report.add(module.at(e), "bad-model", f"{b.name} has no Requires or Ensures, so it is no contract")
+            elif any(x.qualname == c.qualname for x in out):
+                self.s.report.add(module.at(e), "duplicate-clause", f"by_contract names {b.name} twice")
+            else:
+                out.append(c)
+        return out
+
+    @staticmethod
+    def signature(c: ir.Contract) -> dict[str, tuple[ir.TypeRef, str]]:
+        """A contract's parameters, and its result as ``return``, each with its type and how a message names it."""
+        out = {p.name: (p.type, f"{c.name}'s parameter {p.name}") for p in c.params}
+        out["return"] = (c.returns, f"{c.name}'s result")
+        return out
+
+    def entries(self, node: ast.expr | None) -> list[tuple[ir.TypeRef, tuple[ir.Value, ...], ast.expr, Module]]:
+        """The model's domains as written: each type, its values, and where it is."""
         entries: list[tuple[ir.TypeRef, tuple[ir.Value, ...], ast.expr, Module]] = []
         if node is not None:
             module, lit = self.literal(node)
@@ -297,22 +342,31 @@ class ModelBuild:
                             )
                             break
                     entries.append((t, items, k, module))
+        return entries
+
+    def resolve(
+        self,
+        node: ast.expr | None,
+        params: dict[str, tuple[ir.TypeRef, str]],
+        entries: list[tuple[ir.TypeRef, tuple[ir.Value, ...], ast.expr, Module]],
+    ) -> dict[str, tuple[ir.Value, ...]]:
+        """The values of each of ``params``, by its type, from ``entries``."""
         out: dict[str, tuple[ir.Value, ...]] = {}
-        for key, param in params.items():
-            found = self.lookup(param.type, entries)
+        for key, (t, label) in params.items():
+            found = self.lookup(t, entries)
             if found is None:
                 self.error(
-                    node or self.d.node,
-                    "missing-domain",
-                    f"the model {self.d.name} gives no domain for {param.type}, the type of {key}",
+                    node or self.d.node, "missing-domain", f"the model {self.d.name} gives no domain for {t}, the type of {label}"
                 )
                 continue
             out[key] = found
+        return out
+
+    def unused(self, node: ast.expr | None, entries: list[tuple[ir.TypeRef, tuple[ir.Value, ...], ast.expr, Module]]) -> None:
         inherited = node is not None and not any(k.value is node for k in getattr(self.d.node, "keywords", ()))
         for i, (t, _, k, module) in enumerate(entries):
             if i not in self.used_keys and not inherited:
                 self.s.report.add(module.at(k), "unused-domain", f"no parameter the model {self.d.name} checks has the type {t}")
-        return out
 
     def lookup(
         self, t: ir.TypeRef, entries: list[tuple[ir.TypeRef, tuple[ir.Value, ...], ast.expr, Module]]

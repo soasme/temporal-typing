@@ -565,7 +565,12 @@ export class Reader {
   }
 
   /** A function a predicate or body calls: read once, by its qualified name. */
-  private fn(decl: ts.FunctionDeclaration, at: ts.Node): string {
+  private fn(decl: ts.FunctionDeclaration | ts.VariableDeclaration, at: ts.Node): string {
+    if (ts.isVariableDeclaration(decl)) {
+      const qualname = this.contract(decl, decl.initializer as ts.CallExpression);
+      this.depend(qualname);
+      return qualname;
+    }
     const qualname = `${this.p.module(decl.getSourceFile())}.${decl.name?.text ?? "default"}`;
     this.depend(qualname);
     if (this.functions.has(decl)) return qualname;
@@ -605,10 +610,12 @@ export class Reader {
     return qualname;
   }
 
-  /** `const f = contract({ requires, ensures }, function f(...) {...})`. */
-  private contract(d: ts.VariableDeclaration, call: ts.CallExpression): void {
+  /** `const f = contract({ requires, ensures }, function f(...) {...})`: read once, by its qualified name. */
+  private contract(d: ts.VariableDeclaration, call: ts.CallExpression): string {
     const name = d.name.getText();
     const qualname = `${this.p.module(d.getSourceFile())}.${name}`;
+    if (this.functions.has(d)) return qualname;
+    this.functions.set(d, null);
     const outer = this.current;
     this.current = qualname;
     try {
@@ -651,6 +658,7 @@ export class Reader {
     } finally {
       this.current = outer;
     }
+    return qualname;
   }
 
   // -------------------------------------------------------------------
@@ -772,8 +780,14 @@ export class Reader {
           m.domains.push([`${specName}.${a.name}.${p.name}`, values]);
         });
       }
-      const sc: Scope = { spec: shape, self: false, params: new Map(), locals: new Map() };
-      void sc;
+      const calls = this.byContract(opts.get("byContract")).map(({ f, fn }): ir.ContractCall => ({
+        function: f.qualname,
+        domains: [
+          ...f.params.map((p, i): [string, Value[]] => [p.name, this.domain(p.type, fn.parameters[i]?.type, domains, used, fn.parameters[i] ?? call)]),
+          ["return", this.domain(f.returns, fn.type, domains, used, fn.type ?? call)],
+        ],
+      }));
+      if (calls.length > 0) m.by_contract = calls;
       const constraint = (key: "stateConstraint" | "actionConstraint", level: "state_constraint" | "action_constraint"): Pred | null => {
         const e = opts.get(key);
         return e === undefined ? null : this.pred(e, shape, level, [], undefined);
@@ -805,6 +819,25 @@ export class Reader {
     for (const [key, { node }] of domains) {
       if (!used.has(key)) this.p.add(unit, "unused-domain", this.p.at(node), `no parameter of the model has the domain ${key}`);
     }
+  }
+
+  /** The contracts `byContract` names, each once, with the function each declares. */
+  private byContract(node: ts.Expression | undefined): { f: ir.Function; fn: ts.FunctionExpression | ts.ArrowFunction }[] {
+    if (node === undefined) return [];
+    if (!ts.isArrayLiteralExpression(node)) refuse("bad-model", node, "byContract is an array of contracts");
+    const out: { f: ir.Function; fn: ts.FunctionExpression | ts.ArrowFunction }[] = [];
+    for (const e of node.elements) {
+      const decl = this.p.declaration(e);
+      const fn = decl !== undefined && ts.isVariableDeclaration(decl) ? this.lower.contractOf(decl) : undefined;
+      if (decl === undefined || !ts.isVariableDeclaration(decl) || fn === undefined) refuse("bad-model", e, `byContract names contracts, not ${e.getText()}`);
+      const qualname = this.fn(decl, e);
+      const f = this.fnList.find((x) => x.qualname === qualname);
+      if (f === undefined) continue; // refused, with its diagnostics
+      if (f.requires.length + f.ensures.length === 0) refuse("bad-model", e, `${f.name} has no requires or ensures, so it is no contract`);
+      if (out.some((x) => x.f === f)) refuse("duplicate-clause", e, `byContract names ${f.name} twice`);
+      out.push({ f, fn });
+    }
+    return out;
   }
 
   /** The parameters of an action, as a method or a field of function type declares them. */

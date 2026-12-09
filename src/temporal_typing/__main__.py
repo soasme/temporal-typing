@@ -52,8 +52,12 @@ def describe(model: Model) -> str:
             parts.append("bounded by a constraint")
         if model.symmetry:
             parts.append("symmetry of " + ", ".join(model.symmetry))
+    if model.by_contract:
+        parts.append("by contract " + ", ".join(c.contract.name for c in model.by_contract))
     for key, values in model.domains.items():
         parts.append(f"{key} in {span(values)}")
+    for c in model.by_contract:
+        parts.extend(f"{c.contract.name}.{key} in {span(values)}" for key, values in c.domains.items())
     return f"{model.location.path}:{model.location.line}: {model.name}: " + "; ".join(parts)
 
 

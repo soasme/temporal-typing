@@ -358,6 +358,8 @@ class TestModel(unittest.TestCase):
             {"state_constraint": True},
             {"action_constraint": "x"},
             {"check_deadlock": 0},
+            {"by_contract": "f"},
+            {"by_contract": [abs, 1]},
         ]
         for kwargs in bad:
             with self.assertRaises(TypeError, msg=str(kwargs)):
@@ -383,6 +385,11 @@ class TestModel(unittest.TestCase):
     def test_repr_lists_what_is_set(self) -> None:
         m = Model(int, constants={"n": 1}, invariants=["a"], check_deadlock=False)
         self.assertEqual(repr(m), "Model(<class 'int'>, constants={'n': 1}, invariants=('a',), check_deadlock=False)")
+
+    def test_by_contract_is_a_tuple_of_functions(self) -> None:
+        m = Model(int, by_contract=[abs])
+        self.assertEqual(m.by_contract, (abs,))
+        self.assertEqual(repr(m), "Model(<class 'int'>, by_contract=(<built-in function abs>,))")
 
 
 class TestPackage(unittest.TestCase):

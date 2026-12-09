@@ -43,7 +43,7 @@ PASS typescript/examples/hour_clock.ts::hourClockModel  12 states
 | `contract({ requires, ensures }, function f() {...})` | a function contract |
 | `Where<T, typeof p>` | `T`, narrowed to the values `p` holds of |
 | `ModelValue<"Proc">`, `modelValue<Proc>("p1")` | a model value of a sort |
-| `new Model(Spec, { constants, domains, ... })` | a finite model: `actions`, `invariants`, `properties`, `stateConstraint`, `actionConstraint`, `checkDeadlock` |
+| `new Model(Spec, { constants, domains, ... })` | a finite model: `actions`, `invariants`, `properties`, `stateConstraint`, `actionConstraint`, `checkDeadlock`, and `byContract`, the contracts whose calls in action bodies the check takes by their contract |
 | `symmetry(p1, p2, p3)` | a constant whose model values are interchangeable |
 
 A predicate is an arrow function. Its first parameter is the state, and the

@@ -176,7 +176,15 @@ export interface Model {
   state_constraint: Pred | null;
   action_constraint: Pred | null;
   check_deadlock: boolean;
+  /** The functions whose calls in action bodies their contract stands for; absent when none. */
+  by_contract?: ContractCall[];
   diagnostics: number[];
+}
+
+/** A function a model takes by its contract, with the values of its parameters and its result, `return`. */
+export interface ContractCall {
+  function: string;
+  domains: [string, Value[]][];
 }
 
 export type Code =

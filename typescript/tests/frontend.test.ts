@@ -423,6 +423,32 @@ export const m = new Model(S);`);
     assert.deepEqual(doc.functions.map((f) => f.name), ["inc"]);
   });
 
+  it("a contract a body calls is applied by its qualified name", () => {
+    const doc = read(`export const inc = contract({ ensures: [(r: number, n: number) => r > n] }, function inc(n: number): number { return n + 1; });
+@spec() class S { x: State<number> = 0; @action() step(): void { this.x = inc(this.x); } }
+export const m = new Model(S);`);
+    assert.deepEqual(written(doc), { k: "apply", function: "m.inc", args: [{ k: "var", name: "x" }] });
+    assert.deepEqual(doc.functions.map((f) => f.name), ["inc"]);
+  });
+
+  it("byContract gives each contract the domains of its parameters and its result", () => {
+    const doc = read(`export const inc = contract({ ensures: [(r: number, n: number) => r > n] }, function inc(n: number): number { return n + 1; });
+@spec() class S { x: State<number> = 0; @action() step(): void { this.x = inc(this.x); } }
+export const m = new Model(S, { domains: { number: [0, 1] }, byContract: [inc] });`);
+    assert.deepEqual(doc.diagnostics, []);
+    assert.deepEqual(doc.models[0]?.by_contract, [{ function: "m.inc", domains: [["n", [0, 1]], ["return", [0, 1]]] }]);
+  });
+
+  it("byContract names contracts, each once", () => {
+    const spec = `export const inc = contract({ ensures: [(r: number, n: number) => r > n] }, function inc(n: number): number { return n + 1; });
+function dec(n: number): number { return n - 1; }
+@spec() class S { x: State<number> = 0; @action() step(): void { this.x = inc(this.x); } }`;
+    refused(read(`${spec}\nexport const m = new Model(S, { domains: { number: [0, 1] }, byContract: [inc, inc] });`), "duplicate-clause");
+    refused(read(`${spec}\nexport const m = new Model(S, { domains: { number: [0, 1] }, byContract: [dec] });`), "bad-model");
+    refused(read(`${spec}\nexport const m = new Model(S, { byContract: [inc] });`), "missing-domain");
+    refused(read(`${spec}\nexport const m = new Model(inc, { domains: { number: [0, 1] }, byContract: [inc] });`), "bad-model");
+  });
+
   it("a throw in a function is refused", () => {
     refused(read(`function f(n: number): number { if (n < 0) throw new Error(); return n; }
 @spec() class S { x: State<number> = 0; @action() step(): void { this.x = f(this.x); } }

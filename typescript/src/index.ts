@@ -257,6 +257,8 @@ export interface ModelOptions<S> {
   readonly actionConstraint?: (s: S) => boolean;
   /** Whether a reachable state with no next state is a failure; true when absent. */
   readonly checkDeadlock?: boolean;
+  /** Contracts whose calls in the action bodies the check takes by their contract, which it checks first. */
+  readonly byContract?: readonly ((...args: never[]) => unknown)[];
 }
 
 /** A finite model of a specification or contract: what a checker checks. */

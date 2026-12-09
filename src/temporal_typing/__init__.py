@@ -378,6 +378,8 @@ class Model:
       ``None``.
     - ``state_constraint``, ``action_constraint``: bound the search.
     - ``check_deadlock``: whether a state with no successor is an error.
+    - ``by_contract``: functions with a contract whose calls in the action
+      bodies the check takes by that contract, which it checks first.
     """
 
     spec: Any
@@ -390,6 +392,7 @@ class Model:
     state_constraint: Callable[..., bool] | None = None
     action_constraint: Callable[..., bool] | None = None
     check_deadlock: bool = True
+    by_contract: Sequence[Callable[..., Any]] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.constants, Mapping) or not all(isinstance(k, str) for k in self.constants):
@@ -416,6 +419,9 @@ class Model:
                 raise TypeError(f"Model's {attr} is a callable, not {value!r}")
         if not isinstance(self.check_deadlock, bool):
             raise TypeError(f"Model's check_deadlock is a bool, not {self.check_deadlock!r}")
+        if isinstance(self.by_contract, str) or not all(callable(f) for f in self.by_contract):
+            raise TypeError(f"Model's by_contract is a sequence of functions, not {self.by_contract!r}")
+        object.__setattr__(self, "by_contract", tuple(self.by_contract))
 
     def __repr__(self) -> str:
         parts = [repr(self.spec)]
@@ -427,6 +433,8 @@ class Model:
                 parts.append(f"{attr}={getattr(self, attr)!r}")
         if not self.check_deadlock:
             parts.append("check_deadlock=False")
+        if self.by_contract:
+            parts.append(f"by_contract={self.by_contract!r}")
         return f"Model({', '.join(parts)})"
 
 

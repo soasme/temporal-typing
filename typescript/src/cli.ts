@@ -34,6 +34,7 @@ function summary(doc: Document, quiet: boolean): string[] {
     if (m.state_constraint !== null) parts.push("state constraint");
     if (m.action_constraint !== null) parts.push("action constraint");
     if (m.symmetry.length > 0) parts.push(`symmetry of ${m.symmetry.join(", ")}`);
+    if (m.by_contract !== undefined) parts.push(`by contract ${m.by_contract.map((c) => c.function.split(".").pop()).join(", ")}`);
     out.push(`${place(m.at)}: ${m.name}: ${parts.join("; ")}`);
   }
   const errors = doc.diagnostics.filter((d) => d.severity === "error").length;

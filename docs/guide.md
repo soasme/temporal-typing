@@ -202,6 +202,46 @@ export const clamp = contract(
 export const clampModel = new Model(clamp, { domains: { number: range(-3, 4) } });
 ```
 
+A model may also take a contract in place of the function's body, where an
+action calls it. Then a call checks the precondition, and gives each value
+of the return type's domain the postconditions allow, whatever the body
+would: the check covers every function the contract allows, not only the
+one written today. The contract itself is checked first, over the same
+domains:
+
+```python
+@spec()
+@dataclass
+class Thermostat:
+    target: State[int] = 0
+
+    def set_target(self, wanted: int) -> Annotated[None, Action()]:
+        self.target = clamp(wanted, 0, 3)
+
+
+thermostat_model = Model(Thermostat, domains={int: range(-1, 5)}, by_contract=[clamp])
+```
+
+```ts
+@spec()
+export class Thermostat {
+  target: State<number> = 0;
+
+  @action()
+  setTarget(wanted: number): void {
+    this.target = clamp(wanted, 0, 3);
+  }
+}
+
+export const thermostatModel = new Model(Thermostat, { domains: { number: range(-1, 5) }, byContract: [clamp] });
+```
+
+A call whose arguments break the precondition fails the model (`FAIL
+precondition clamp`), as does one where no value of the domain satisfies
+the postconditions (`FAIL contract clamp`): the domain lacks what the
+function returns. A call in a predicate, an operator or another function
+runs the body, so a predicate means one thing.
+
 ## 6. Fairness and liveness
 
 A property is a temporal formula. A fairness clause is what the system may

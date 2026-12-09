@@ -35,7 +35,7 @@ A checker reads the Python file itself: `tanny check examples/hour_clock.py`.
 | a function with `Requires` or `Ensures` in its return type | a function contract |
 | `Annotated[T, Where(pred, "name")]` | `T`, narrowed to the values the predicate holds of |
 | `class Proc(ModelValue)`, `Proc("p1")` | a model value of a sort |
-| `Model(Spec, constants=..., domains=...)` | a finite model: `actions`, `invariants`, `properties`, `state_constraint`, `action_constraint`, `check_deadlock` |
+| `Model(Spec, constants=..., domains=...)` | a finite model: `actions`, `invariants`, `properties`, `state_constraint`, `action_constraint`, `check_deadlock`, and `by_contract`, the contracts whose calls in action bodies the check takes by their contract |
 | `Symmetry(values)` | a constant whose model values are interchangeable |
 
 A predicate is a `lambda` or a named function. Its first parameter is the
