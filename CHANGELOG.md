@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1
+
+* The bounded queue example covers a full ring buffer, so a push that never counts its item fails, and the agent skill names tanny mutate
+* Say in the agent skill how to show a specification reaches what it is about with Cover, when to take a call by its contract or mark a function Opaque, and to label each change to a specification as tightening or weakening
+* docs/benchmark.md measured at 0.10.0
+
 ## 0.10.0
 
 * Fix the replay test of a runtime failure on Python 3.10 to 3.13, whose ZeroDivisionError says integer division or modulo by zero where 3.14 says division by zero
