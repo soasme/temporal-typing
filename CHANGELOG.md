@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.10.0
+
+* Fix the replay test of a runtime failure on Python 3.10 to 3.13, whose ZeroDivisionError says integer division or modulo by zero where 3.14 says division by zero
+* Check an opaque function's contract on every call a property test's step makes, so what a checker trusts is tested: a body that breaks its postconditions fails the test, naming the call
+* Show the runtime guard in the guide, the README and the agent skill: what with guard(...) checks on each call, and what it does not
+* Check a specification's clauses on the real calls of its code with temporal_typing.guard: inside with guard(Spec, contract_fn, module), a call that breaks a clause raises GuardError naming it
+* Fail a property test whose action body changes the state and then raises: a raise refuses the call, and the model takes no step, but Python keeps the change
+* Read and evaluate a specification's clauses at run time in one private module, which the property tests use
+* Point the TLA mutant that makes a raise a failure at where tests/reference.py now runs an action's body, which calls by contract moved
+* Give the TypeScript opaque contract in semantics.md a postcondition that takes the function's parameter, as TypeScript needs to infer its arguments
+* Mark a function whose body no checker reads with Opaque() in its return type, and opaque: true in a TypeScript contract: its contract, trusted and not checked, stands for each call from an action's body, and the model names it trusted
+* Check calls to a contract by the contract with Model(..., by_contract=[f]), and byContract in TypeScript: the contract is checked first, then each call in an action body checks f's precondition and gives each value of the return type's domain its postconditions allow
+* Check that a model reaches a state with Cover(p) in @spec, and cover(p) in TypeScript: a model whose search completes with no other failure and reaches no state satisfying it fails with kind cover
+* Say in semantics.md, checker.md and ir.md what Cover, calls by contract and opaque functions mean, what a checker must check of them, and how the IR carries them
+* Say in the agent skill that a raise in an action's body refuses the call, as semantics.md says, where it said a raise is a FAIL; a runtime error Python raises, or a failed assert, is
+* Show property tests in the guide, the README and the agent skill: what temporal_typing.testing checks, what it does not, and its testing extra
+* Test a Python specification's own code with temporal_typing.testing: machine(model) runs it as a Hypothesis state machine and checks every step against the clauses
+* Say in the roadmap what replaying a counterexample on TypeScript code needs: a module hook compiling the user's .ts, the predicates kept at run time, and an assert of its own error class
+* Replay a counterexample on the Python code with python -m temporal_typing replay REPORT: each FAIL's steps from tanny check --json, then its failure, as REPRODUCED, DIVERGED at the step where the code and the checker part, or NOT CONFIRMED with why; --pytest writes each as a test
+* Type-check with ty and Pyright, where mypy --strict ran too: make typecheck and the pre-commit hooks no longer run mypy, and it is no longer a dev dependency
+* Check make tla's TLA+ models with Manyan, from the dev dependencies, where TLC needed Java and a downloaded jar: 1.5x faster (105 s, was 155 s), and a mutant is found only by an invariant violated
+* Pin make tla's TLA+ tools to the 1.7.4 release, where the v1.8.0 prerelease's jar was rebuilt in place and its checksum refused every fresh download
+* Fix the Rust front-end's verdict tests racing: each check writes its document to its own folder, where two tests of one first file shared one and one deleted it under the other
+
 ## 0.9.0
 
 * Say in why.md what a review of a specified change reads: the clauses, the code they call, a body that is its own transition, and the model
