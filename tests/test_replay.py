@@ -37,6 +37,12 @@ DIE_HARD = [
 # the semaphore of capacity 3, acquired until none is left
 EMPTIED = [(None, {"available": 3}), ("acquire", {"available": 2}), ("acquire", {"available": 1}), ("acquire", {"available": 0})]
 
+# Python 3.14 says "division by zero" where 3.10 to 3.13 say "integer division or modulo by zero"
+try:
+    0 // int("0")
+except ZeroDivisionError as e:
+    ZERO_DIVISION = str(e)
+
 
 def steps(*taken: tuple[Any, ...]) -> list[dict[str, Any]]:
     """Steps as tanny writes them: ``(action, state)`` or ``(action, args, state)``."""
@@ -155,7 +161,7 @@ class Failures(Planted):
         self.assertOutcome(
             fail(divides, "hour_clock_model", "runtime", "tick", [(None, {"hr": 12})]),
             "REPRODUCED",
-            "tick() raises ZeroDivisionError: division by zero after step 1",
+            f"tick() raises ZeroDivisionError: {ZERO_DIVISION} after step 1",
         )
         self.assertOutcome(
             fail(divides, "hour_clock_model", "runtime", "tick", [(None, {"hr": 11})]),
