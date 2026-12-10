@@ -16,6 +16,7 @@ from typing import Annotated, Generic, Protocol, TypeVar
 from temporal_typing import (
     Action,
     Constant,
+    Cover,
     Ensures,
     Fairness,
     Init,
@@ -70,6 +71,7 @@ class BoundedQueue(Protocol[T]):
     init=Init(lambda s: s.buf == (None,) * s.capacity and s.head == 0 and s.size == 0),
     shape=Invariant(lambda s: len(s.buf) == s.capacity and 0 <= s.head < s.capacity and 0 <= s.size <= s.capacity),
     fair=Fairness(lambda s: weak_fairness(s.pop())),
+    fills=Cover(lambda s: s.size == s.capacity),
 )
 class RingBuffer(Generic[T]):
     capacity: Constant[Positive]
