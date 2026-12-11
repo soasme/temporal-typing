@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1
+
+* temporal-typing's front-end loads on Node 22.0 to 22.14 again, which 0.12.0's replay broke: replay looks module.registerHooks up as it runs, and on a Node without it says it needs 22.15
+
 ## 0.12.0
 
 * npx temporal-typing replay runs a TypeScript counterexample from tanny check --json on the code, as python -m temporal_typing replay does for Python
