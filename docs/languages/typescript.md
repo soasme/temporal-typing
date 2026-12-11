@@ -87,7 +87,9 @@ The front-end gives each construct JavaScript's meaning and refuses, as
 
 `temporal-typing replay` runs each FAIL of `tanny check --json`'s report on
 the code, as `python -m temporal_typing replay` does in Python
-([guide §9](../guide.md#9-checking)):
+([guide §9](../guide.md#9-checking)). It loads the code through
+`module.registerHooks`, so it needs Node 22.15 or later, and says so on an
+older Node:
 
 ```
 $ tanny check --json typescript/examples/die_hard.ts > report.json

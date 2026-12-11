@@ -90,6 +90,24 @@ jobs:
       - name: Test the TypeScript front-end
         run: npm ci && npm test
 
+      # engines says >=22: the front-end must load on the first 22, and
+      # replay, which needs 22.15's module.registerHooks, refuse there
+      - name: Set up the oldest Node engines allows
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.0.0
+
+      - name: Run the front-end on Node 22.0
+        run: |
+          node dist/src/cli.js -q examples/die_hard.ts
+          echo '{"verdicts": []}' > "$RUNNER_TEMP/empty.json"
+          set +e
+          node dist/src/cli.js replay "$RUNNER_TEMP/empty.json" 2> "$RUNNER_TEMP/replay.err"
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/replay.err"
+          test "$code" = 2 && grep -q "replay needs Node 22.15" "$RUNNER_TEMP/replay.err"
+
   rust:
     runs-on: ubuntu-latest
     timeout-minutes: 15

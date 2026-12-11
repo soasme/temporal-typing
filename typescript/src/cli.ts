@@ -16,7 +16,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { type Document, files, load, toJson } from "./frontend/index.js";
-import { replay, type Status, show, type Verdict } from "./replay.js";
+import { replay, type Status, show, unreplayable, type Verdict } from "./replay.js";
 
 function summary(doc: Document, quiet: boolean): string[] {
   const out: string[] = [];
@@ -72,6 +72,11 @@ async function replayMain(argv: string[]): Promise<number> {
   const [report, ...paths] = argv;
   if (report === undefined || report.startsWith("-")) {
     console.log("usage: temporal-typing replay REPORT [PATH ...]");
+    return 2;
+  }
+  const why = unreplayable();
+  if (why !== undefined) {
+    console.error(why);
     return 2;
   }
   let verdicts: (Verdict & { verdict: string })[];

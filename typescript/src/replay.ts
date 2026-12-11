@@ -32,7 +32,7 @@
  */
 
 import * as fs from "node:fs";
-import { registerHooks } from "node:module";
+import * as nodeModule from "node:module";
 import * as nodePath from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
@@ -138,8 +138,17 @@ let hooked = false;
  * `temporal-typing` is this package, whose decorators keep their predicates
  * in the metadata `Symbol.metadata` now names.
  */
+/** Why replay cannot run on this Node, or undefined where it can: it
+ * loads the user's code through module.registerHooks, new in Node 22.15. */
+export function unreplayable(): string | undefined {
+  if (typeof nodeModule.registerHooks === "function") return undefined;
+  return `replay needs Node 22.15 or later, for module.registerHooks; this is Node ${process.versions.node}`;
+}
+
 function hook(): void {
   if (hooked) return;
+  const why = unreplayable();
+  if (why !== undefined) throw new Error(why);
   hooked = true;
   (Symbol as { metadata?: symbol }).metadata ??= METADATA;
   (globalThis as Record<symbol, unknown>)[REFUSED] = (e: unknown) => {
@@ -147,7 +156,7 @@ function hook(): void {
     return e;
   };
   const self = new URL("./index.js", import.meta.url).href;
-  registerHooks({
+  nodeModule.registerHooks({
     resolve(specifier, context, next) {
       if (specifier === "temporal-typing") return { url: self, shortCircuit: true };
       try {
