@@ -14,8 +14,8 @@ action's predicate, ``Ensures``, the result's ``Where``, ``Modifies``, each
 any other error or a failed ``assert`` is a failure. Each call of a guarded
 contract function is checked against its ``Requires`` and parameters'
 ``Where`` before, and its ``Ensures`` and the result's ``Where`` after. A
-function marked ``Opaque(json.loads)`` checks the calls made through
-``json.loads``, its module's name for it, against its contract.
+function marked ``Opaque(json.loads)`` checks the calls made through a
+module's name for ``json.loads`` against its contract.
 
 A clause that does not hold raises ``GuardError``, which names it, the call
 and the state around it. Nothing is checked outside the block, and the
@@ -201,15 +201,27 @@ def _patch_action(spec: Spec, action: _Action) -> Callable[[], None]:
 
 
 def _patch_stood_for(stub: Any, target: Any, found: _Action) -> Callable[[], None]:
-    """Check the calls of ``target`` against ``stub``'s contract: its module's name for it becomes ``checked``."""
-    owner = sys.modules.get(getattr(target, "__module__", None) or "")
-    name = getattr(target, "__name__", "")
-    if owner is None or getattr(owner, name, None) is not target:
-        raise TypeError(f"guard: {stub.__qualname__} stands for {target!r}, which its module does not hold by its name")
-    setattr(owner, name, _checking(found, stub, target))
+    """Check the calls of ``target`` against ``stub``'s contract: each loaded module's name for it becomes ``checked``.
+
+    A function of a module the guard does not change the code of, as a
+    builtin, is called by a module's name for it: ``json.loads``, or
+    ``loads`` after ``from json import loads``.
+    """
+    checked = _checking(found, stub, target)
+    names = []
+    for module in list(sys.modules.values()):
+        try:
+            names.extend((module, k) for k, v in list(vars(module).items()) if v is target)
+        except TypeError:  # an entry that is no module
+            continue
+    if not names:
+        raise TypeError(f"guard: {stub.__qualname__} stands for {target!r}, which no module loaded holds")
+    for module, k in names:
+        setattr(module, k, checked)
 
     def undo() -> None:
-        setattr(owner, name, target)
+        for module, k in names:
+            setattr(module, k, target)
 
     return undo
 
