@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+* Under the guard, check each loaded module's name for a function Opaque(f) stands for, so math.isqrt is checked on Python 3.15, where it is math.integer's
+* Take a call from an action's body to a function of another module by its contract where no checker can read its body, warning unread-body, and give a function of a module no checker reads, as json.loads, a contract with Opaque(json.loads)
+* The bounded queue example checks what pop returns and that a freed slot is empty, so a pop that returns nothing or leaves its item behind fails
+
 ## 0.10.1
 
 * The bounded queue example covers a full ring buffer, so a push that never counts its item fails, and the agent skill names tanny mutate

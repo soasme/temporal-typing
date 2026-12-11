@@ -1,6 +1,6 @@
 {
   "name": "temporal-typing",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "description": "Behavioural specifications for TypeScript, written as decorators and types, with the semantics of TLA+.",
   "license": "MIT",
   "type": "module",
