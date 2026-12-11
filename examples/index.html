@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examples — Temporal Typing</title>
+<meta name="description" content="Eight specifications, each in Python and in TypeScript, with the verdict a checker owes it.">
+<link rel="canonical" href="https://temporal-typing.julin.ai/examples/">
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Temporal Typing">
+<meta property="og:title" content="Examples — Temporal Typing">
+<meta property="og:description" content="Eight specifications, each in Python and in TypeScript, with the verdict a checker owes it.">
+<meta property="og:url" content="https://temporal-typing.julin.ai/examples/">
+<meta property="og:image" content="https://temporal-typing.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Temporal Typing: behavioural specifications for Python and TypeScript">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Examples — Temporal Typing">
+<meta name="twitter:description" content="Eight specifications, each in Python and in TypeScript, with the verdict a checker owes it.">
+<meta name="twitter:image" content="https://temporal-typing.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Examples", "description": "Eight specifications, each in Python and in TypeScript, with the verdict a checker owes it.", "url": "https://temporal-typing.julin.ai/examples/", "image": "https://temporal-typing.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Temporal Typing", "url": "https://temporal-typing.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://temporal-typing.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Examples"}, {"@type": "ListItem", "position": 3, "name": "Examples", "item": "https://temporal-typing.julin.ai/examples/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("tt-docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body data-root="../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../index.html"><svg class="brand-mark" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+  <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
+  <polygon points="12,6.2 17.8,12 12,17.8 6.2,12" stroke="var(--accent)" stroke-width="1.9" stroke-linejoin="miter"/>
+  <circle cx="12" cy="12" r="1.5" fill="var(--accent)"/>
+</svg><span>Temporal Typing</span><span class="version-tag">0.12.1</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../index.html">Get Started</a><a href="../guide/specifications/index.html">Guide</a><a href="../reference/python/index.html">Reference</a><a href="../examples/index.html" class="active">Examples</a><a href="../tour/welcome/1.html">Tour</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a><a class="eco-link" href="https://manyan.julin.ai/">Manyan &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/temporal-typing" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../index.html">Temporal Typing</a></li><li><a href="../get-started/why/index.html">Why Temporal Typing</a></li><li><a href="../get-started/install/index.html">Installation</a></li><li><a href="../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Guide</div><ul class="nav-list"><li><a href="../guide/specifications/index.html">A Specification Is a Class</a></li><li><a href="../guide/code/index.html">Code That Is Its Own Specification</a></li><li><a href="../guide/types/index.html">Refined Types</a></li><li><a href="../guide/conformance/index.html">Code Checked Against Its Specification</a></li><li><a href="../guide/contracts/index.html">Function Contracts</a></li><li><a href="../guide/fairness/index.html">Fairness and Liveness</a></li><li><a href="../guide/refinement/index.html">Refinement</a></li><li><a href="../guide/models/index.html">Models</a></li><li><a href="../guide/checking/index.html">Checking</a></li><li><a href="../guide/property-tests/index.html">Property Tests</a></li><li><a href="../guide/runtime-guard/index.html">Runtime Guard</a></li><li><a href="../guide/type-checkers/index.html">Type Checkers</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Examples</div><ul class="nav-list"><li><a href="../examples/index.html" class="active">Examples</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Languages</div><ul class="nav-list"><li><a href="../reference/python/index.html">Python</a></li><li><a href="../reference/typescript/index.html">TypeScript</a></li><li><a href="../reference/rust/index.html">Rust (experimental)</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../reference/semantics/index.html">Semantics</a></li><li><a href="../reference/ir/index.html">Temporal IR</a></li><li><a href="../reference/checker/index.html">Checker Specification</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../roadmap/index.html">Roadmap</a></li><li><a href="../benchmarks/index.html">Benchmarks</a></li><li><a href="../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../tour/welcome/1.html">A Tour of Temporal Typing &nearr;</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="../index.html" class="active">Temporal Typing</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="https://manyan.julin.ai/">Manyan &nearr;</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Examples</div>
+      <h1>Examples</h1>
+      <p>Each example is given in Python and in TypeScript, with the same verdict in both: its file says the verdict a conforming checker must report. The Python examples run in the interactive tour.</p>
+<div class="admonition tip"><div class="admonition-title">Check them all</div><div class="admonition-body"><p><code>python -m temporal_typing examples/</code> and <code>npx temporal-typing typescript/examples/</code> read every declaration; <code>tanny check examples/ typescript/examples/</code> checks the models of both.</p></div></div>
+<h2 id="hour-clock">Hour Clock<a class="anchor" href="#hour-clock" aria-label="Link to Hour Clock">#</a></h2>
+<p class="example-meta"><span>Expected: <strong>PASS (12 states)</strong></span> &middot; <a href="../tour/welcome/1.html">Try the Python in the tour &nearr;</a></p>
+<div class="code-tabs"><div class="code-wrap" data-lang="python"><div class="code-head"><span class="code-label">examples/hour_clock.py</span><div class="code-actions"><a class="code-tour-btn" href="../tour/welcome/1.html">Try in Tour &nearr;</a><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-str">&quot;&quot;&quot;The hour clock of Lamport&#x27;s Specifying Systems, chapter 2: the hour hand, and nothing else.
+
+    HCini == hr \\in (1 .. 12)
+    HCnxt == hr&#x27; = IF hr # 12 THEN hr + 1 ELSE 1
+    HC    == HCini /\\ [][HCnxt]_hr
+
+Expected:
+    hour_clock_model: PASS
+&quot;&quot;&quot;</span>
+
+<span class="tok-kw">from</span> __future__ <span class="tok-kw">import</span> annotations
+
+<span class="tok-kw">from</span> dataclasses <span class="tok-kw">import</span> <span class="tok-bi">dataclass</span>
+<span class="tok-kw">from</span> typing <span class="tok-kw">import</span> <span class="tok-bi">Annotated</span>
+
+<span class="tok-kw">from</span> temporal_typing <span class="tok-kw">import</span> <span class="tok-tt">Action</span>, <span class="tok-tt">Init</span>, <span class="tok-tt">Invariant</span>, <span class="tok-tt">Model</span>, <span class="tok-tt">State</span>, <span class="tok-tt">prime</span>, <span class="tok-tt">spec</span>
+
+
+<span class="tok-dec">@spec</span>(
+    init=<span class="tok-tt">Init</span>(<span class="tok-kw">lambda</span> s: s.hr <span class="tok-kw">in</span> <span class="tok-bi">range</span>(<span class="tok-num">1</span>, <span class="tok-num">13</span>)),
+    type_ok=<span class="tok-tt">Invariant</span>(<span class="tok-kw">lambda</span> s: s.hr <span class="tok-kw">in</span> <span class="tok-bi">range</span>(<span class="tok-num">1</span>, <span class="tok-num">13</span>)),
+)
+<span class="tok-dec">@dataclass</span>
+<span class="tok-kw">class</span> HourClock:
+    hr: <span class="tok-tt">State</span>[<span class="tok-bi">int</span>]
+
+    <span class="tok-kw">def</span> tick(self) -&gt; <span class="tok-bi">Annotated</span>[<span class="tok-kw">None</span>, <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.hr) == (s.hr + <span class="tok-num">1</span> <span class="tok-kw">if</span> s.hr != <span class="tok-num">12</span> <span class="tok-kw">else</span> <span class="tok-num">1</span>))]:
+        self.hr = self.hr + <span class="tok-num">1</span> <span class="tok-kw">if</span> self.hr != <span class="tok-num">12</span> <span class="tok-kw">else</span> <span class="tok-num">1</span>
+
+
+hour_clock_model = <span class="tok-tt">Model</span>(HourClock)</code></pre></div><div class="code-wrap" data-lang="ts"><div class="code-head"><span class="code-label">typescript/examples/hour_clock.ts</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-cmt">/**
+ * The hour clock of Lamport&#x27;s Specifying Systems: a clock that shows only the hour.
+ *
+ * Expected:
+ *     hourClockModel: PASS
+ */</span>
+
+<span class="tok-kw">import</span> { <span class="tok-tt">action</span>, <span class="tok-tt">init</span>, <span class="tok-tt">invariant</span>, <span class="tok-tt">Model</span>, <span class="tok-tt">prime</span>, <span class="tok-tt">range</span>, <span class="tok-tt">spec</span>, <span class="tok-kw">type</span> <span class="tok-tt">State</span> } <span class="tok-kw">from</span> <span class="tok-str">&quot;temporal-typing&quot;</span>;
+
+<span class="tok-dec">@spec</span>({
+  <span class="tok-tt">init</span>: <span class="tok-tt">init</span>((s: HourClock) =&gt; <span class="tok-tt">range</span>(<span class="tok-num">1</span>, <span class="tok-num">13</span>).includes(s.hr)),
+  typeOk: <span class="tok-tt">invariant</span>((s: HourClock) =&gt; <span class="tok-num">1</span> &lt;= s.hr &amp;&amp; s.hr &lt;= <span class="tok-num">12</span>),
+})
+<span class="tok-kw">export</span> <span class="tok-kw">class</span> HourClock {
+  hr!: <span class="tok-tt">State</span>&lt;<span class="tok-bi">number</span>&gt;;
+
+  <span class="tok-dec">@action</span>((s: HourClock) =&gt; <span class="tok-tt">prime</span>(s.hr) === (s.hr !== <span class="tok-num">12</span> ? s.hr + <span class="tok-num">1</span> : <span class="tok-num">1</span>))
+  tick(): <span class="tok-kw">void</span> {
+    <span class="tok-kw">this</span>.hr = <span class="tok-kw">this</span>.hr !== <span class="tok-num">12</span> ? <span class="tok-kw">this</span>.hr + <span class="tok-num">1</span> : <span class="tok-num">1</span>;
+  }
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> hourClockModel = <span class="tok-kw">new</span> <span class="tok-tt">Model</span>(HourClock);</code></pre></div></div>
+<h2 id="die-hard">DieHard Water Jugs<a class="anchor" href="#die-hard" aria-label="Link to DieHard Water Jugs">#</a></h2>
+<p class="example-meta"><span>Expected: <strong>FAIL invariant not_solved (a 6-step solution)</strong></span> &middot; <a href="../tour/basics/4.html">Try the Python in the tour &nearr;</a></p>
+<div class="code-tabs"><div class="code-wrap" data-lang="python"><div class="code-head"><span class="code-label">examples/die_hard.py</span><div class="code-actions"><a class="code-tour-btn" href="../tour/basics/4.html">Try in Tour &nearr;</a><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-str">&quot;&quot;&quot;DieHard: measure 4 gallons with a 3-gallon jug and a 5-gallon jug.
+
+Two forms of the same specification: ``DieHardSpec`` declares each action&#x27;s
+transition, and ``DieHard`` is ordinary Python whose method bodies are the
+transitions. ``not_solved`` is meant to fail: its counterexample is the
+solution.
+
+Expected:
+    spec_model: FAIL invariant not_solved
+    impl_model: FAIL invariant not_solved
+&quot;&quot;&quot;</span>
+
+<span class="tok-kw">from</span> __future__ <span class="tok-kw">import</span> annotations
+
+<span class="tok-kw">from</span> dataclasses <span class="tok-kw">import</span> <span class="tok-bi">dataclass</span>
+<span class="tok-kw">from</span> typing <span class="tok-kw">import</span> <span class="tok-bi">Annotated</span>, <span class="tok-bi">Protocol</span>
+
+<span class="tok-kw">from</span> temporal_typing <span class="tok-kw">import</span> <span class="tok-tt">Action</span>, <span class="tok-tt">Init</span>, <span class="tok-tt">Invariant</span>, <span class="tok-tt">Model</span>, <span class="tok-tt">State</span>, <span class="tok-tt">prime</span>, <span class="tok-tt">spec</span>
+
+
+<span class="tok-dec">@spec</span>(
+    init=<span class="tok-tt">Init</span>(<span class="tok-kw">lambda</span> s: s.small == <span class="tok-num">0</span> <span class="tok-kw">and</span> s.big == <span class="tok-num">0</span>),
+    type_ok=<span class="tok-tt">Invariant</span>(<span class="tok-kw">lambda</span> s: <span class="tok-num">0</span> &lt;= s.small &lt;= <span class="tok-num">3</span> <span class="tok-kw">and</span> <span class="tok-num">0</span> &lt;= s.big &lt;= <span class="tok-num">5</span>),
+    not_solved=<span class="tok-tt">Invariant</span>(<span class="tok-kw">lambda</span> s: s.big != <span class="tok-num">4</span>),
+)
+<span class="tok-kw">class</span> DieHardSpec(<span class="tok-bi">Protocol</span>):
+    small: <span class="tok-tt">State</span>[<span class="tok-bi">int</span>]
+    big: <span class="tok-tt">State</span>[<span class="tok-bi">int</span>]
+
+    <span class="tok-kw">def</span> fill_small(self) -&gt; <span class="tok-bi">Annotated</span>[<span class="tok-kw">None</span>, <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.small) == <span class="tok-num">3</span>)]: ...
+
+    <span class="tok-kw">def</span> fill_big(self) -&gt; <span class="tok-bi">Annotated</span>[<span class="tok-kw">None</span>, <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.big) == <span class="tok-num">5</span>)]: ...
+
+    <span class="tok-kw">def</span> empty_small(self) -&gt; <span class="tok-bi">Annotated</span>[<span class="tok-kw">None</span>, <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.small) == <span class="tok-num">0</span>)]: ...
+
+    <span class="tok-kw">def</span> empty_big(self) -&gt; <span class="tok-bi">Annotated</span>[<span class="tok-kw">None</span>, <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.big) == <span class="tok-num">0</span>)]: ...
+
+    <span class="tok-kw">def</span> pour_small_to_big(
+        self,
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.small) == s.small - <span class="tok-bi">min</span>(s.small, <span class="tok-num">5</span> - s.big) <span class="tok-kw">and</span> <span class="tok-tt">prime</span>(s.big) == s.big + <span class="tok-bi">min</span>(s.small, <span class="tok-num">5</span> - s.big)),
+    ]: ...
+
+    <span class="tok-kw">def</span> pour_big_to_small(
+        self,
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.big) == s.big - <span class="tok-bi">min</span>(s.big, <span class="tok-num">3</span> - s.small) <span class="tok-kw">and</span> <span class="tok-tt">prime</span>(s.small) == s.small + <span class="tok-bi">min</span>(s.big, <span class="tok-num">3</span> - s.small)),
+    ]: ...
+
+
+<span class="tok-dec">@spec</span>(
+    type_ok=<span class="tok-tt">Invariant</span>(<span class="tok-kw">lambda</span> s: <span class="tok-num">0</span> &lt;= s.small &lt;= <span class="tok-num">3</span> <span class="tok-kw">and</span> <span class="tok-num">0</span> &lt;= s.big &lt;= <span class="tok-num">5</span>),
+    not_solved=<span class="tok-tt">Invariant</span>(<span class="tok-kw">lambda</span> s: s.big != <span class="tok-num">4</span>),
+)
+<span class="tok-dec">@dataclass</span>
+<span class="tok-kw">class</span> DieHard:
+    small: <span class="tok-tt">State</span>[<span class="tok-bi">int</span>] = <span class="tok-num">0</span>
+    big: <span class="tok-tt">State</span>[<span class="tok-bi">int</span>] = <span class="tok-num">0</span>
+
+    <span class="tok-kw">def</span> fill_small(self) -&gt; <span class="tok-bi">Annotated</span>[<span class="tok-kw">None</span>, <span class="tok-tt">Action</span>()]:
+        self.small = <span class="tok-num">3</span>
+
+    <span class="tok-kw">def</span> fill_big(self) -&gt; <span class="tok-bi">Annotated</span>[<span class="tok-kw">None</span>, <span class="tok-tt">Action</span>()]:
+        self.big = <span class="tok-num">5</span>
+
+    <span class="tok-kw">def</span> empty_small(self) -&gt; <span class="tok-bi">Annotated</span>[<span class="tok-kw">None</span>, <span class="tok-tt">Action</span>()]:
+        self.small = <span class="tok-num">0</span>
+
+    <span class="tok-kw">def</span> empty_big(self) -&gt; <span class="tok-bi">Annotated</span>[<span class="tok-kw">None</span>, <span class="tok-tt">Action</span>()]:
+        self.big = <span class="tok-num">0</span>
+
+    <span class="tok-kw">def</span> pour_small_to_big(self) -&gt; <span class="tok-bi">Annotated</span>[<span class="tok-kw">None</span>, <span class="tok-tt">Action</span>()]:
+        poured = <span class="tok-bi">min</span>(self.small, <span class="tok-num">5</span> - self.big)
+        self.small -= poured
+        self.big += poured
+
+    <span class="tok-kw">def</span> pour_big_to_small(self) -&gt; <span class="tok-bi">Annotated</span>[<span class="tok-kw">None</span>, <span class="tok-tt">Action</span>()]:
+        poured = <span class="tok-bi">min</span>(self.big, <span class="tok-num">3</span> - self.small)
+        self.big -= poured
+        self.small += poured
+
+
+spec_model = <span class="tok-tt">Model</span>(DieHardSpec)
+impl_model = <span class="tok-tt">Model</span>(DieHard)</code></pre></div><div class="code-wrap" data-lang="ts"><div class="code-head"><span class="code-label">typescript/examples/die_hard.ts</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-cmt">/**
+ * DieHard: measure 4 gallons with a 3-gallon jug and a 5-gallon jug.
+ *
+ * Two forms of one specification: `DieHardSpec` declares each action&#x27;s
+ * transition, and `DieHard` is ordinary TypeScript whose method bodies are
+ * the transitions. `notSolved` is meant to fail: its counterexample is the
+ * solution.
+ *
+ * Expected:
+ *     specModel: FAIL invariant notSolved
+ *     implModel: FAIL invariant notSolved
+ */</span>
+
+<span class="tok-kw">import</span> { <span class="tok-tt">action</span>, <span class="tok-tt">init</span>, <span class="tok-tt">invariant</span>, <span class="tok-tt">Model</span>, <span class="tok-tt">prime</span>, <span class="tok-tt">spec</span>, <span class="tok-kw">type</span> <span class="tok-tt">State</span> } <span class="tok-kw">from</span> <span class="tok-str">&quot;temporal-typing&quot;</span>;
+
+<span class="tok-dec">@spec</span>({
+  <span class="tok-tt">init</span>: <span class="tok-tt">init</span>((s: DieHardSpec) =&gt; s.small === <span class="tok-num">0</span> &amp;&amp; s.big === <span class="tok-num">0</span>),
+  typeOk: <span class="tok-tt">invariant</span>((s: DieHardSpec) =&gt; <span class="tok-num">0</span> &lt;= s.small &amp;&amp; s.small &lt;= <span class="tok-num">3</span> &amp;&amp; <span class="tok-num">0</span> &lt;= s.big &amp;&amp; s.big &lt;= <span class="tok-num">5</span>),
+  notSolved: <span class="tok-tt">invariant</span>((s: DieHardSpec) =&gt; s.big !== <span class="tok-num">4</span>),
+})
+<span class="tok-kw">export</span> <span class="tok-kw">abstract</span> <span class="tok-kw">class</span> DieHardSpec {
+  small!: <span class="tok-tt">State</span>&lt;<span class="tok-bi">number</span>&gt;;
+  big!: <span class="tok-tt">State</span>&lt;<span class="tok-bi">number</span>&gt;;
+
+  <span class="tok-dec">@action</span>((s: DieHardSpec) =&gt; <span class="tok-tt">prime</span>(s.small) === <span class="tok-num">3</span>)
+  fillSmall!: () =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@action</span>((s: DieHardSpec) =&gt; <span class="tok-tt">prime</span>(s.big) === <span class="tok-num">5</span>)
+  fillBig!: () =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@action</span>((s: DieHardSpec) =&gt; <span class="tok-tt">prime</span>(s.small) === <span class="tok-num">0</span>)
+  emptySmall!: () =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@action</span>((s: DieHardSpec) =&gt; <span class="tok-tt">prime</span>(s.big) === <span class="tok-num">0</span>)
+  emptyBig!: () =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@action</span>(
+    (s: DieHardSpec) =&gt;
+      <span class="tok-tt">prime</span>(s.small) === s.small - Math.min(s.small, <span class="tok-num">5</span> - s.big) &amp;&amp; <span class="tok-tt">prime</span>(s.big) === s.big + Math.min(s.small, <span class="tok-num">5</span> - s.big),
+  )
+  pourSmallToBig!: () =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@action</span>(
+    (s: DieHardSpec) =&gt;
+      <span class="tok-tt">prime</span>(s.big) === s.big - Math.min(s.big, <span class="tok-num">3</span> - s.small) &amp;&amp; <span class="tok-tt">prime</span>(s.small) === s.small + Math.min(s.big, <span class="tok-num">3</span> - s.small),
+  )
+  pourBigToSmall!: () =&gt; <span class="tok-kw">void</span>;
+}
+
+<span class="tok-dec">@spec</span>({
+  typeOk: <span class="tok-tt">invariant</span>((s: DieHard) =&gt; <span class="tok-num">0</span> &lt;= s.small &amp;&amp; s.small &lt;= <span class="tok-num">3</span> &amp;&amp; <span class="tok-num">0</span> &lt;= s.big &amp;&amp; s.big &lt;= <span class="tok-num">5</span>),
+  notSolved: <span class="tok-tt">invariant</span>((s: DieHard) =&gt; s.big !== <span class="tok-num">4</span>),
+})
+<span class="tok-kw">export</span> <span class="tok-kw">class</span> DieHard {
+  small: <span class="tok-tt">State</span>&lt;<span class="tok-bi">number</span>&gt; = <span class="tok-num">0</span>;
+  big: <span class="tok-tt">State</span>&lt;<span class="tok-bi">number</span>&gt; = <span class="tok-num">0</span>;
+
+  <span class="tok-dec">@action</span>()
+  fillSmall(): <span class="tok-kw">void</span> {
+    <span class="tok-kw">this</span>.small = <span class="tok-num">3</span>;
+  }
+
+  <span class="tok-dec">@action</span>()
+  fillBig(): <span class="tok-kw">void</span> {
+    <span class="tok-kw">this</span>.big = <span class="tok-num">5</span>;
+  }
+
+  <span class="tok-dec">@action</span>()
+  emptySmall(): <span class="tok-kw">void</span> {
+    <span class="tok-kw">this</span>.small = <span class="tok-num">0</span>;
+  }
+
+  <span class="tok-dec">@action</span>()
+  emptyBig(): <span class="tok-kw">void</span> {
+    <span class="tok-kw">this</span>.big = <span class="tok-num">0</span>;
+  }
+
+  <span class="tok-dec">@action</span>()
+  pourSmallToBig(): <span class="tok-kw">void</span> {
+    <span class="tok-kw">const</span> poured = Math.min(<span class="tok-kw">this</span>.small, <span class="tok-num">5</span> - <span class="tok-kw">this</span>.big);
+    <span class="tok-kw">this</span>.small -= poured;
+    <span class="tok-kw">this</span>.big += poured;
+  }
+
+  <span class="tok-dec">@action</span>()
+  pourBigToSmall(): <span class="tok-kw">void</span> {
+    <span class="tok-kw">const</span> poured = Math.min(<span class="tok-kw">this</span>.big, <span class="tok-num">3</span> - <span class="tok-kw">this</span>.small);
+    <span class="tok-kw">this</span>.big -= poured;
+    <span class="tok-kw">this</span>.small += poured;
+  }
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> specModel = <span class="tok-kw">new</span> <span class="tok-tt">Model</span>(DieHardSpec);
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> implModel = <span class="tok-kw">new</span> <span class="tok-tt">Model</span>(DieHard);</code></pre></div></div>
+<h2 id="bank-account">Bank Account: Ghost State and an Action Invariant<a class="anchor" href="#bank-account" aria-label="Link to Bank Account: Ghost State and an Action Invariant">#</a></h2>
+<p class="example-meta"><span>Expected: <strong>PASS (884 states)</strong></span> &middot; <a href="../tour/code/4.html">Try the Python in the tour &nearr;</a></p>
+<div class="code-tabs"><div class="code-wrap" data-lang="python"><div class="code-head"><span class="code-label">examples/bank_account.py</span><div class="code-actions"><a class="code-tour-btn" href="../tour/code/4.html">Try in Tour &nearr;</a><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-str">&quot;&quot;&quot;A bank account with refined types, a ghost ledger and an action invariant.
+
+Expected:
+    small_account_model: PASS
+&quot;&quot;&quot;</span>
+
+<span class="tok-kw">from</span> __future__ <span class="tok-kw">import</span> annotations
+
+<span class="tok-kw">from</span> dataclasses <span class="tok-kw">import</span> <span class="tok-bi">dataclass</span>
+<span class="tok-kw">from</span> typing <span class="tok-kw">import</span> <span class="tok-bi">Annotated</span>
+
+<span class="tok-kw">from</span> temporal_typing <span class="tok-kw">import</span> (
+    <span class="tok-tt">Action</span>,
+    <span class="tok-tt">ActionInvariant</span>,
+    <span class="tok-tt">Assume</span>,
+    <span class="tok-tt">Constant</span>,
+    <span class="tok-tt">Ensures</span>,
+    <span class="tok-tt">Ghost</span>,
+    <span class="tok-tt">Init</span>,
+    <span class="tok-tt">Invariant</span>,
+    <span class="tok-tt">Model</span>,
+    <span class="tok-tt">Modifies</span>,
+    <span class="tok-tt">Pure</span>,
+    <span class="tok-tt">Requires</span>,
+    <span class="tok-tt">State</span>,
+    <span class="tok-tt">Where</span>,
+    <span class="tok-tt">prime</span>,
+    <span class="tok-tt">spec</span>,
+)
+
+Positive = <span class="tok-bi">Annotated</span>[<span class="tok-bi">int</span>, <span class="tok-tt">Where</span>(<span class="tok-kw">lambda</span> x: x &gt; <span class="tok-num">0</span>, <span class="tok-str">&quot;positive&quot;</span>)]
+NonNegative = <span class="tok-bi">Annotated</span>[<span class="tok-bi">int</span>, <span class="tok-tt">Where</span>(<span class="tok-kw">lambda</span> x: x &gt;= <span class="tok-num">0</span>, <span class="tok-str">&quot;non-negative&quot;</span>)]
+
+
+<span class="tok-dec">@spec</span>(
+    valid_owner=<span class="tok-tt">Assume</span>(<span class="tok-kw">lambda</span> s: s.owner != <span class="tok-str">&quot;&quot;</span>),
+    init=<span class="tok-tt">Init</span>(<span class="tok-kw">lambda</span> s: s.balance == <span class="tok-num">0</span> <span class="tok-kw">and</span> s.ledger == ()),
+    within_limit=<span class="tok-tt">Invariant</span>(<span class="tok-kw">lambda</span> s: s.balance &gt;= -s.credit_limit),
+    ledger_matches_balance=<span class="tok-tt">Invariant</span>(<span class="tok-kw">lambda</span> s: <span class="tok-bi">sum</span>(s.ledger) == s.balance),
+    ledger_append_only=<span class="tok-tt">ActionInvariant</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.ledger)[: <span class="tok-bi">len</span>(s.ledger)] == s.ledger),
+)
+<span class="tok-dec">@dataclass</span>
+<span class="tok-kw">class</span> BankAccount:
+    owner: <span class="tok-tt">Constant</span>[<span class="tok-bi">str</span>]
+    credit_limit: <span class="tok-tt">Constant</span>[NonNegative] = <span class="tok-num">0</span>
+    balance: <span class="tok-tt">State</span>[<span class="tok-bi">int</span>] = <span class="tok-num">0</span>
+    ledger: <span class="tok-tt">Ghost</span>[<span class="tok-bi">tuple</span>[<span class="tok-bi">int</span>, ...]] = ()
+
+    <span class="tok-dec">@property</span>
+    <span class="tok-kw">def</span> available(self) -&gt; <span class="tok-tt">Pure</span>[NonNegative]:
+        <span class="tok-kw">return</span> self.balance + self.credit_limit
+
+    <span class="tok-kw">def</span> deposit(
+        self, amount: Positive
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s, amount: <span class="tok-tt">prime</span>(s.balance) == s.balance + amount <span class="tok-kw">and</span> <span class="tok-tt">prime</span>(s.ledger) == s.ledger + (amount,)),
+        <span class="tok-tt">Modifies</span>(<span class="tok-str">&quot;balance&quot;</span>, <span class="tok-str">&quot;ledger&quot;</span>),
+    ]:
+        self.balance += amount
+
+    <span class="tok-kw">def</span> withdraw(
+        self, amount: Positive
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        Positive,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s, amount: amount &lt;= s.available, <span class="tok-str">&quot;sufficient funds&quot;</span>),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s, amount: <span class="tok-tt">prime</span>(s.balance) == s.balance - amount <span class="tok-kw">and</span> <span class="tok-tt">prime</span>(s.ledger) == s.ledger + (-amount,)),
+        <span class="tok-tt">Ensures</span>(<span class="tok-kw">lambda</span> s, amount, result: result == amount),
+        <span class="tok-tt">Modifies</span>(<span class="tok-str">&quot;balance&quot;</span>, <span class="tok-str">&quot;ledger&quot;</span>),
+    ]:
+        self.balance -= amount
+        <span class="tok-kw">return</span> amount
+
+
+small_account_model = <span class="tok-tt">Model</span>(
+    BankAccount,
+    constants={<span class="tok-str">&quot;owner&quot;</span>: <span class="tok-str">&quot;alice&quot;</span>, <span class="tok-str">&quot;credit_limit&quot;</span>: <span class="tok-num">2</span>},
+    domains={Positive: <span class="tok-bi">range</span>(<span class="tok-num">1</span>, <span class="tok-num">4</span>)},
+    state_constraint=<span class="tok-kw">lambda</span> s: <span class="tok-bi">len</span>(s.ledger) &lt;= <span class="tok-num">4</span>,
+)</code></pre></div><div class="code-wrap" data-lang="ts"><div class="code-head"><span class="code-label">typescript/examples/bank_account.ts</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-cmt">/**
+ * A bank account with refined types, a ghost ledger and an action invariant.
+ *
+ * Expected:
+ *     smallAccountModel: PASS
+ */</span>
+
+<span class="tok-kw">import</span> {
+  <span class="tok-tt">action</span>,
+  <span class="tok-tt">actionInvariant</span>,
+  <span class="tok-tt">assume</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">Constant</span>,
+  <span class="tok-tt">ensures</span>,
+  <span class="tok-tt">equal</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">Ghost</span>,
+  <span class="tok-tt">init</span>,
+  <span class="tok-tt">invariant</span>,
+  <span class="tok-tt">Model</span>,
+  <span class="tok-tt">modifies</span>,
+  <span class="tok-tt">prime</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">Pure</span>,
+  <span class="tok-tt">requires</span>,
+  <span class="tok-tt">spec</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">State</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">Where</span>,
+} <span class="tok-kw">from</span> <span class="tok-str">&quot;temporal-typing&quot;</span>;
+
+<span class="tok-kw">const</span> positive = (x: <span class="tok-bi">number</span>) =&gt; x &gt; <span class="tok-num">0</span>;
+<span class="tok-kw">const</span> nonNegative = (x: <span class="tok-bi">number</span>) =&gt; x &gt;= <span class="tok-num">0</span>;
+<span class="tok-kw">type</span> Positive = <span class="tok-tt">Where</span>&lt;<span class="tok-bi">number</span>, <span class="tok-kw">typeof</span> positive&gt;;
+<span class="tok-kw">type</span> NonNegative = <span class="tok-tt">Where</span>&lt;<span class="tok-bi">number</span>, <span class="tok-kw">typeof</span> nonNegative&gt;;
+
+<span class="tok-dec">@spec</span>({
+  validOwner: <span class="tok-tt">assume</span>((s: BankAccount) =&gt; s.owner !== <span class="tok-str">&quot;&quot;</span>),
+  <span class="tok-tt">init</span>: <span class="tok-tt">init</span>((s: BankAccount) =&gt; s.balance === <span class="tok-num">0</span> &amp;&amp; <span class="tok-tt">equal</span>(s.ledger, [])),
+  withinLimit: <span class="tok-tt">invariant</span>((s: BankAccount) =&gt; s.balance &gt;= -s.creditLimit),
+  ledgerMatchesBalance: <span class="tok-tt">invariant</span>((s: BankAccount) =&gt; s.ledger.reduce((a, b) =&gt; a + b, <span class="tok-num">0</span>) === s.balance),
+  ledgerAppendOnly: <span class="tok-tt">actionInvariant</span>((s: BankAccount) =&gt; <span class="tok-tt">equal</span>(<span class="tok-tt">prime</span>(s.ledger).slice(<span class="tok-num">0</span>, s.ledger.length), s.ledger)),
+})
+<span class="tok-kw">export</span> <span class="tok-kw">class</span> BankAccount {
+  owner!: <span class="tok-tt">Constant</span>&lt;<span class="tok-bi">string</span>&gt;;
+  creditLimit: <span class="tok-tt">Constant</span>&lt;NonNegative&gt; = <span class="tok-num">0</span>;
+  balance: <span class="tok-tt">State</span>&lt;<span class="tok-bi">number</span>&gt; = <span class="tok-num">0</span>;
+  ledger: <span class="tok-tt">Ghost</span>&lt;<span class="tok-kw">readonly</span> <span class="tok-bi">number</span>[]&gt; = [];
+
+  <span class="tok-kw">get</span> available(): <span class="tok-tt">Pure</span>&lt;NonNegative&gt; {
+    <span class="tok-kw">return</span> <span class="tok-kw">this</span>.balance + <span class="tok-kw">this</span>.creditLimit;
+  }
+
+  <span class="tok-dec">@action</span>((s: BankAccount, amount: Positive) =&gt; <span class="tok-tt">prime</span>(s.balance) === s.balance + amount &amp;&amp; <span class="tok-tt">equal</span>(<span class="tok-tt">prime</span>(s.ledger), [...s.ledger, amount]))
+  <span class="tok-dec">@modifies</span>(<span class="tok-str">&quot;balance&quot;</span>, <span class="tok-str">&quot;ledger&quot;</span>)
+  deposit(amount: Positive): <span class="tok-kw">void</span> {
+    <span class="tok-kw">this</span>.balance += amount;
+  }
+
+  <span class="tok-dec">@requires</span>((s: BankAccount, amount: Positive) =&gt; amount &lt;= s.available)
+  <span class="tok-dec">@action</span>((s: BankAccount, amount: Positive) =&gt; <span class="tok-tt">prime</span>(s.balance) === s.balance - amount &amp;&amp; <span class="tok-tt">equal</span>(<span class="tok-tt">prime</span>(s.ledger), [...s.ledger, -amount]))
+  <span class="tok-dec">@ensures</span>((s: BankAccount, result: Positive, amount: Positive) =&gt; result === amount)
+  <span class="tok-dec">@modifies</span>(<span class="tok-str">&quot;balance&quot;</span>, <span class="tok-str">&quot;ledger&quot;</span>)
+  withdraw(amount: Positive): Positive {
+    <span class="tok-kw">this</span>.balance -= amount;
+    <span class="tok-kw">return</span> amount;
+  }
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> smallAccountModel = <span class="tok-kw">new</span> <span class="tok-tt">Model</span>(BankAccount, {
+  constants: { owner: <span class="tok-str">&quot;alice&quot;</span>, creditLimit: <span class="tok-num">2</span> },
+  domains: { Positive: [<span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>] },
+  stateConstraint: (s) =&gt; s.ledger.length &lt;= <span class="tok-num">4</span>,
+});</code></pre></div></div>
+<h2 id="contracts">Function Contracts<a class="anchor" href="#contracts" aria-label="Link to Function Contracts">#</a></h2>
+<p class="example-meta"><span>Expected: <strong>PASS (integer square root, binary search, clamp)</strong></span> &middot; <a href="../tour/code/5.html">Try the Python in the tour &nearr;</a></p>
+<div class="code-tabs"><div class="code-wrap" data-lang="python"><div class="code-head"><span class="code-label">examples/contracts.py</span><div class="code-actions"><a class="code-tour-btn" href="../tour/code/5.html">Try in Tour &nearr;</a><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-str">&quot;&quot;&quot;Function contracts: each body is checked against its Requires and Ensures.
+
+A function contract is checked over the domains its model gives; the result
+holds for those arguments only.
+
+Expected:
+    sqrt_model: PASS
+    search_model: PASS
+    clamp_model: PASS
+&quot;&quot;&quot;</span>
+
+<span class="tok-kw">from</span> __future__ <span class="tok-kw">import</span> annotations
+
+<span class="tok-kw">from</span> typing <span class="tok-kw">import</span> <span class="tok-bi">Annotated</span>
+
+<span class="tok-kw">from</span> temporal_typing <span class="tok-kw">import</span> <span class="tok-tt">Ensures</span>, <span class="tok-tt">Model</span>, <span class="tok-tt">Pure</span>, <span class="tok-tt">Requires</span>, <span class="tok-tt">Where</span>, <span class="tok-tt">implies</span>
+
+NonNegative = <span class="tok-bi">Annotated</span>[<span class="tok-bi">int</span>, <span class="tok-tt">Where</span>(<span class="tok-kw">lambda</span> x: x &gt;= <span class="tok-num">0</span>, <span class="tok-str">&quot;non-negative&quot;</span>)]
+SortedInts = <span class="tok-bi">Annotated</span>[
+    <span class="tok-bi">tuple</span>[<span class="tok-bi">int</span>, ...],
+    <span class="tok-tt">Where</span>(<span class="tok-kw">lambda</span> xs: <span class="tok-bi">all</span>(xs[i] &lt;= xs[i + <span class="tok-num">1</span>] <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-bi">range</span>(<span class="tok-bi">len</span>(xs) - <span class="tok-num">1</span>)), <span class="tok-str">&quot;sorted&quot;</span>),
+]
+
+
+<span class="tok-kw">def</span> integer_sqrt(
+    n: NonNegative,
+) -&gt; <span class="tok-bi">Annotated</span>[
+    <span class="tok-tt">Pure</span>[NonNegative],
+    <span class="tok-tt">Ensures</span>(<span class="tok-kw">lambda</span> n, result: result * result &lt;= n &lt; (result + <span class="tok-num">1</span>) * (result + <span class="tok-num">1</span>)),
+]:
+    <span class="tok-str">&quot;&quot;&quot;The largest r with r * r &lt;= n.&quot;&quot;&quot;</span>
+    lo, hi = <span class="tok-num">0</span>, n
+    <span class="tok-kw">while</span> lo &lt;= hi:
+        mid = (lo + hi) // <span class="tok-num">2</span>
+        <span class="tok-kw">if</span> mid * mid &lt;= n:
+            lo = mid + <span class="tok-num">1</span>
+        <span class="tok-kw">else</span>:
+            hi = mid - <span class="tok-num">1</span>
+    <span class="tok-kw">return</span> hi
+
+
+<span class="tok-kw">def</span> binary_search(
+    xs: SortedInts, target: <span class="tok-bi">int</span>
+) -&gt; <span class="tok-bi">Annotated</span>[
+    <span class="tok-tt">Pure</span>[NonNegative | <span class="tok-kw">None</span>],
+    <span class="tok-tt">Ensures</span>(<span class="tok-kw">lambda</span> xs, target, result: (result <span class="tok-kw">is</span> <span class="tok-kw">None</span> <span class="tok-kw">and</span> target <span class="tok-kw">not</span> <span class="tok-kw">in</span> xs) <span class="tok-kw">or</span> (result <span class="tok-kw">is</span> <span class="tok-kw">not</span> <span class="tok-kw">None</span> <span class="tok-kw">and</span> xs[result] == target)),
+]:
+    <span class="tok-str">&quot;&quot;&quot;An index of target in xs, or None.&quot;&quot;&quot;</span>
+    lo, hi = <span class="tok-num">0</span>, <span class="tok-bi">len</span>(xs) - <span class="tok-num">1</span>
+    <span class="tok-kw">while</span> lo &lt;= hi:
+        mid = (lo + hi) // <span class="tok-num">2</span>
+        <span class="tok-kw">if</span> xs[mid] == target:
+            <span class="tok-kw">return</span> mid
+        <span class="tok-kw">if</span> xs[mid] &lt; target:
+            lo = mid + <span class="tok-num">1</span>
+        <span class="tok-kw">else</span>:
+            hi = mid - <span class="tok-num">1</span>
+    <span class="tok-kw">return</span> <span class="tok-kw">None</span>
+
+
+<span class="tok-kw">def</span> clamp(
+    value: <span class="tok-bi">int</span>, low: <span class="tok-bi">int</span>, high: <span class="tok-bi">int</span>
+) -&gt; <span class="tok-bi">Annotated</span>[
+    <span class="tok-tt">Pure</span>[<span class="tok-bi">int</span>],
+    <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> low, high: low &lt;= high, <span class="tok-str">&quot;a non-empty interval&quot;</span>),
+    <span class="tok-tt">Ensures</span>(<span class="tok-kw">lambda</span> value, low, high, result: low &lt;= result &lt;= high <span class="tok-kw">and</span> <span class="tok-tt">implies</span>(low &lt;= value &lt;= high, result == value)),
+]:
+    <span class="tok-str">&quot;&quot;&quot;value, moved into [low, high].&quot;&quot;&quot;</span>
+    <span class="tok-kw">if</span> value &lt; low:
+        <span class="tok-kw">return</span> low
+    <span class="tok-kw">if</span> value &gt; high:
+        <span class="tok-kw">return</span> high
+    <span class="tok-kw">return</span> value
+
+
+sqrt_model = <span class="tok-tt">Model</span>(integer_sqrt, domains={NonNegative: <span class="tok-bi">range</span>(<span class="tok-num">0</span>, <span class="tok-num">50</span>)})
+search_model = <span class="tok-tt">Model</span>(
+    binary_search,
+    domains={
+        SortedInts: [(), (<span class="tok-num">1</span>,), (<span class="tok-num">1</span>, <span class="tok-num">3</span>), (<span class="tok-num">1</span>, <span class="tok-num">3</span>, <span class="tok-num">5</span>), (<span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">4</span>), (-<span class="tok-num">1</span>, <span class="tok-num">0</span>, <span class="tok-num">0</span>, <span class="tok-num">7</span>)],
+        <span class="tok-bi">int</span>: <span class="tok-bi">range</span>(-<span class="tok-num">2</span>, <span class="tok-num">8</span>),
+    },
+)
+clamp_model = <span class="tok-tt">Model</span>(clamp, domains={<span class="tok-bi">int</span>: <span class="tok-bi">range</span>(-<span class="tok-num">3</span>, <span class="tok-num">4</span>)})</code></pre></div><div class="code-wrap" data-lang="ts"><div class="code-head"><span class="code-label">typescript/examples/contracts.ts</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-cmt">/**
+ * Function contracts: each body is checked against its requires and ensures.
+ *
+ * A function contract is checked over the domains its model gives; the result
+ * holds for those arguments only.
+ *
+ * Expected:
+ *     sqrtModel: PASS
+ *     searchModel: PASS
+ *     clampModel: PASS
+ */</span>
+
+<span class="tok-kw">import</span> { <span class="tok-tt">contract</span>, <span class="tok-tt">implies</span>, <span class="tok-tt">Model</span>, <span class="tok-tt">range</span>, <span class="tok-kw">type</span> <span class="tok-tt">Where</span> } <span class="tok-kw">from</span> <span class="tok-str">&quot;temporal-typing&quot;</span>;
+
+<span class="tok-kw">const</span> nonNegative = (x: <span class="tok-bi">number</span>) =&gt; x &gt;= <span class="tok-num">0</span>;
+<span class="tok-kw">type</span> NonNegative = <span class="tok-tt">Where</span>&lt;<span class="tok-bi">number</span>, <span class="tok-kw">typeof</span> nonNegative&gt;;
+
+<span class="tok-kw">const</span> sorted = (xs: <span class="tok-kw">readonly</span> <span class="tok-bi">number</span>[]) =&gt; <span class="tok-tt">range</span>(<span class="tok-num">0</span>, xs.length - <span class="tok-num">1</span>).every((i) =&gt; xs[i]! &lt;= xs[i + <span class="tok-num">1</span>]!);
+<span class="tok-kw">type</span> SortedInts = <span class="tok-tt">Where</span>&lt;<span class="tok-kw">readonly</span> <span class="tok-bi">number</span>[], <span class="tok-kw">typeof</span> sorted&gt;;
+
+<span class="tok-cmt">/** The largest r with r * r &lt;= n. */</span>
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> integerSqrt = <span class="tok-tt">contract</span>(
+  { <span class="tok-tt">ensures</span>: [(result: NonNegative, n: NonNegative) =&gt; result * result &lt;= n &amp;&amp; n &lt; (result + <span class="tok-num">1</span>) * (result + <span class="tok-num">1</span>)] },
+  <span class="tok-kw">function</span> integerSqrt(n: NonNegative): NonNegative {
+    <span class="tok-kw">let</span> lo = <span class="tok-num">0</span>;
+    <span class="tok-kw">let</span> hi = n;
+    <span class="tok-kw">while</span> (lo &lt;= hi) {
+      <span class="tok-kw">const</span> mid = Math.floor((lo + hi) / <span class="tok-num">2</span>);
+      <span class="tok-kw">if</span> (mid * mid &lt;= n) lo = mid + <span class="tok-num">1</span>;
+      <span class="tok-kw">else</span> hi = mid - <span class="tok-num">1</span>;
+    }
+    <span class="tok-kw">return</span> hi;
+  },
+);
+
+<span class="tok-cmt">/** An index of target in xs, or undefined. */</span>
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> binarySearch = <span class="tok-tt">contract</span>(
+  {
+    <span class="tok-tt">ensures</span>: [
+      (result: NonNegative | <span class="tok-kw">undefined</span>, xs: SortedInts, target: <span class="tok-bi">number</span>) =&gt;
+        (result === <span class="tok-kw">undefined</span> &amp;&amp; !xs.includes(target)) || (result !== <span class="tok-kw">undefined</span> &amp;&amp; xs[result] === target),
+    ],
+  },
+  <span class="tok-kw">function</span> binarySearch(xs: SortedInts, target: <span class="tok-bi">number</span>): NonNegative | <span class="tok-kw">undefined</span> {
+    <span class="tok-kw">let</span> lo = <span class="tok-num">0</span>;
+    <span class="tok-kw">let</span> hi = xs.length - <span class="tok-num">1</span>;
+    <span class="tok-kw">while</span> (lo &lt;= hi) {
+      <span class="tok-kw">const</span> mid = Math.floor((lo + hi) / <span class="tok-num">2</span>);
+      <span class="tok-kw">if</span> (xs[mid] === target) <span class="tok-kw">return</span> mid;
+      <span class="tok-kw">if</span> (xs[mid]! &lt; target) lo = mid + <span class="tok-num">1</span>;
+      <span class="tok-kw">else</span> hi = mid - <span class="tok-num">1</span>;
+    }
+    <span class="tok-kw">return</span> <span class="tok-kw">undefined</span>;
+  },
+);
+
+<span class="tok-cmt">/** value, moved into [low, high]. */</span>
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> clamp = <span class="tok-tt">contract</span>(
+  {
+    <span class="tok-tt">requires</span>: [(_value: <span class="tok-bi">number</span>, low: <span class="tok-bi">number</span>, high: <span class="tok-bi">number</span>) =&gt; low &lt;= high],
+    <span class="tok-tt">ensures</span>: [(result: <span class="tok-bi">number</span>, value: <span class="tok-bi">number</span>, low: <span class="tok-bi">number</span>, high: <span class="tok-bi">number</span>) =&gt; low &lt;= result &amp;&amp; result &lt;= high &amp;&amp; <span class="tok-tt">implies</span>(low &lt;= value &amp;&amp; value &lt;= high, result === value)],
+  },
+  <span class="tok-kw">function</span> clamp(value: <span class="tok-bi">number</span>, low: <span class="tok-bi">number</span>, high: <span class="tok-bi">number</span>): <span class="tok-bi">number</span> {
+    <span class="tok-kw">if</span> (value &lt; low) <span class="tok-kw">return</span> low;
+    <span class="tok-kw">if</span> (value &gt; high) <span class="tok-kw">return</span> high;
+    <span class="tok-kw">return</span> value;
+  },
+);
+
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> sqrtModel = <span class="tok-kw">new</span> <span class="tok-tt">Model</span>(integerSqrt, { domains: { NonNegative: <span class="tok-tt">range</span>(<span class="tok-num">0</span>, <span class="tok-num">50</span>) } });
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> searchModel = <span class="tok-kw">new</span> <span class="tok-tt">Model</span>(binarySearch, {
+  domains: { SortedInts: [[], [<span class="tok-num">1</span>], [<span class="tok-num">1</span>, <span class="tok-num">3</span>], [<span class="tok-num">1</span>, <span class="tok-num">3</span>, <span class="tok-num">5</span>], [<span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">4</span>], [-<span class="tok-num">1</span>, <span class="tok-num">0</span>, <span class="tok-num">0</span>, <span class="tok-num">7</span>]], <span class="tok-bi">number</span>: <span class="tok-tt">range</span>(-<span class="tok-num">2</span>, <span class="tok-num">8</span>) },
+});
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> clampModel = <span class="tok-kw">new</span> <span class="tok-tt">Model</span>(clamp, { domains: { <span class="tok-bi">number</span>: <span class="tok-tt">range</span>(-<span class="tok-num">3</span>, <span class="tok-num">4</span>) } });</code></pre></div></div>
+<h2 id="semaphore">Counting Semaphore<a class="anchor" href="#semaphore" aria-label="Link to Counting Semaphore">#</a></h2>
+<p class="example-meta"><span>Expected: <strong>PASS (4 states, weak fairness)</strong></span> &middot; <a href="../tour/code/2.html">Try the Python in the tour &nearr;</a></p>
+<div class="code-tabs"><div class="code-wrap" data-lang="python"><div class="code-head"><span class="code-label">examples/semaphore.py</span><div class="code-actions"><a class="code-tour-btn" href="../tour/code/2.html">Try in Tour &nearr;</a><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-str">&quot;&quot;&quot;A counting semaphore: each action&#x27;s body conforms to its declared transition.
+
+Expected:
+    semaphore_model: PASS
+&quot;&quot;&quot;</span>
+
+<span class="tok-kw">from</span> __future__ <span class="tok-kw">import</span> annotations
+
+<span class="tok-kw">from</span> typing <span class="tok-kw">import</span> <span class="tok-bi">Annotated</span>
+
+<span class="tok-kw">from</span> temporal_typing <span class="tok-kw">import</span> (
+    <span class="tok-tt">Action</span>,
+    <span class="tok-tt">Assume</span>,
+    <span class="tok-tt">Constant</span>,
+    <span class="tok-tt">Ensures</span>,
+    <span class="tok-tt">Fairness</span>,
+    <span class="tok-tt">Init</span>,
+    <span class="tok-tt">Invariant</span>,
+    <span class="tok-tt">Model</span>,
+    <span class="tok-tt">Property</span>,
+    <span class="tok-tt">Requires</span>,
+    <span class="tok-tt">State</span>,
+    <span class="tok-tt">leads_to</span>,
+    <span class="tok-tt">prime</span>,
+    <span class="tok-tt">spec</span>,
+    <span class="tok-tt">weak_fairness</span>,
+)
+
+
+<span class="tok-dec">@spec</span>(
+    positive_capacity=<span class="tok-tt">Assume</span>(<span class="tok-kw">lambda</span> s: s.capacity &gt; <span class="tok-num">0</span>),
+    init=<span class="tok-tt">Init</span>(<span class="tok-kw">lambda</span> s: s.available == s.capacity),
+    bounded=<span class="tok-tt">Invariant</span>(<span class="tok-kw">lambda</span> s: <span class="tok-num">0</span> &lt;= s.available &lt;= s.capacity),
+    fair=<span class="tok-tt">Fairness</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">weak_fairness</span>(s.release())),
+    progress=<span class="tok-tt">Property</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">leads_to</span>(s.available == <span class="tok-num">0</span>, s.available &gt; <span class="tok-num">0</span>)),
+)
+<span class="tok-kw">class</span> Semaphore:
+    capacity: <span class="tok-tt">Constant</span>[<span class="tok-bi">int</span>]
+    available: <span class="tok-tt">State</span>[<span class="tok-bi">int</span>]
+
+    <span class="tok-kw">def</span> __init__(self, capacity: <span class="tok-bi">int</span>) -&gt; <span class="tok-kw">None</span>:
+        self.capacity = capacity
+        self.available = capacity
+
+    <span class="tok-kw">def</span> acquire(
+        self,
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-bi">bool</span>,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s: s.available &gt; <span class="tok-num">0</span>),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.available) == s.available - <span class="tok-num">1</span>),
+        <span class="tok-tt">Ensures</span>(<span class="tok-kw">lambda</span> s, result: result <span class="tok-kw">is</span> <span class="tok-kw">True</span>),
+    ]:
+        self.available -= <span class="tok-num">1</span>
+        <span class="tok-kw">return</span> <span class="tok-kw">True</span>
+
+    <span class="tok-kw">def</span> release(
+        self,
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s: s.available &lt; s.capacity),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.available) == s.available + <span class="tok-num">1</span>),
+    ]:
+        self.available += <span class="tok-num">1</span>
+
+
+semaphore_model = <span class="tok-tt">Model</span>(Semaphore, constants={<span class="tok-str">&quot;capacity&quot;</span>: <span class="tok-num">3</span>})</code></pre></div><div class="code-wrap" data-lang="ts"><div class="code-head"><span class="code-label">typescript/examples/semaphore.ts</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-cmt">/**
+ * A counting semaphore: each action&#x27;s body conforms to its declared transition.
+ *
+ * Expected:
+ *     semaphoreModel: PASS
+ */</span>
+
+<span class="tok-kw">import</span> {
+  <span class="tok-tt">action</span>,
+  <span class="tok-tt">assume</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">Constant</span>,
+  <span class="tok-tt">ensures</span>,
+  <span class="tok-tt">fairness</span>,
+  <span class="tok-tt">init</span>,
+  <span class="tok-tt">invariant</span>,
+  <span class="tok-tt">leadsTo</span>,
+  <span class="tok-tt">Model</span>,
+  <span class="tok-tt">prime</span>,
+  <span class="tok-tt">property</span>,
+  <span class="tok-tt">requires</span>,
+  <span class="tok-tt">spec</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">State</span>,
+  <span class="tok-tt">weakFairness</span>,
+} <span class="tok-kw">from</span> <span class="tok-str">&quot;temporal-typing&quot;</span>;
+
+<span class="tok-dec">@spec</span>({
+  positiveCapacity: <span class="tok-tt">assume</span>((s: Semaphore) =&gt; s.capacity &gt; <span class="tok-num">0</span>),
+  <span class="tok-tt">init</span>: <span class="tok-tt">init</span>((s: Semaphore) =&gt; s.available === s.capacity),
+  bounded: <span class="tok-tt">invariant</span>((s: Semaphore) =&gt; <span class="tok-num">0</span> &lt;= s.available &amp;&amp; s.available &lt;= s.capacity),
+  fair: <span class="tok-tt">fairness</span>((s: Semaphore) =&gt; <span class="tok-tt">weakFairness</span>(s.release())),
+  progress: <span class="tok-tt">property</span>((s: Semaphore) =&gt; <span class="tok-tt">leadsTo</span>(s.available === <span class="tok-num">0</span>, s.available &gt; <span class="tok-num">0</span>)),
+})
+<span class="tok-kw">export</span> <span class="tok-kw">class</span> Semaphore {
+  available: <span class="tok-tt">State</span>&lt;<span class="tok-bi">number</span>&gt;;
+
+  constructor(<span class="tok-kw">readonly</span> capacity: <span class="tok-tt">Constant</span>&lt;<span class="tok-bi">number</span>&gt;) {
+    <span class="tok-kw">this</span>.available = capacity;
+  }
+
+  <span class="tok-dec">@requires</span>((s: Semaphore) =&gt; s.available &gt; <span class="tok-num">0</span>)
+  <span class="tok-dec">@action</span>((s: Semaphore) =&gt; <span class="tok-tt">prime</span>(s.available) === s.available - <span class="tok-num">1</span>)
+  <span class="tok-dec">@ensures</span>((_s: Semaphore, result: <span class="tok-bi">boolean</span>) =&gt; result)
+  acquire(): <span class="tok-bi">boolean</span> {
+    <span class="tok-kw">this</span>.available -= <span class="tok-num">1</span>;
+    <span class="tok-kw">return</span> <span class="tok-kw">true</span>;
+  }
+
+  <span class="tok-dec">@requires</span>((s: Semaphore) =&gt; s.available &lt; s.capacity)
+  <span class="tok-dec">@action</span>((s: Semaphore) =&gt; <span class="tok-tt">prime</span>(s.available) === s.available + <span class="tok-num">1</span>)
+  release(): <span class="tok-kw">void</span> {
+    <span class="tok-kw">this</span>.available += <span class="tok-num">1</span>;
+  }
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> semaphoreModel = <span class="tok-kw">new</span> <span class="tok-tt">Model</span>(Semaphore, { constants: { capacity: <span class="tok-num">3</span> } });</code></pre></div></div>
+<h2 id="mutex">Mutual Exclusion and Starvation Freedom<a class="anchor" href="#mutex" aria-label="Link to Mutual Exclusion and Starvation Freedom">#</a></h2>
+<p class="example-meta"><span>Expected: <strong>PASS (20 states, strong fairness)</strong></span> &middot; <a href="../tour/temporal/4.html">Try the Python in the tour &nearr;</a></p>
+<div class="code-tabs"><div class="code-wrap" data-lang="python"><div class="code-head"><span class="code-label">examples/mutex.py</span><div class="code-actions"><a class="code-tour-btn" href="../tour/temporal/4.html">Try in Tour &nearr;</a><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-str">&quot;&quot;&quot;Mutual exclusion with starvation freedom, for a set of processes.
+
+Strong fairness on ``acquire`` is what makes ``starvation_free`` hold: under
+weak fairness a waiting process can lose the lock forever.
+
+Expected:
+    mutex_model: PASS
+&quot;&quot;&quot;</span>
+
+<span class="tok-kw">from</span> __future__ <span class="tok-kw">import</span> annotations
+
+<span class="tok-kw">from</span> typing <span class="tok-kw">import</span> <span class="tok-bi">Annotated</span>, <span class="tok-bi">Protocol</span>
+
+<span class="tok-kw">from</span> temporal_typing <span class="tok-kw">import</span> (
+    <span class="tok-tt">Action</span>,
+    <span class="tok-tt">Assume</span>,
+    <span class="tok-tt">Constant</span>,
+    <span class="tok-tt">Fairness</span>,
+    <span class="tok-tt">Init</span>,
+    <span class="tok-tt">Invariant</span>,
+    <span class="tok-tt">Model</span>,
+    <span class="tok-tt">ModelValue</span>,
+    <span class="tok-tt">Property</span>,
+    <span class="tok-tt">Requires</span>,
+    <span class="tok-tt">State</span>,
+    <span class="tok-tt">enabled</span>,
+    <span class="tok-tt">implies</span>,
+    <span class="tok-tt">leads_to</span>,
+    <span class="tok-tt">prime</span>,
+    <span class="tok-tt">spec</span>,
+    <span class="tok-tt">strong_fairness</span>,
+    <span class="tok-tt">weak_fairness</span>,
+)
+
+
+<span class="tok-kw">class</span> Proc(<span class="tok-tt">ModelValue</span>):
+    <span class="tok-str">&quot;&quot;&quot;A process.&quot;&quot;&quot;</span>
+
+
+<span class="tok-dec">@spec</span>(
+    non_empty_procs=<span class="tok-tt">Assume</span>(<span class="tok-kw">lambda</span> s: <span class="tok-bi">len</span>(s.procs) &gt; <span class="tok-num">0</span>),
+    init=<span class="tok-tt">Init</span>(<span class="tok-kw">lambda</span> s: s.holder <span class="tok-kw">is</span> <span class="tok-kw">None</span> <span class="tok-kw">and</span> s.waiting == <span class="tok-bi">frozenset</span>()),
+    type_ok=<span class="tok-tt">Invariant</span>(
+        <span class="tok-kw">lambda</span> s: (
+            (s.holder <span class="tok-kw">is</span> <span class="tok-kw">None</span> <span class="tok-kw">or</span> s.holder <span class="tok-kw">in</span> s.procs)
+            <span class="tok-kw">and</span> s.waiting &lt;= s.procs
+            <span class="tok-kw">and</span> <span class="tok-tt">implies</span>(s.holder <span class="tok-kw">is</span> <span class="tok-kw">not</span> <span class="tok-kw">None</span>, s.holder <span class="tok-kw">not</span> <span class="tok-kw">in</span> s.waiting)
+        )
+    ),
+    never_stuck=<span class="tok-tt">Invariant</span>(
+        <span class="tok-kw">lambda</span> s: <span class="tok-bi">any</span>(<span class="tok-tt">enabled</span>(s.request(p)) <span class="tok-kw">or</span> <span class="tok-tt">enabled</span>(s.acquire(p)) <span class="tok-kw">or</span> <span class="tok-tt">enabled</span>(s.release(p)) <span class="tok-kw">for</span> p <span class="tok-kw">in</span> s.procs)
+    ),
+    fair=<span class="tok-tt">Fairness</span>(<span class="tok-kw">lambda</span> s: <span class="tok-bi">all</span>(<span class="tok-tt">strong_fairness</span>(s.acquire(p)) <span class="tok-kw">and</span> <span class="tok-tt">weak_fairness</span>(s.release(p)) <span class="tok-kw">for</span> p <span class="tok-kw">in</span> s.procs)),
+    starvation_free=<span class="tok-tt">Property</span>(<span class="tok-kw">lambda</span> s: <span class="tok-bi">all</span>(<span class="tok-tt">leads_to</span>(p <span class="tok-kw">in</span> s.waiting, s.holder == p) <span class="tok-kw">for</span> p <span class="tok-kw">in</span> s.procs)),
+)
+<span class="tok-kw">class</span> Mutex(<span class="tok-bi">Protocol</span>):
+    procs: <span class="tok-tt">Constant</span>[<span class="tok-bi">frozenset</span>[Proc]]
+    holder: <span class="tok-tt">State</span>[Proc | <span class="tok-kw">None</span>]
+    waiting: <span class="tok-tt">State</span>[<span class="tok-bi">frozenset</span>[Proc]]
+
+    <span class="tok-kw">def</span> request(
+        self, p: Proc
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s, p: p <span class="tok-kw">not</span> <span class="tok-kw">in</span> s.waiting <span class="tok-kw">and</span> s.holder != p),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s, p: <span class="tok-tt">prime</span>(s.waiting) == s.waiting | {p}),
+    ]: ...
+
+    <span class="tok-kw">def</span> acquire(
+        self, p: Proc
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s, p: p <span class="tok-kw">in</span> s.waiting <span class="tok-kw">and</span> s.holder <span class="tok-kw">is</span> <span class="tok-kw">None</span>),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s, p: <span class="tok-tt">prime</span>(s.holder) == p <span class="tok-kw">and</span> <span class="tok-tt">prime</span>(s.waiting) == s.waiting - {p}),
+    ]: ...
+
+    <span class="tok-kw">def</span> release(
+        self, p: Proc
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s, p: s.holder == p),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s, p: <span class="tok-tt">prime</span>(s.holder) <span class="tok-kw">is</span> <span class="tok-kw">None</span>),
+    ]: ...
+
+
+PROCS = <span class="tok-bi">frozenset</span>({Proc(<span class="tok-str">&quot;p1&quot;</span>), Proc(<span class="tok-str">&quot;p2&quot;</span>), Proc(<span class="tok-str">&quot;p3&quot;</span>)})
+
+mutex_model = <span class="tok-tt">Model</span>(Mutex, constants={<span class="tok-str">&quot;procs&quot;</span>: PROCS}, domains={Proc: PROCS})</code></pre></div><div class="code-wrap" data-lang="ts"><div class="code-head"><span class="code-label">typescript/examples/mutex.ts</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-cmt">/**
+ * Mutual exclusion with starvation freedom, for a set of processes.
+ *
+ * Strong fairness on `acquire` is what makes `starvationFree` hold: under
+ * weak fairness a waiting process can lose the lock forever.
+ *
+ * Expected:
+ *     mutexModel: PASS
+ */</span>
+
+<span class="tok-kw">import</span> {
+  <span class="tok-tt">action</span>,
+  <span class="tok-tt">assume</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">Constant</span>,
+  <span class="tok-tt">enabled</span>,
+  <span class="tok-tt">equal</span>,
+  <span class="tok-tt">exists</span>,
+  <span class="tok-tt">fairness</span>,
+  <span class="tok-tt">forall</span>,
+  <span class="tok-tt">init</span>,
+  <span class="tok-tt">invariant</span>,
+  <span class="tok-tt">leadsTo</span>,
+  <span class="tok-tt">Model</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">ModelValue</span>,
+  <span class="tok-tt">modelValue</span>,
+  <span class="tok-tt">prime</span>,
+  <span class="tok-tt">property</span>,
+  <span class="tok-tt">requires</span>,
+  <span class="tok-tt">spec</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">State</span>,
+  <span class="tok-tt">strongFairness</span>,
+  <span class="tok-tt">weakFairness</span>,
+} <span class="tok-kw">from</span> <span class="tok-str">&quot;temporal-typing&quot;</span>;
+
+<span class="tok-cmt">/** A process. */</span>
+<span class="tok-kw">type</span> Proc = <span class="tok-tt">ModelValue</span>&lt;<span class="tok-str">&quot;Proc&quot;</span>&gt;;
+
+<span class="tok-dec">@spec</span>({
+  nonEmptyProcs: <span class="tok-tt">assume</span>((s: Mutex) =&gt; s.procs.size &gt; <span class="tok-num">0</span>),
+  <span class="tok-tt">init</span>: <span class="tok-tt">init</span>((s: Mutex) =&gt; s.holder === <span class="tok-kw">undefined</span> &amp;&amp; <span class="tok-tt">equal</span>(s.waiting, <span class="tok-kw">new</span> Set())),
+  typeOk: <span class="tok-tt">invariant</span>(
+    (s: Mutex) =&gt;
+      (s.holder === <span class="tok-kw">undefined</span> || s.procs.has(s.holder)) &amp;&amp;
+      s.waiting.isSubsetOf(s.procs) &amp;&amp;
+      (s.holder === <span class="tok-kw">undefined</span> || !s.waiting.has(s.holder)),
+  ),
+  neverStuck: <span class="tok-tt">invariant</span>((s: Mutex) =&gt; <span class="tok-tt">exists</span>(s.procs, (p) =&gt; <span class="tok-tt">enabled</span>(s.request(p)) || <span class="tok-tt">enabled</span>(s.acquire(p)) || <span class="tok-tt">enabled</span>(s.release(p)))),
+  fair: <span class="tok-tt">fairness</span>((s: Mutex) =&gt; <span class="tok-tt">forall</span>(s.procs, (p) =&gt; <span class="tok-tt">strongFairness</span>(s.acquire(p)) &amp;&amp; <span class="tok-tt">weakFairness</span>(s.release(p)))),
+  starvationFree: <span class="tok-tt">property</span>((s: Mutex) =&gt; <span class="tok-tt">forall</span>(s.procs, (p) =&gt; <span class="tok-tt">leadsTo</span>(s.waiting.has(p), s.holder === p))),
+})
+<span class="tok-kw">export</span> <span class="tok-kw">abstract</span> <span class="tok-kw">class</span> Mutex {
+  procs!: <span class="tok-tt">Constant</span>&lt;ReadonlySet&lt;Proc&gt;&gt;;
+  holder!: <span class="tok-tt">State</span>&lt;Proc | <span class="tok-kw">undefined</span>&gt;;
+  waiting!: <span class="tok-tt">State</span>&lt;ReadonlySet&lt;Proc&gt;&gt;;
+
+  <span class="tok-dec">@requires</span>((s: Mutex, p: Proc) =&gt; !s.waiting.has(p) &amp;&amp; s.holder !== p)
+  <span class="tok-dec">@action</span>((s: Mutex, p: Proc) =&gt; <span class="tok-tt">equal</span>(<span class="tok-tt">prime</span>(s.waiting), s.waiting.union(<span class="tok-kw">new</span> Set([p]))))
+  request!: (p: Proc) =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@requires</span>((s: Mutex, p: Proc) =&gt; s.waiting.has(p) &amp;&amp; s.holder === <span class="tok-kw">undefined</span>)
+  <span class="tok-dec">@action</span>((s: Mutex, p: Proc) =&gt; <span class="tok-tt">prime</span>(s.holder) === p &amp;&amp; <span class="tok-tt">equal</span>(<span class="tok-tt">prime</span>(s.waiting), s.waiting.difference(<span class="tok-kw">new</span> Set([p]))))
+  acquire!: (p: Proc) =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@requires</span>((s: Mutex, p: Proc) =&gt; s.holder === p)
+  <span class="tok-dec">@action</span>((s: Mutex, _p: Proc) =&gt; <span class="tok-tt">prime</span>(s.holder) === <span class="tok-kw">undefined</span>)
+  release!: (p: Proc) =&gt; <span class="tok-kw">void</span>;
+}
+
+<span class="tok-kw">const</span> PROCS = <span class="tok-kw">new</span> Set([<span class="tok-tt">modelValue</span>&lt;Proc&gt;(<span class="tok-str">&quot;p1&quot;</span>), <span class="tok-tt">modelValue</span>&lt;Proc&gt;(<span class="tok-str">&quot;p2&quot;</span>), <span class="tok-tt">modelValue</span>&lt;Proc&gt;(<span class="tok-str">&quot;p3&quot;</span>)]);
+
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> mutexModel = <span class="tok-kw">new</span> <span class="tok-tt">Model</span>(Mutex, { constants: { procs: PROCS }, domains: { Proc: PROCS } });</code></pre></div></div>
+<h2 id="two-phase-commit">Two-Phase Commit<a class="anchor" href="#two-phase-commit" aria-label="Link to Two-Phase Commit">#</a></h2>
+<p class="example-meta"><span>Expected: <strong>PASS (160 states; 49 under symmetry)</strong></span> &middot; <a href="../tour/temporal/5.html">Try the Python in the tour &nearr;</a></p>
+<div class="code-tabs"><div class="code-wrap" data-lang="python"><div class="code-head"><span class="code-label">examples/two_phase_commit.py</span><div class="code-actions"><a class="code-tour-btn" href="../tour/temporal/5.html">Try in Tour &nearr;</a><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-str">&quot;&quot;&quot;Two-phase commit, after Lamport&#x27;s TwoPhase.tla.
+
+``two_phase_model`` checks every clause. ``safety_model`` checks only the
+invariants, so the checker may use the symmetry of the resource managers;
+with a temporal property it may not.
+
+Expected:
+    two_phase_model: PASS
+    safety_model: PASS
+&quot;&quot;&quot;</span>
+
+<span class="tok-kw">from</span> __future__ <span class="tok-kw">import</span> annotations
+
+<span class="tok-kw">from</span> typing <span class="tok-kw">import</span> <span class="tok-bi">Annotated</span>, <span class="tok-bi">Literal</span>, <span class="tok-bi">Protocol</span>
+
+<span class="tok-kw">from</span> temporal_typing <span class="tok-kw">import</span> (
+    <span class="tok-tt">Action</span>,
+    <span class="tok-tt">Assume</span>,
+    <span class="tok-tt">Constant</span>,
+    <span class="tok-tt">Fairness</span>,
+    <span class="tok-tt">Init</span>,
+    <span class="tok-tt">Invariant</span>,
+    <span class="tok-tt">Model</span>,
+    <span class="tok-tt">ModelValue</span>,
+    <span class="tok-tt">Property</span>,
+    <span class="tok-tt">Requires</span>,
+    <span class="tok-tt">State</span>,
+    <span class="tok-tt">Symmetry</span>,
+    <span class="tok-tt">implies</span>,
+    <span class="tok-tt">leads_to</span>,
+    <span class="tok-tt">prime</span>,
+    <span class="tok-tt">spec</span>,
+    <span class="tok-tt">weak_fairness</span>,
+)
+
+RMState = <span class="tok-bi">Literal</span>[<span class="tok-str">&quot;working&quot;</span>, <span class="tok-str">&quot;prepared&quot;</span>, <span class="tok-str">&quot;committed&quot;</span>, <span class="tok-str">&quot;aborted&quot;</span>]
+TMState = <span class="tok-bi">Literal</span>[<span class="tok-str">&quot;init&quot;</span>, <span class="tok-str">&quot;committed&quot;</span>, <span class="tok-str">&quot;aborted&quot;</span>]
+
+
+<span class="tok-kw">class</span> RM(<span class="tok-tt">ModelValue</span>):
+    <span class="tok-str">&quot;&quot;&quot;A resource manager.&quot;&quot;&quot;</span>
+
+
+<span class="tok-dec">@spec</span>(
+    non_empty_rms=<span class="tok-tt">Assume</span>(<span class="tok-kw">lambda</span> s: <span class="tok-bi">len</span>(s.rms) &gt; <span class="tok-num">0</span>),
+    init=<span class="tok-tt">Init</span>(<span class="tok-kw">lambda</span> s: s.rm_state == {r: <span class="tok-str">&quot;working&quot;</span> <span class="tok-kw">for</span> r <span class="tok-kw">in</span> s.rms} <span class="tok-kw">and</span> s.tm_state == <span class="tok-str">&quot;init&quot;</span> <span class="tok-kw">and</span> s.tm_prepared == <span class="tok-bi">frozenset</span>()),
+    consistent=<span class="tok-tt">Invariant</span>(
+        <span class="tok-kw">lambda</span> s: <span class="tok-kw">not</span> <span class="tok-bi">any</span>(s.rm_state[r1] == <span class="tok-str">&quot;committed&quot;</span> <span class="tok-kw">and</span> s.rm_state[r2] == <span class="tok-str">&quot;aborted&quot;</span> <span class="tok-kw">for</span> r1 <span class="tok-kw">in</span> s.rms <span class="tok-kw">for</span> r2 <span class="tok-kw">in</span> s.rms)
+    ),
+    commit_requires_all_prepared=<span class="tok-tt">Invariant</span>(
+        <span class="tok-kw">lambda</span> s: <span class="tok-tt">implies</span>(
+            s.tm_state == <span class="tok-str">&quot;committed&quot;</span>,
+            <span class="tok-bi">all</span>(s.rm_state[r] <span class="tok-kw">in</span> (<span class="tok-str">&quot;prepared&quot;</span>, <span class="tok-str">&quot;committed&quot;</span>) <span class="tok-kw">for</span> r <span class="tok-kw">in</span> s.rms),
+        )
+    ),
+    fair=<span class="tok-tt">Fairness</span>(
+        <span class="tok-kw">lambda</span> s: (
+            <span class="tok-tt">weak_fairness</span>(s.tm_commit())
+            <span class="tok-kw">and</span> <span class="tok-bi">all</span>(<span class="tok-tt">weak_fairness</span>(s.rm_rcv_commit(r)) <span class="tok-kw">and</span> <span class="tok-tt">weak_fairness</span>(s.rm_rcv_abort(r)) <span class="tok-kw">for</span> r <span class="tok-kw">in</span> s.rms)
+        )
+    ),
+    decision_propagates=<span class="tok-tt">Property</span>(
+        <span class="tok-kw">lambda</span> s: <span class="tok-tt">leads_to</span>(
+            s.tm_state == <span class="tok-str">&quot;committed&quot;</span>,
+            <span class="tok-bi">all</span>(s.rm_state[r] == <span class="tok-str">&quot;committed&quot;</span> <span class="tok-kw">for</span> r <span class="tok-kw">in</span> s.rms),
+        )
+    ),
+)
+<span class="tok-kw">class</span> TwoPhaseCommit(<span class="tok-bi">Protocol</span>):
+    rms: <span class="tok-tt">Constant</span>[<span class="tok-bi">frozenset</span>[RM]]
+    rm_state: <span class="tok-tt">State</span>[<span class="tok-bi">dict</span>[RM, RMState]]
+    tm_state: <span class="tok-tt">State</span>[TMState]
+    tm_prepared: <span class="tok-tt">State</span>[<span class="tok-bi">frozenset</span>[RM]]
+
+    <span class="tok-kw">def</span> rm_prepare(
+        self, r: RM
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s, r: s.rm_state[r] == <span class="tok-str">&quot;working&quot;</span>),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s, r: <span class="tok-tt">prime</span>(s.rm_state) == {**s.rm_state, r: <span class="tok-str">&quot;prepared&quot;</span>}),
+    ]: ...
+
+    <span class="tok-kw">def</span> tm_rcv_prepared(
+        self, r: RM
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s, r: s.tm_state == <span class="tok-str">&quot;init&quot;</span> <span class="tok-kw">and</span> s.rm_state[r] == <span class="tok-str">&quot;prepared&quot;</span>),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s, r: <span class="tok-tt">prime</span>(s.tm_prepared) == s.tm_prepared | {r}),
+    ]: ...
+
+    <span class="tok-kw">def</span> tm_commit(
+        self,
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s: s.tm_state == <span class="tok-str">&quot;init&quot;</span> <span class="tok-kw">and</span> s.tm_prepared == s.rms),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.tm_state) == <span class="tok-str">&quot;committed&quot;</span>),
+    ]: ...
+
+    <span class="tok-kw">def</span> tm_abort(
+        self,
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s: s.tm_state == <span class="tok-str">&quot;init&quot;</span>),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.tm_state) == <span class="tok-str">&quot;aborted&quot;</span>),
+    ]: ...
+
+    <span class="tok-kw">def</span> rm_rcv_commit(
+        self, r: RM
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s, r: s.tm_state == <span class="tok-str">&quot;committed&quot;</span>),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s, r: <span class="tok-tt">prime</span>(s.rm_state) == {**s.rm_state, r: <span class="tok-str">&quot;committed&quot;</span>}),
+    ]: ...
+
+    <span class="tok-kw">def</span> rm_rcv_abort(
+        self, r: RM
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s, r: s.tm_state == <span class="tok-str">&quot;aborted&quot;</span>),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s, r: <span class="tok-tt">prime</span>(s.rm_state) == {**s.rm_state, r: <span class="tok-str">&quot;aborted&quot;</span>}),
+    ]: ...
+
+
+RMS = <span class="tok-bi">frozenset</span>({RM(<span class="tok-str">&quot;r1&quot;</span>), RM(<span class="tok-str">&quot;r2&quot;</span>), RM(<span class="tok-str">&quot;r3&quot;</span>)})
+
+two_phase_model = <span class="tok-tt">Model</span>(TwoPhaseCommit, constants={<span class="tok-str">&quot;rms&quot;</span>: RMS}, domains={RM: RMS}, check_deadlock=<span class="tok-kw">False</span>)
+
+safety_model = <span class="tok-tt">Model</span>(
+    TwoPhaseCommit,
+    constants={<span class="tok-str">&quot;rms&quot;</span>: <span class="tok-tt">Symmetry</span>(RMS)},
+    domains={RM: RMS},
+    properties=(),
+    check_deadlock=<span class="tok-kw">False</span>,
+)</code></pre></div><div class="code-wrap" data-lang="ts"><div class="code-head"><span class="code-label">typescript/examples/two_phase_commit.ts</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-cmt">/**
+ * Two-phase commit, after Lamport&#x27;s TwoPhase.tla.
+ *
+ * `twoPhaseModel` checks every clause. `safetyModel` checks only the
+ * invariants, so the checker may use the symmetry of the resource managers;
+ * with a temporal property it may not.
+ *
+ * Expected:
+ *     twoPhaseModel: PASS
+ *     safetyModel: PASS
+ */</span>
+
+<span class="tok-kw">import</span> {
+  <span class="tok-tt">action</span>,
+  <span class="tok-tt">assume</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">Constant</span>,
+  <span class="tok-tt">equal</span>,
+  <span class="tok-tt">exists</span>,
+  <span class="tok-tt">fairness</span>,
+  <span class="tok-tt">forall</span>,
+  <span class="tok-tt">implies</span>,
+  <span class="tok-tt">init</span>,
+  <span class="tok-tt">invariant</span>,
+  <span class="tok-tt">leadsTo</span>,
+  <span class="tok-tt">Model</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">ModelValue</span>,
+  <span class="tok-tt">modelValue</span>,
+  <span class="tok-tt">prime</span>,
+  <span class="tok-tt">property</span>,
+  <span class="tok-tt">requires</span>,
+  <span class="tok-tt">spec</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">State</span>,
+  <span class="tok-tt">symmetry</span>,
+  <span class="tok-tt">weakFairness</span>,
+} <span class="tok-kw">from</span> <span class="tok-str">&quot;temporal-typing&quot;</span>;
+
+<span class="tok-kw">type</span> RMState = <span class="tok-str">&quot;working&quot;</span> | <span class="tok-str">&quot;prepared&quot;</span> | <span class="tok-str">&quot;committed&quot;</span> | <span class="tok-str">&quot;aborted&quot;</span>;
+<span class="tok-kw">type</span> TMState = <span class="tok-str">&quot;init&quot;</span> | <span class="tok-str">&quot;committed&quot;</span> | <span class="tok-str">&quot;aborted&quot;</span>;
+
+<span class="tok-cmt">/** A resource manager. */</span>
+<span class="tok-kw">type</span> RM = <span class="tok-tt">ModelValue</span>&lt;<span class="tok-str">&quot;RM&quot;</span>&gt;;
+
+<span class="tok-dec">@spec</span>({
+  nonEmptyRms: <span class="tok-tt">assume</span>((s: TwoPhaseCommit) =&gt; s.rms.size &gt; <span class="tok-num">0</span>),
+  <span class="tok-tt">init</span>: <span class="tok-tt">init</span>(
+    (s: TwoPhaseCommit) =&gt;
+      <span class="tok-tt">equal</span>(s.rmState, <span class="tok-kw">new</span> Map([...s.rms].map((r) =&gt; [r, <span class="tok-str">&quot;working&quot;</span>]))) &amp;&amp; s.tmState === <span class="tok-str">&quot;init&quot;</span> &amp;&amp; <span class="tok-tt">equal</span>(s.tmPrepared, <span class="tok-kw">new</span> Set()),
+  ),
+  consistent: <span class="tok-tt">invariant</span>(
+    (s: TwoPhaseCommit) =&gt; !<span class="tok-tt">exists</span>(s.rms, (r1) =&gt; <span class="tok-tt">exists</span>(s.rms, (r2) =&gt; s.rmState.<span class="tok-kw">get</span>(r1) === <span class="tok-str">&quot;committed&quot;</span> &amp;&amp; s.rmState.<span class="tok-kw">get</span>(r2) === <span class="tok-str">&quot;aborted&quot;</span>)),
+  ),
+  commitRequiresAllPrepared: <span class="tok-tt">invariant</span>((s: TwoPhaseCommit) =&gt;
+    <span class="tok-tt">implies</span>(
+      s.tmState === <span class="tok-str">&quot;committed&quot;</span>,
+      <span class="tok-tt">forall</span>(s.rms, (r) =&gt; s.rmState.<span class="tok-kw">get</span>(r) === <span class="tok-str">&quot;prepared&quot;</span> || s.rmState.<span class="tok-kw">get</span>(r) === <span class="tok-str">&quot;committed&quot;</span>),
+    ),
+  ),
+  fair: <span class="tok-tt">fairness</span>(
+    (s: TwoPhaseCommit) =&gt; <span class="tok-tt">weakFairness</span>(s.tmCommit()) &amp;&amp; <span class="tok-tt">forall</span>(s.rms, (r) =&gt; <span class="tok-tt">weakFairness</span>(s.rmRcvCommit(r)) &amp;&amp; <span class="tok-tt">weakFairness</span>(s.rmRcvAbort(r))),
+  ),
+  decisionPropagates: <span class="tok-tt">property</span>((s: TwoPhaseCommit) =&gt;
+    <span class="tok-tt">leadsTo</span>(
+      s.tmState === <span class="tok-str">&quot;committed&quot;</span>,
+      <span class="tok-tt">forall</span>(s.rms, (r) =&gt; s.rmState.<span class="tok-kw">get</span>(r) === <span class="tok-str">&quot;committed&quot;</span>),
+    ),
+  ),
+})
+<span class="tok-kw">export</span> <span class="tok-kw">abstract</span> <span class="tok-kw">class</span> TwoPhaseCommit {
+  rms!: <span class="tok-tt">Constant</span>&lt;ReadonlySet&lt;RM&gt;&gt;;
+  rmState!: <span class="tok-tt">State</span>&lt;ReadonlyMap&lt;RM, RMState&gt;&gt;;
+  tmState!: <span class="tok-tt">State</span>&lt;TMState&gt;;
+  tmPrepared!: <span class="tok-tt">State</span>&lt;ReadonlySet&lt;RM&gt;&gt;;
+
+  <span class="tok-dec">@requires</span>((s: TwoPhaseCommit, r: RM) =&gt; s.rmState.<span class="tok-kw">get</span>(r) === <span class="tok-str">&quot;working&quot;</span>)
+  <span class="tok-dec">@action</span>((s: TwoPhaseCommit, r: RM) =&gt; <span class="tok-tt">equal</span>(<span class="tok-tt">prime</span>(s.rmState), <span class="tok-kw">new</span> Map(s.rmState).<span class="tok-kw">set</span>(r, <span class="tok-str">&quot;prepared&quot;</span>)))
+  rmPrepare!: (r: RM) =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@requires</span>((s: TwoPhaseCommit, r: RM) =&gt; s.tmState === <span class="tok-str">&quot;init&quot;</span> &amp;&amp; s.rmState.<span class="tok-kw">get</span>(r) === <span class="tok-str">&quot;prepared&quot;</span>)
+  <span class="tok-dec">@action</span>((s: TwoPhaseCommit, r: RM) =&gt; <span class="tok-tt">equal</span>(<span class="tok-tt">prime</span>(s.tmPrepared), <span class="tok-kw">new</span> Set(s.tmPrepared).add(r)))
+  tmRcvPrepared!: (r: RM) =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@requires</span>((s: TwoPhaseCommit) =&gt; s.tmState === <span class="tok-str">&quot;init&quot;</span> &amp;&amp; <span class="tok-tt">equal</span>(s.tmPrepared, s.rms))
+  <span class="tok-dec">@action</span>((s: TwoPhaseCommit) =&gt; <span class="tok-tt">prime</span>(s.tmState) === <span class="tok-str">&quot;committed&quot;</span>)
+  tmCommit!: () =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@requires</span>((s: TwoPhaseCommit) =&gt; s.tmState === <span class="tok-str">&quot;init&quot;</span>)
+  <span class="tok-dec">@action</span>((s: TwoPhaseCommit) =&gt; <span class="tok-tt">prime</span>(s.tmState) === <span class="tok-str">&quot;aborted&quot;</span>)
+  tmAbort!: () =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@requires</span>((s: TwoPhaseCommit, _r: RM) =&gt; s.tmState === <span class="tok-str">&quot;committed&quot;</span>)
+  <span class="tok-dec">@action</span>((s: TwoPhaseCommit, r: RM) =&gt; <span class="tok-tt">equal</span>(<span class="tok-tt">prime</span>(s.rmState), <span class="tok-kw">new</span> Map(s.rmState).<span class="tok-kw">set</span>(r, <span class="tok-str">&quot;committed&quot;</span>)))
+  rmRcvCommit!: (r: RM) =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@requires</span>((s: TwoPhaseCommit, _r: RM) =&gt; s.tmState === <span class="tok-str">&quot;aborted&quot;</span>)
+  <span class="tok-dec">@action</span>((s: TwoPhaseCommit, r: RM) =&gt; <span class="tok-tt">equal</span>(<span class="tok-tt">prime</span>(s.rmState), <span class="tok-kw">new</span> Map(s.rmState).<span class="tok-kw">set</span>(r, <span class="tok-str">&quot;aborted&quot;</span>)))
+  rmRcvAbort!: (r: RM) =&gt; <span class="tok-kw">void</span>;
+}
+
+<span class="tok-kw">const</span> r1 = <span class="tok-tt">modelValue</span>&lt;RM&gt;(<span class="tok-str">&quot;r1&quot;</span>);
+<span class="tok-kw">const</span> r2 = <span class="tok-tt">modelValue</span>&lt;RM&gt;(<span class="tok-str">&quot;r2&quot;</span>);
+<span class="tok-kw">const</span> r3 = <span class="tok-tt">modelValue</span>&lt;RM&gt;(<span class="tok-str">&quot;r3&quot;</span>);
+<span class="tok-kw">const</span> RMS = <span class="tok-kw">new</span> Set([r1, r2, r3]);
+
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> twoPhaseModel = <span class="tok-kw">new</span> <span class="tok-tt">Model</span>(TwoPhaseCommit, { constants: { rms: RMS }, domains: { RM: RMS }, checkDeadlock: <span class="tok-kw">false</span> });
+
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> safetyModel = <span class="tok-kw">new</span> <span class="tok-tt">Model</span>(TwoPhaseCommit, {
+  constants: { rms: <span class="tok-tt">symmetry</span>(r1, r2, r3) },
+  domains: { RM: RMS },
+  properties: [],
+  checkDeadlock: <span class="tok-kw">false</span>,
+});</code></pre></div></div>
+<h2 id="bounded-queue">A Ring Buffer Refining a Bounded Queue<a class="anchor" href="#bounded-queue" aria-label="Link to A Ring Buffer Refining a Bounded Queue">#</a></h2>
+<p class="example-meta"><span>Expected: <strong>PASS (45 states)</strong></span> &middot; <a href="../tour/models/1.html">Try the Python in the tour &nearr;</a></p>
+<div class="code-tabs"><div class="code-wrap" data-lang="python"><div class="code-head"><span class="code-label">examples/bounded_queue.py</span><div class="code-actions"><a class="code-tour-btn" href="../tour/models/1.html">Try in Tour &nearr;</a><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-str">&quot;&quot;&quot;A bounded FIFO queue, and a ring buffer that refines it.
+
+``BoundedQueue`` declares the abstract behaviour. ``RingBuffer`` is ordinary
+Python; ``refines_queue`` maps its state onto the queue&#x27;s, and the checker
+checks every behaviour of the ring buffer is one of the queue, fairness
+included.
+
+Expected:
+    ring_buffer_model: PASS
+&quot;&quot;&quot;</span>
+
+<span class="tok-kw">from</span> __future__ <span class="tok-kw">import</span> annotations
+
+<span class="tok-kw">from</span> typing <span class="tok-kw">import</span> <span class="tok-bi">Annotated</span>, <span class="tok-bi">Generic</span>, <span class="tok-bi">Protocol</span>, <span class="tok-bi">TypeVar</span>
+
+<span class="tok-kw">from</span> temporal_typing <span class="tok-kw">import</span> (
+    <span class="tok-tt">Action</span>,
+    <span class="tok-tt">Constant</span>,
+    Cover,
+    <span class="tok-tt">Ensures</span>,
+    <span class="tok-tt">Fairness</span>,
+    <span class="tok-tt">Init</span>,
+    <span class="tok-tt">Invariant</span>,
+    <span class="tok-tt">Model</span>,
+    <span class="tok-tt">ModelValue</span>,
+    <span class="tok-tt">Modifies</span>,
+    <span class="tok-tt">Property</span>,
+    <span class="tok-tt">Refines</span>,
+    <span class="tok-tt">Requires</span>,
+    <span class="tok-tt">State</span>,
+    <span class="tok-tt">Where</span>,
+    <span class="tok-tt">leads_to</span>,
+    <span class="tok-tt">prime</span>,
+    <span class="tok-tt">spec</span>,
+    <span class="tok-tt">weak_fairness</span>,
+)
+
+T = <span class="tok-bi">TypeVar</span>(<span class="tok-str">&quot;T&quot;</span>)
+Positive = <span class="tok-bi">Annotated</span>[<span class="tok-bi">int</span>, <span class="tok-tt">Where</span>(<span class="tok-kw">lambda</span> x: x &gt; <span class="tok-num">0</span>)]
+
+
+<span class="tok-dec">@spec</span>(
+    init=<span class="tok-tt">Init</span>(<span class="tok-kw">lambda</span> s: s.items == ()),
+    bounded=<span class="tok-tt">Invariant</span>(<span class="tok-kw">lambda</span> s: <span class="tok-bi">len</span>(s.items) &lt;= s.capacity),
+    fair=<span class="tok-tt">Fairness</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">weak_fairness</span>(s.pop())),
+    makes_space=<span class="tok-tt">Property</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">leads_to</span>(<span class="tok-bi">len</span>(s.items) == s.capacity, <span class="tok-bi">len</span>(s.items) &lt; s.capacity)),
+)
+<span class="tok-kw">class</span> BoundedQueue(<span class="tok-bi">Protocol</span>[T]):
+    capacity: <span class="tok-tt">Constant</span>[Positive]
+    items: <span class="tok-tt">State</span>[<span class="tok-bi">tuple</span>[T, ...]]
+
+    <span class="tok-kw">def</span> push(
+        self, item: T
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        <span class="tok-kw">None</span>,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s, item: <span class="tok-bi">len</span>(s.items) &lt; s.capacity),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s, item: <span class="tok-tt">prime</span>(s.items) == s.items + (item,)),
+    ]: ...
+
+    <span class="tok-kw">def</span> pop(
+        self,
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        T,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s: <span class="tok-bi">len</span>(s.items) &gt; <span class="tok-num">0</span>),
+        <span class="tok-tt">Action</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">prime</span>(s.items) == s.items[<span class="tok-num">1</span>:]),
+        <span class="tok-tt">Ensures</span>(<span class="tok-kw">lambda</span> s, result: result == s.items[<span class="tok-num">0</span>]),
+    ]: ...
+
+
+<span class="tok-dec">@spec</span>(
+    init=<span class="tok-tt">Init</span>(<span class="tok-kw">lambda</span> s: s.buf == (<span class="tok-kw">None</span>,) * s.capacity <span class="tok-kw">and</span> s.head == <span class="tok-num">0</span> <span class="tok-kw">and</span> s.size == <span class="tok-num">0</span>),
+    shape=<span class="tok-tt">Invariant</span>(<span class="tok-kw">lambda</span> s: <span class="tok-bi">len</span>(s.buf) == s.capacity <span class="tok-kw">and</span> <span class="tok-num">0</span> &lt;= s.head &lt; s.capacity <span class="tok-kw">and</span> <span class="tok-num">0</span> &lt;= s.size &lt;= s.capacity),
+    slots=<span class="tok-tt">Invariant</span>(<span class="tok-kw">lambda</span> s: <span class="tok-bi">all</span>((s.buf[(s.head + i) % s.capacity] <span class="tok-kw">is</span> <span class="tok-kw">None</span>) == (i &gt;= s.size) <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-bi">range</span>(s.capacity))),
+    fair=<span class="tok-tt">Fairness</span>(<span class="tok-kw">lambda</span> s: <span class="tok-tt">weak_fairness</span>(s.pop())),
+    fills=Cover(<span class="tok-kw">lambda</span> s: s.size == s.capacity),
+)
+<span class="tok-kw">class</span> RingBuffer(<span class="tok-bi">Generic</span>[T]):
+    capacity: <span class="tok-tt">Constant</span>[Positive]
+    buf: <span class="tok-tt">State</span>[<span class="tok-bi">tuple</span>[T | <span class="tok-kw">None</span>, ...]]
+    head: <span class="tok-tt">State</span>[<span class="tok-bi">int</span>]
+    size: <span class="tok-tt">State</span>[<span class="tok-bi">int</span>]
+
+    <span class="tok-kw">def</span> __init__(self, capacity: Positive) -&gt; <span class="tok-kw">None</span>:
+        self.capacity = capacity
+        self.buf = (<span class="tok-kw">None</span>,) * capacity
+        self.head = <span class="tok-num">0</span>
+        self.size = <span class="tok-num">0</span>
+
+    <span class="tok-kw">def</span> push(self, item: T) -&gt; <span class="tok-bi">Annotated</span>[<span class="tok-kw">None</span>, <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s, item: s.size &lt; s.capacity), <span class="tok-tt">Action</span>()]:
+        buf = <span class="tok-bi">list</span>(self.buf)
+        buf[(self.head + self.size) % self.capacity] = item
+        self.buf = <span class="tok-bi">tuple</span>(buf)
+        self.size += <span class="tok-num">1</span>
+
+    <span class="tok-kw">def</span> pop(
+        self,
+    ) -&gt; <span class="tok-bi">Annotated</span>[
+        T,
+        <span class="tok-tt">Requires</span>(<span class="tok-kw">lambda</span> s: s.size &gt; <span class="tok-num">0</span>),
+        <span class="tok-tt">Action</span>(),
+        <span class="tok-tt">Modifies</span>(<span class="tok-str">&quot;buf&quot;</span>, <span class="tok-str">&quot;head&quot;</span>, <span class="tok-str">&quot;size&quot;</span>),
+        <span class="tok-tt">Ensures</span>(<span class="tok-kw">lambda</span> s, result: result == s.buf[s.head]),
+    ]:
+        item = self.buf[self.head]
+        <span class="tok-kw">assert</span> item <span class="tok-kw">is</span> <span class="tok-kw">not</span> <span class="tok-kw">None</span>
+        buf = <span class="tok-bi">list</span>(self.buf)
+        buf[self.head] = <span class="tok-kw">None</span>
+        self.buf = <span class="tok-bi">tuple</span>(buf)
+        self.head = (self.head + <span class="tok-num">1</span>) % self.capacity
+        self.size -= <span class="tok-num">1</span>
+        <span class="tok-kw">return</span> item
+
+    <span class="tok-kw">def</span> refines_queue(self) -&gt; <span class="tok-tt">Refines</span>[BoundedQueue[T]]:
+        <span class="tok-kw">return</span> <span class="tok-tt">Refines</span>(
+            capacity=self.capacity,
+            items=<span class="tok-bi">tuple</span>(self.buf[(self.head + i) % self.capacity] <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-bi">range</span>(self.size)),
+        )
+
+
+<span class="tok-kw">class</span> Elem(<span class="tok-tt">ModelValue</span>):
+    <span class="tok-str">&quot;&quot;&quot;A queue element.&quot;&quot;&quot;</span>
+
+
+ring_buffer_model = <span class="tok-tt">Model</span>(
+    RingBuffer,
+    constants={<span class="tok-str">&quot;capacity&quot;</span>: <span class="tok-num">3</span>},
+    domains={T: <span class="tok-bi">frozenset</span>({Elem(<span class="tok-str">&quot;e1&quot;</span>), Elem(<span class="tok-str">&quot;e2&quot;</span>)})},
+)</code></pre></div><div class="code-wrap" data-lang="ts"><div class="code-head"><span class="code-label">typescript/examples/bounded_queue.ts</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-cmt">/**
+ * A bounded FIFO queue, and a ring buffer that refines it.
+ *
+ * `BoundedQueue` declares the abstract behaviour. `RingBuffer` is ordinary
+ * TypeScript; `refinesQueue` maps its state onto the queue&#x27;s, and the checker
+ * checks every behaviour of the ring buffer is one of the queue, fairness
+ * included.
+ *
+ * Expected:
+ *     ringBufferModel: PASS
+ */</span>
+
+<span class="tok-kw">import</span> {
+  <span class="tok-tt">action</span>,
+  assert,
+  <span class="tok-kw">type</span> <span class="tok-tt">Constant</span>,
+  cover,
+  <span class="tok-tt">ensures</span>,
+  <span class="tok-tt">equal</span>,
+  <span class="tok-tt">fairness</span>,
+  <span class="tok-tt">forall</span>,
+  <span class="tok-tt">init</span>,
+  <span class="tok-tt">invariant</span>,
+  <span class="tok-tt">leadsTo</span>,
+  <span class="tok-tt">Model</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">ModelValue</span>,
+  <span class="tok-tt">modelValue</span>,
+  <span class="tok-tt">modifies</span>,
+  <span class="tok-tt">prime</span>,
+  <span class="tok-tt">property</span>,
+  <span class="tok-tt">range</span>,
+  <span class="tok-tt">refines</span>,
+  <span class="tok-tt">requires</span>,
+  <span class="tok-tt">spec</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">State</span>,
+  <span class="tok-kw">type</span> <span class="tok-tt">Where</span>,
+  <span class="tok-tt">weakFairness</span>,
+} <span class="tok-kw">from</span> <span class="tok-str">&quot;temporal-typing&quot;</span>;
+
+<span class="tok-kw">const</span> positive = (x: <span class="tok-bi">number</span>) =&gt; x &gt; <span class="tok-num">0</span>;
+<span class="tok-kw">type</span> Positive = <span class="tok-tt">Where</span>&lt;<span class="tok-bi">number</span>, <span class="tok-kw">typeof</span> positive&gt;;
+
+<span class="tok-dec">@spec</span>({
+  <span class="tok-tt">init</span>: <span class="tok-tt">init</span>((s: BoundedQueue&lt;<span class="tok-bi">unknown</span>&gt;) =&gt; <span class="tok-tt">equal</span>(s.items, [])),
+  bounded: <span class="tok-tt">invariant</span>((s: BoundedQueue&lt;<span class="tok-bi">unknown</span>&gt;) =&gt; s.items.length &lt;= s.capacity),
+  fair: <span class="tok-tt">fairness</span>((s: BoundedQueue&lt;<span class="tok-bi">unknown</span>&gt;) =&gt; <span class="tok-tt">weakFairness</span>(s.pop())),
+  makesSpace: <span class="tok-tt">property</span>((s: BoundedQueue&lt;<span class="tok-bi">unknown</span>&gt;) =&gt; <span class="tok-tt">leadsTo</span>(s.items.length === s.capacity, s.items.length &lt; s.capacity)),
+})
+<span class="tok-kw">export</span> <span class="tok-kw">abstract</span> <span class="tok-kw">class</span> BoundedQueue&lt;T&gt; {
+  capacity!: <span class="tok-tt">Constant</span>&lt;Positive&gt;;
+  items!: <span class="tok-tt">State</span>&lt;<span class="tok-kw">readonly</span> T[]&gt;;
+
+  <span class="tok-dec">@requires</span>((s: BoundedQueue&lt;T&gt;, _item: T) =&gt; s.items.length &lt; s.capacity)
+  <span class="tok-dec">@action</span>((s: BoundedQueue&lt;T&gt;, item: T) =&gt; <span class="tok-tt">equal</span>(<span class="tok-tt">prime</span>(s.items), [...s.items, item]))
+  push!: (item: T) =&gt; <span class="tok-kw">void</span>;
+
+  <span class="tok-dec">@requires</span>((s: BoundedQueue&lt;T&gt;) =&gt; s.items.length &gt; <span class="tok-num">0</span>)
+  <span class="tok-dec">@action</span>((s: BoundedQueue&lt;T&gt;) =&gt; <span class="tok-tt">equal</span>(<span class="tok-tt">prime</span>(s.items), s.items.slice(<span class="tok-num">1</span>)))
+  <span class="tok-dec">@ensures</span>((s: BoundedQueue&lt;T&gt;, result: T) =&gt; <span class="tok-tt">equal</span>(result, s.items[<span class="tok-num">0</span>]))
+  pop!: () =&gt; T;
+}
+
+<span class="tok-dec">@spec</span>({
+  <span class="tok-tt">init</span>: <span class="tok-tt">init</span>((s: RingBuffer&lt;<span class="tok-bi">unknown</span>&gt;) =&gt; <span class="tok-tt">equal</span>(s.buf, <span class="tok-tt">range</span>(<span class="tok-num">0</span>, s.capacity).map(() =&gt; <span class="tok-kw">undefined</span>)) &amp;&amp; s.head === <span class="tok-num">0</span> &amp;&amp; s.size === <span class="tok-num">0</span>),
+  shape: <span class="tok-tt">invariant</span>(
+    (s: RingBuffer&lt;<span class="tok-bi">unknown</span>&gt;) =&gt; s.buf.length === s.capacity &amp;&amp; <span class="tok-num">0</span> &lt;= s.head &amp;&amp; s.head &lt; s.capacity &amp;&amp; <span class="tok-num">0</span> &lt;= s.size &amp;&amp; s.size &lt;= s.capacity,
+  ),
+  slots: <span class="tok-tt">invariant</span>((s: RingBuffer&lt;<span class="tok-bi">unknown</span>&gt;) =&gt;
+    <span class="tok-tt">forall</span>(<span class="tok-tt">range</span>(<span class="tok-num">0</span>, s.capacity), (i) =&gt; (s.buf[(s.head + i) % s.capacity] === <span class="tok-kw">undefined</span>) === (i &gt;= s.size)),
+  ),
+  fair: <span class="tok-tt">fairness</span>((s: RingBuffer&lt;<span class="tok-bi">unknown</span>&gt;) =&gt; <span class="tok-tt">weakFairness</span>(s.pop())),
+  fills: cover((s: RingBuffer&lt;<span class="tok-bi">unknown</span>&gt;) =&gt; s.size === s.capacity),
+})
+<span class="tok-kw">export</span> <span class="tok-kw">class</span> RingBuffer&lt;T&gt; {
+  buf: <span class="tok-tt">State</span>&lt;<span class="tok-kw">readonly</span> (T | <span class="tok-kw">undefined</span>)[]&gt;;
+  head: <span class="tok-tt">State</span>&lt;<span class="tok-bi">number</span>&gt; = <span class="tok-num">0</span>;
+  size: <span class="tok-tt">State</span>&lt;<span class="tok-bi">number</span>&gt; = <span class="tok-num">0</span>;
+
+  constructor(<span class="tok-kw">readonly</span> capacity: <span class="tok-tt">Constant</span>&lt;Positive&gt;) {
+    <span class="tok-kw">this</span>.buf = <span class="tok-tt">range</span>(<span class="tok-num">0</span>, capacity).map(() =&gt; <span class="tok-kw">undefined</span>);
+  }
+
+  <span class="tok-dec">@requires</span>((s: RingBuffer&lt;T&gt;, _item: T) =&gt; s.size &lt; s.capacity)
+  <span class="tok-dec">@action</span>()
+  push(item: T): <span class="tok-kw">void</span> {
+    <span class="tok-kw">const</span> buf = [...<span class="tok-kw">this</span>.buf];
+    buf[(<span class="tok-kw">this</span>.head + <span class="tok-kw">this</span>.size) % <span class="tok-kw">this</span>.capacity] = item;
+    <span class="tok-kw">this</span>.buf = buf;
+    <span class="tok-kw">this</span>.size += <span class="tok-num">1</span>;
+  }
+
+  <span class="tok-dec">@requires</span>((s: RingBuffer&lt;T&gt;) =&gt; s.size &gt; <span class="tok-num">0</span>)
+  <span class="tok-dec">@action</span>()
+  <span class="tok-dec">@modifies</span>(<span class="tok-str">&quot;buf&quot;</span>, <span class="tok-str">&quot;head&quot;</span>, <span class="tok-str">&quot;size&quot;</span>)
+  <span class="tok-dec">@ensures</span>((s: RingBuffer&lt;T&gt;, result: T) =&gt; <span class="tok-tt">equal</span>(result, s.buf[s.head]))
+  pop(): T {
+    <span class="tok-kw">const</span> item = <span class="tok-kw">this</span>.buf[<span class="tok-kw">this</span>.head];
+    assert(item !== <span class="tok-kw">undefined</span>);
+    <span class="tok-kw">const</span> buf = [...<span class="tok-kw">this</span>.buf];
+    buf[<span class="tok-kw">this</span>.head] = <span class="tok-kw">undefined</span>;
+    <span class="tok-kw">this</span>.buf = buf;
+    <span class="tok-kw">this</span>.head = (<span class="tok-kw">this</span>.head + <span class="tok-num">1</span>) % <span class="tok-kw">this</span>.capacity;
+    <span class="tok-kw">this</span>.size -= <span class="tok-num">1</span>;
+    <span class="tok-kw">return</span> item;
+  }
+
+  <span class="tok-dec">@refines</span>(BoundedQueue)
+  refinesQueue() {
+    <span class="tok-kw">return</span> {
+      capacity: <span class="tok-kw">this</span>.capacity,
+      items: <span class="tok-tt">range</span>(<span class="tok-num">0</span>, <span class="tok-kw">this</span>.size).map((i) =&gt; <span class="tok-kw">this</span>.buf[(<span class="tok-kw">this</span>.head + i) % <span class="tok-kw">this</span>.capacity]),
+    };
+  }
+}
+
+<span class="tok-cmt">/** A queue element. */</span>
+<span class="tok-kw">type</span> Elem = <span class="tok-tt">ModelValue</span>&lt;<span class="tok-str">&quot;Elem&quot;</span>&gt;;
+
+<span class="tok-kw">export</span> <span class="tok-kw">const</span> ringBufferModel = <span class="tok-kw">new</span> <span class="tok-tt">Model</span>(RingBuffer, {
+  constants: { capacity: <span class="tok-num">3</span> },
+  domains: { T: <span class="tok-kw">new</span> Set([<span class="tok-tt">modelValue</span>&lt;Elem&gt;(<span class="tok-str">&quot;e1&quot;</span>), <span class="tok-tt">modelValue</span>&lt;Elem&gt;(<span class="tok-str">&quot;e2&quot;</span>)]) },
+});</code></pre></div></div>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../guide/type-checkers/index.html">&larr; Type Checkers</a>
+        <a class="pager-link" href="../reference/python/index.html">Python &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#hour-clock">Hour Clock</a></li><li><a href="#die-hard">DieHard Water Jugs</a></li><li><a href="#bank-account">Bank Account: Ghost State and an Action Invariant</a></li><li><a href="#contracts">Function Contracts</a></li><li><a href="#semaphore">Counting Semaphore</a></li><li><a href="#mutex">Mutual Exclusion and Starvation Freedom</a></li><li><a href="#two-phase-commit">Two-Phase Commit</a></li><li><a href="#bounded-queue">A Ring Buffer Refining a Bounded Queue</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search concepts, API symbols, diagnostics..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../assets/docs.js"></script>
+</body>
+</html>

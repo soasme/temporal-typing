@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roadmap — Temporal Typing</title>
+<meta name="description" content="Where Temporal Typing is going, release by release.">
+<link rel="canonical" href="https://temporal-typing.julin.ai/roadmap/">
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Temporal Typing">
+<meta property="og:title" content="Roadmap — Temporal Typing">
+<meta property="og:description" content="Where Temporal Typing is going, release by release.">
+<meta property="og:url" content="https://temporal-typing.julin.ai/roadmap/">
+<meta property="og:image" content="https://temporal-typing.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Temporal Typing: behavioural specifications for Python and TypeScript">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Roadmap — Temporal Typing">
+<meta name="twitter:description" content="Where Temporal Typing is going, release by release.">
+<meta name="twitter:image" content="https://temporal-typing.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Roadmap", "description": "Where Temporal Typing is going, release by release.", "url": "https://temporal-typing.julin.ai/roadmap/", "image": "https://temporal-typing.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Temporal Typing", "url": "https://temporal-typing.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://temporal-typing.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Project"}, {"@type": "ListItem", "position": 3, "name": "Roadmap", "item": "https://temporal-typing.julin.ai/roadmap/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("tt-docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../assets/docs.css">
+</head>
+<body data-root="../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../index.html"><svg class="brand-mark" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+  <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
+  <polygon points="12,6.2 17.8,12 12,17.8 6.2,12" stroke="var(--accent)" stroke-width="1.9" stroke-linejoin="miter"/>
+  <circle cx="12" cy="12" r="1.5" fill="var(--accent)"/>
+</svg><span>Temporal Typing</span><span class="version-tag">0.12.1</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../index.html">Get Started</a><a href="../guide/specifications/index.html">Guide</a><a href="../reference/python/index.html" class="active">Reference</a><a href="../examples/index.html">Examples</a><a href="../tour/welcome/1.html">Tour</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a><a class="eco-link" href="https://manyan.julin.ai/">Manyan &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/temporal-typing" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../index.html">Temporal Typing</a></li><li><a href="../get-started/why/index.html">Why Temporal Typing</a></li><li><a href="../get-started/install/index.html">Installation</a></li><li><a href="../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Guide</div><ul class="nav-list"><li><a href="../guide/specifications/index.html">A Specification Is a Class</a></li><li><a href="../guide/code/index.html">Code That Is Its Own Specification</a></li><li><a href="../guide/types/index.html">Refined Types</a></li><li><a href="../guide/conformance/index.html">Code Checked Against Its Specification</a></li><li><a href="../guide/contracts/index.html">Function Contracts</a></li><li><a href="../guide/fairness/index.html">Fairness and Liveness</a></li><li><a href="../guide/refinement/index.html">Refinement</a></li><li><a href="../guide/models/index.html">Models</a></li><li><a href="../guide/checking/index.html">Checking</a></li><li><a href="../guide/property-tests/index.html">Property Tests</a></li><li><a href="../guide/runtime-guard/index.html">Runtime Guard</a></li><li><a href="../guide/type-checkers/index.html">Type Checkers</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Examples</div><ul class="nav-list"><li><a href="../examples/index.html">Examples</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Languages</div><ul class="nav-list"><li><a href="../reference/python/index.html">Python</a></li><li><a href="../reference/typescript/index.html">TypeScript</a></li><li><a href="../reference/rust/index.html">Rust (experimental)</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../reference/semantics/index.html">Semantics</a></li><li><a href="../reference/ir/index.html">Temporal IR</a></li><li><a href="../reference/checker/index.html">Checker Specification</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../roadmap/index.html" class="active">Roadmap</a></li><li><a href="../benchmarks/index.html">Benchmarks</a></li><li><a href="../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../tour/welcome/1.html">A Tour of Temporal Typing &nearr;</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="../index.html" class="active">Temporal Typing</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="https://manyan.julin.ai/">Manyan &nearr;</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Project</div>
+      <h1>Roadmap</h1>
+      <p>0.2.0 is the declarations as they came from Manyan. 0.3.0 fixes what a
+review of that code and of the prototype checker built on it found
+(<a href="https://github.com/soasme/manyan/tree/41a7aac/temporal">soasme/manyan@41a7aac</a>).
+The rule behind them: a checker never reports PASS for a check it did not
+make, and the API gives it nothing to guess.</p>
+<h2 id="030">0.3.0<a class="anchor" href="#030" aria-label="Link to 0.3.0">#</a></h2>
+<p>Done. Every item the review of 0.2.0 found is fixed; <a href="https://github.com/soasme/temporal-typing/blob/main/CHANGELOG.md">CHANGELOG.md</a>
+has the details.</p>
+<ul>
+<li><strong>A checker can be held to the spec.</strong> <a href="../reference/checker/">docs/checker.md</a>
+  is rewritten for this API and lists every diagnostic. <code>tests/checker</code> is
+  the conformance suite: a case for each way the prototype gave PASS or a
+  wrong answer. The front-end checks every ERROR verdict and warning in it,
+  and that every other case runs as plain Python. The examples state their verdicts too.</li>
+<li><strong>The shared front-end.</strong> <code>temporal_typing.frontend</code> and <code>python -m
+  temporal_typing</code> read the declarations from source, as every checker must,
+  and give 25 diagnostic codes, each with a fixture in <code>tests/conformance</code>. A
+  model is refused for the errors of what it reads, and the rest of its file
+  is checked. It is fuzzed against mutated specifications (<code>make fuzz</code>), and
+  each file it accepts must also run. It is benchmarked in
+  <a href="../benchmark.md">docs/benchmark.md</a>.</li>
+<li><strong>Declarations stay off the type.</strong> Class clauses go in <code>@spec(...)</code>, which
+  adds nothing to the class: <code>clauses_of(cls)</code> gives them, and a <code>Protocol</code>
+  keeps only its own members, on every Python from 3.10.</li>
+<li><strong>One way to say each thing.</strong> <code>Fairness</code> for fairness, <code>Modifies</code> for
+  frames, <code>s.x</code> and <code>prime(s.x)</code> for before and after in every clause,
+  <code>None</code> for an action that returns nothing, and domains keyed by type.</li>
+<li><strong>Docs match what is checked.</strong> semantics.md, guide.md and the README run
+  as tests: their code runs, their models load with no errors, and their
+  transcripts are what the front-end prints.</li>
+</ul>
+<h2 id="040">0.4.0<a class="anchor" href="#040" aria-label="Link to 0.4.0">#</a></h2>
+<p>Done. The front-end's architecture, made one way to do each thing and held
+there by tests (<a href="../architecture/README.md">docs/architecture</a>). The
+public API is unchanged; what a user sees change is more exact diagnostics.</p>
+<ul>
+<li><strong>Each fact has one home.</strong> The library's names are one table checked
+  against <code>temporal_typing.__all__</code>; diagnostic codes are a type, and a
+  code's severity follows from it; Python syntax facts (a function's
+  receiver, parameters, arity) are read one way.</li>
+<li><strong>The checker checks.</strong> Every predicate, <code>Where</code>, body and called function
+  goes through one <code>Checker</code> interface, which builds its own scopes;
+  <code>_shared.py</code> and the scanner's reach into the checker are gone.</li>
+<li><strong>The architecture is tested.</strong> A module importing from a layer below it,
+  module-level mutable state, or a CLI reaching past the public API fails
+  <code>make check</code>.</li>
+<li><strong>Bugs the inventory found.</strong> Two files of one module name are read as two
+  modules; a type with an unreadable part is unread rather than a smaller
+  type; sorting, <code>del</code> or changing nested state in a public method is
+  <code>unannotated-mutator</code>; keyword-only parameters no longer count toward a
+  method's arity; a parameter whose type is an error no longer gives an
+  <code>unknown-name</code> at every use.</li>
+<li><strong>Two decisions left to the maintainer</strong>, taken in 0.5.0.</li>
+</ul>
+<h2 id="050">0.5.0<a class="anchor" href="#050" aria-label="Link to 0.5.0">#</a></h2>
+<p>Done. What 0.4.0 left open, and the known limits it listed.</p>
+<ul>
+<li><strong>The IR has one path.</strong> <code>Spec.path</code>, <code>Contract.path</code> and <code>Model.path</code>
+  are gone; <code>location.path</code> is where a definition is. The CLI's JSON keeps
+  its <code>"path"</code> key.</li>
+<li><strong>A qualified name names one specification.</strong> Two files of one module
+  name loaded together (two <code>spec.py</code> outside any package) are refused as
+  <code>duplicate-module</code>, as Python has one module of a name.</li>
+<li><strong><code>@dataclass(slots=True)</code> above <code>@spec</code></strong> is <code>misplaced-clause</code>: the
+  class it makes has no clauses at run time, so <code>clauses_of</code> and a checker
+  would disagree. <code>@spec</code> goes above it. Any other library name used as a
+  decorator (<code>@State</code>, <code>@Init</code> on a method), which <code>make fuzz</code> found
+  accepted, is <code>misplaced-clause</code> too.</li>
+<li><strong><code>typing_extensions</code> names are checked</strong> against its <code>__all__</code>, vendored
+  and tested against the installed package.</li>
+<li><strong>A chain of operators reads at any length.</strong> <code>x + x + ... + x</code> is read by
+  a loop; only nesting the front-end recurses into (a subscript of a
+  subscript, a few hundred deep) is refused as <code>unsupported</code>.</li>
+</ul>
+<h2 id="later">Later<a class="anchor" href="#later" aria-label="Link to Later">#</a></h2>
+<p>Known limits, none of which makes a checker report PASS for something it did
+not check:</p>
+<ul>
+<li>The front-end leaves Python's own runtime rules to Python: a dataclass
+  field without a default after one with a default loads, and fails at import.</li>
+<li>TypeScript's replay (<code>temporal-typing replay</code>) confirms a <code>runtime</code> FAIL
+  only where JavaScript throws: an index out of range gives <code>undefined</code>, and
+  arithmetic past the safe integers is inexact, so such a FAIL is NOT
+  CONFIRMED. It evaluates a <code>Where</code> from the IR as far as logic, comparison,
+  integer arithmetic and lengths go, and writes no test of a counterexample,
+  as Python's <code>--pytest</code> does.</li>
+</ul>
+<h2 id="100">1.0.0<a class="anchor" href="#100" aria-label="Link to 1.0.0">#</a></h2>
+<p>The API is frozen once a checker passes the 0.3.0 suite on every example and
+its API changes have been used for a release.</p>
+<h2 id="the-manyan-checker-a-separate-package">The Manyan checker (a separate package)<a class="anchor" href="#the-manyan-checker-a-separate-package" aria-label="Link to The Manyan checker (a separate package)">#</a></h2>
+<p>A package joining Manyan and Temporal Typing takes over from the prototype
+in Manyan. On top of checker.md, what the prototype got wrong:</p>
+<ul>
+<li><code>pip install</code> puts the native <code>manyan</code> on PATH, so <code>manyan check spec.py</code>
+  fails ("Cannot open the configuration file spec.py.cfg"). Give the checker
+  its own command.</li>
+<li>Diagnostics leak internals: an <code>ast.dump</code> for an unsupported call,
+  "Unsupported statement in push: Expr" for <code>self.items.append(v)</code>, and
+  Manyan's "Unknown operator `r'" or "Next cannot be a constant" for the
+  user's mistakes.</li>
+<li>A conformance failure shows only the pre-state: no action, no parameters,
+  no failing conjunct.</li>
+<li>It checks in-process with <code>os.chdir</code> (not thread-safe), and builds its
+  options twice, once for the library and once for the executable.</li>
+<li><code>emit_temporal(target)</code> treats any string containing <code>"\n"</code> as source.</li>
+<li>The compiler is one 2.7k-line file that writes TLA⁺ as strings, with
+  parentheses everywhere to be safe. A small TLA⁺ syntax tree and printer
+  would make its output stable and testable.</li>
+<li>Tests: a comparison against real Python (run the body in Python, check it
+  with Manyan, compare), golden tests of the emitted TLA⁺ and <code>.cfg</code>, and the
+  0.3.0 suite. These replace the kitchen-sink end-to-end tests.</li>
+</ul>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../reference/checker/index.html">&larr; Checker Specification</a>
+        <a class="pager-link" href="../benchmarks/index.html">Benchmarks &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col" aria-label="On this page"><div class="toc-title">On this page</div><ul class="toc-list"><li><a href="#030">0.3.0</a></li><li><a href="#040">0.4.0</a></li><li><a href="#050">0.5.0</a></li><li><a href="#later">Later</a></li><li><a href="#100">1.0.0</a></li><li><a href="#the-manyan-checker-a-separate-package">The Manyan checker (a separate package)</a></li></ul></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search concepts, API symbols, diagnostics..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../assets/docs.js"></script>
+</body>
+</html>

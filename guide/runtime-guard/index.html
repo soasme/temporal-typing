@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runtime Guard — Temporal Typing</title>
+<meta name="description" content="The clauses checked on the calls a program makes, inside a with block.">
+<link rel="canonical" href="https://temporal-typing.julin.ai/guide/runtime-guard/">
+<link rel="icon" type="image/svg+xml" href="../../assets/logo.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/apple-touch-icon.png">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Temporal Typing">
+<meta property="og:title" content="Runtime Guard — Temporal Typing">
+<meta property="og:description" content="The clauses checked on the calls a program makes, inside a with block.">
+<meta property="og:url" content="https://temporal-typing.julin.ai/guide/runtime-guard/">
+<meta property="og:image" content="https://temporal-typing.julin.ai/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Temporal Typing: behavioural specifications for Python and TypeScript">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Runtime Guard — Temporal Typing">
+<meta name="twitter:description" content="The clauses checked on the calls a program makes, inside a with block.">
+<meta name="twitter:image" content="https://temporal-typing.julin.ai/assets/og.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "headline": "Runtime Guard", "description": "The clauses checked on the calls a program makes, inside a with block.", "url": "https://temporal-typing.julin.ai/guide/runtime-guard/", "image": "https://temporal-typing.julin.ai/assets/og.png", "author": {"@type": "Person", "name": "Ju Lin"}, "publisher": {"@type": "Organization", "name": "Temporal Typing", "url": "https://temporal-typing.julin.ai/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://temporal-typing.julin.ai/"}, {"@type": "ListItem", "position": 2, "name": "Guide"}, {"@type": "ListItem", "position": 3, "name": "Runtime Guard", "item": "https://temporal-typing.julin.ai/guide/runtime-guard/"}]}]}</script>
+<script>(function(){try{var t=localStorage.getItem("tt-docs-theme");if(t)document.documentElement.setAttribute("data-theme",t);}catch(_){}})();</script>
+<link rel="stylesheet" href="../../assets/docs.css">
+</head>
+<body data-root="../../">
+<header class="site-header">
+  <div class="header-inner">
+    <div class="header-left">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu">&#9776;</button>
+      <a class="brand" href="../../index.html"><svg class="brand-mark" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+  <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
+  <polygon points="12,6.2 17.8,12 12,17.8 6.2,12" stroke="var(--accent)" stroke-width="1.9" stroke-linejoin="miter"/>
+  <circle cx="12" cy="12" r="1.5" fill="var(--accent)"/>
+</svg><span>Temporal Typing</span><span class="version-tag">0.12.1</span></a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="../../index.html">Get Started</a><a href="../../guide/specifications/index.html" class="active">Guide</a><a href="../../reference/python/index.html">Reference</a><a href="../../examples/index.html">Examples</a><a href="../../tour/welcome/1.html">Tour</a><span class="nav-sep" aria-hidden="true"></span><a class="eco-link" href="https://tanny.julin.ai/">Tanny &nearr;</a><a class="eco-link" href="https://manyan.julin.ai/">Manyan &nearr;</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <button class="search-trigger" id="search-trigger" type="button"><span>Search</span><kbd>&#8984;K</kbd></button>
+      <button class="icon-btn" id="theme-toggle" type="button" title="Toggle theme" aria-label="Toggle theme">&#9790;</button>
+      <a class="icon-btn" href="https://github.com/soasme/temporal-typing" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+</svg></a>
+    </div>
+  </div>
+</header>
+
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation sidebar">
+    <div class="nav-group"><div class="nav-group-title">Get Started</div><ul class="nav-list"><li><a href="../../index.html">Temporal Typing</a></li><li><a href="../../get-started/why/index.html">Why Temporal Typing</a></li><li><a href="../../get-started/install/index.html">Installation</a></li><li><a href="../../get-started/quickstart/index.html">Quick Start</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Guide</div><ul class="nav-list"><li><a href="../../guide/specifications/index.html">A Specification Is a Class</a></li><li><a href="../../guide/code/index.html">Code That Is Its Own Specification</a></li><li><a href="../../guide/types/index.html">Refined Types</a></li><li><a href="../../guide/conformance/index.html">Code Checked Against Its Specification</a></li><li><a href="../../guide/contracts/index.html">Function Contracts</a></li><li><a href="../../guide/fairness/index.html">Fairness and Liveness</a></li><li><a href="../../guide/refinement/index.html">Refinement</a></li><li><a href="../../guide/models/index.html">Models</a></li><li><a href="../../guide/checking/index.html">Checking</a></li><li><a href="../../guide/property-tests/index.html">Property Tests</a></li><li><a href="../../guide/runtime-guard/index.html" class="active">Runtime Guard</a></li><li><a href="../../guide/type-checkers/index.html">Type Checkers</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Examples</div><ul class="nav-list"><li><a href="../../examples/index.html">Examples</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Languages</div><ul class="nav-list"><li><a href="../../reference/python/index.html">Python</a></li><li><a href="../../reference/typescript/index.html">TypeScript</a></li><li><a href="../../reference/rust/index.html">Rust (experimental)</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Reference</div><ul class="nav-list"><li><a href="../../reference/semantics/index.html">Semantics</a></li><li><a href="../../reference/ir/index.html">Temporal IR</a></li><li><a href="../../reference/checker/index.html">Checker Specification</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Project</div><ul class="nav-list"><li><a href="../../roadmap/index.html">Roadmap</a></li><li><a href="../../benchmarks/index.html">Benchmarks</a></li><li><a href="../../changelog/index.html">Changelog</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../../tour/welcome/1.html">A Tour of Temporal Typing &nearr;</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Ecosystem</div><ul class="nav-list"><li><a href="../../index.html" class="active">Temporal Typing</a></li><li><a href="https://tanny.julin.ai/">Tanny &nearr;</a></li><li><a href="https://manyan.julin.ai/">Manyan &nearr;</a></li></ul></div>
+  </nav>
+
+  <main class="content-col">
+    <article class="content-inner">
+      <div class="breadcrumbs">Guide</div>
+      <h1>Runtime Guard</h1>
+      <p>A property test chooses the calls. The runtime guard checks the calls a
+program makes itself: in Python, inside a <code>with guard(...)</code> block from
+<code>temporal_typing.guard</code>, every call of a guarded class's action and of a
+guarded contract function is checked against its clauses, as a
+design-by-contract library checks its own:</p>
+<div class="code-wrap" data-lang="python"><div class="code-head"><span class="code-label" data-plain>python</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code><span class="tok-kw">from</span> temporal_typing.guard <span class="tok-kw">import</span> GuardError, guard
+
+tally = Tally(x=<span class="tok-num">10</span>)
+<span class="tok-kw">with</span> guard(Tally, clamp):
+    clamp(<span class="tok-num">5</span>, <span class="tok-num">0</span>, <span class="tok-num">9</span>)  <span class="tok-cmt"># 5, and its Ensures holds of it</span>
+    <span class="tok-kw">try</span>:
+        tally.increment()  <span class="tok-cmt"># its Requires is false: the call is not made</span>
+    <span class="tok-kw">except</span> GuardError <span class="tok-kw">as</span> e:
+        error = e
+</code></pre></div>
+<div class="code-wrap" data-lang="text"><div class="code-head"><span class="code-label" data-plain>text</span><div class="code-actions"><button type="button" class="code-copy" aria-label="Copy code">Copy</button></div></div><pre class="code-pre"><code>GuardError: Requires of increment does not hold before increment()
+  state: x=10
+</code></pre></div>
+<p>A target is a specification class, a contract function, or a module, which
+guards each such class and function it defines. For the block, the guard
+replaces the class's actions and the function's code in place, so every
+caller is checked, whatever name it imported them by; outside the block
+nothing is checked, and nothing is imported unless you import the guard.
+<code>@guard(Tally)</code> on a test function guards that test, in <code>pytest</code> and
+<code>unittest</code> alike.</p>
+<table>
+<thead>
+<tr>
+<th>Declaration</th>
+<th>On a guarded call</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a parameter's <code>Where</code>, <code>Requires</code></td>
+<td>hold before the call; where one does not, the call is not made</td>
+</tr>
+<tr>
+<td>a body</td>
+<td>runs; a <code>raise</code> refuses the call, which must leave the state as it was (Python keeps a change made before the raise, and the model does not); any other error or a failed <code>assert</code> is a failure</td>
+</tr>
+<tr>
+<td>an action's predicate, <code>Ensures</code>, the result's <code>Where</code>, <code>Modifies</code></td>
+<td>hold of the call's step</td>
+</tr>
+<tr>
+<td><code>Invariant</code>, a variable's <code>Where</code></td>
+<td>hold after the call</td>
+</tr>
+<tr>
+<td><code>ActionInvariant</code></td>
+<td>holds of a call that changes the state</td>
+</tr>
+<tr>
+<td>a contract's <code>Requires</code>, its parameters' <code>Where</code></td>
+<td>hold before the call; where one does not, the call is not made</td>
+</tr>
+<tr>
+<td>a contract's <code>Ensures</code>, its result's <code>Where</code></td>
+<td>hold of what the call returns</td>
+</tr>
+<tr>
+<td><code>Init</code>, <code>Assume</code>, <code>Property</code>, <code>Fairness</code>, refinement; an action with no body</td>
+<td>are not checked</td>
+</tr>
+</tbody>
+</table>
+<p>A failure is a <code>GuardError</code>, an <code>AssertionError</code>, which names the clause,
+the call and the state before and after it, as a property test's failure
+does. An action that another action's body calls is part of that call's
+step: its guard is checked where it is called, and the rest after the
+outer call. A contract function a body calls is checked on its own call.
+A ghost variable the body does not write takes the value the action's
+predicate gives it, on the object.</p>
+<p>The guard checks the calls that happen, not every call that could: it is a
+test of the code, as a property test is, and leaves proofs to a checker.</p>
+      <nav class="page-pager" aria-label="Page pagination">
+        <a class="pager-link" href="../../guide/property-tests/index.html">&larr; Property Tests</a>
+        <a class="pager-link" href="../../guide/type-checkers/index.html">Type Checkers &rarr;</a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="toc-col"></aside>
+</div>
+
+<div class="search-backdrop" id="search-backdrop" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-modal">
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="search" placeholder="Search concepts, API symbols, diagnostics..." autocomplete="off">
+    </div>
+    <div class="search-results" id="search-results"></div>
+  </div>
+</div>
+
+<script src="../../assets/docs.js"></script>
+</body>
+</html>
