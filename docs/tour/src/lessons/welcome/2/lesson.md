@@ -10,7 +10,7 @@ runs as ordinary Python with zero overhead.
 {: .py }
 
 Importing the module, decorating a class with `@spec`, constructing a `Model`, instantiating a
-class, and calling its methods never execute a single predicate: the decorators record nothing.
+class, and calling its methods never execute a single predicate.
 At runtime, `new Lamp().toggle()` runs as ordinary JavaScript with zero overhead.
 {: .ts }
 

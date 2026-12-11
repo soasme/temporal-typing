@@ -85,24 +85,12 @@ not check:
 
 - The front-end leaves Python's own runtime rules to Python: a dataclass
   field without a default after one with a default loads, and fails at import.
-- Replay is Python's only (`python -m temporal_typing replay`). For
-  TypeScript it needs:
-  - to run the user's `.ts`: Node strips types but not decorators, so a
-    module hook (`module.registerHooks`) that compiles each file with the
-    package's own `typescript` (`transpileModule`) and finds `./x.ts` for
-    an import of `./x.js`;
-  - the predicates at run time: `spec`, `invariant` and `requires` drop
-    theirs (`void clauses`), where Python's `clauses_of` keeps them; a
-    replay needs them kept, in the class's decorator metadata;
-  - the rest from the IR document the front-end already writes: each
-    action's body or none, its parameters in order (TypeScript's predicates
-    bind them by position), the ghosts, constants and domains as IR values;
-    a sequence or tuple becomes an array, a set a `Set`, a map a `Map`, a
-    model value its string, compared with `equal`;
-  - a failure told from a refusal: `assert` throwing an error of its own
-    class, and every other `throw` a refusal. JavaScript gives `undefined`
-    for an index out of range and goes past the safe integers silently, so
-    such a runtime FAIL is NOT CONFIRMED by running it.
+- TypeScript's replay (`temporal-typing replay`) confirms a `runtime` FAIL
+  only where JavaScript throws: an index out of range gives `undefined`, and
+  arithmetic past the safe integers is inexact, so such a FAIL is NOT
+  CONFIRMED. It evaluates a `Where` from the IR as far as logic, comparison,
+  integer arithmetic and lengths go, and writes no test of a counterexample,
+  as Python's `--pytest` does.
 
 ## 1.0.0
 

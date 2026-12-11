@@ -5,7 +5,11 @@
  * Declarations are passive. Decorating a class, constructing a clause or a
  * `Model`, and calling a specified method never run a predicate. The
  * expression primitives (`prime`, `always`, ...) throw if they are called.
+ * Where the runtime keeps decorator metadata, `@spec` and `@requires` keep
+ * their predicates in it, for a replay to run (runtime.ts).
  */
+
+import { AssertionError, CLAUSES, PrimitiveError, REQUIRES } from "./runtime.js";
 
 // ---------------------------------------------------------------------------
 // Roles: what a field or method is. Each is its type, so a specified class
@@ -71,8 +75,10 @@ type MethodDecorator<S, A extends unknown[]> = (
 
 /** Declare a class a specification, with its clauses by name. */
 export function spec<S>(clauses: { readonly [name: string]: Clause<S> } = {}): ClassDecorator<S> {
-  void clauses;
-  return () => {};
+  return (_, context) => {
+    const metadata = context.metadata as DecoratorMetadataObject | undefined;
+    if (metadata !== undefined) metadata[CLAUSES] = clauses;
+  };
 }
 
 /**
@@ -88,8 +94,13 @@ export function action<S, A extends unknown[]>(pred?: (s: S, ...args: A) => bool
 
 /** The action's guard: it is enabled only where `pred` holds. */
 export function requires<S, A extends unknown[]>(pred: (s: S, ...args: A) => boolean): MethodDecorator<S, A> {
-  void pred;
-  return () => {};
+  return (_, context) => {
+    const metadata = context.metadata as DecoratorMetadataObject | undefined;
+    if (metadata === undefined) return;
+    if (!Object.hasOwn(metadata, REQUIRES)) metadata[REQUIRES] = {};
+    const own = metadata[REQUIRES] as Record<string, unknown[]>;
+    (own[String(context.name)] ??= []).push(pred);
+  };
 }
 
 /** Every step of the action satisfies `pred`, of the state, its result and its arguments. */
@@ -138,7 +149,7 @@ export function contract<A extends unknown[], R>(
 // ---------------------------------------------------------------------------
 
 function primitive(name: string): never {
-  throw new Error(`${name} is a Temporal Typing primitive: only a checker gives it a meaning`);
+  throw new PrimitiveError(`${name} is a Temporal Typing primitive: only a checker gives it a meaning`);
 }
 
 /** `e'`: the value of `e` after the step. */
@@ -228,7 +239,7 @@ export function equal(a: unknown, b: unknown): boolean {
 
 /** An obligation of the body: a FAIL of kind `assertion` where it does not hold. */
 export function assert(condition: boolean, message?: string): asserts condition {
-  if (!condition) throw new Error(message ?? "assertion failed");
+  if (!condition) throw new AssertionError(message ?? "assertion failed");
 }
 
 /** The model value `name` of its sort. */

@@ -658,6 +658,23 @@ counterexample replayed as a test that asserts it is REPRODUCED, as the
 Rust front-end's `--playback` does: it passes while the code has the bug,
 and fails once the bug is fixed or the code no longer takes those steps.
 
+In TypeScript, `npx temporal-typing replay report.json` does the same, with
+the same output and exit codes, on the code as Node runs it, compiled by
+TypeScript. The object is made with `Object.create`, not the constructor; a
+guard is the action's `@requires` and its parameters' `Where`. A `throw`
+statement is a refusal and `assert`'s error an assertion. JavaScript gives
+`undefined` for an index out of range and goes past the safe integers
+without throwing, so a `runtime` FAIL that no call throws is NOT CONFIRMED,
+not DIVERGED:
+
+```
+$ tanny check --json typescript/examples/die_hard.ts > report.json
+$ npx temporal-typing replay report.json
+NOT CONFIRMED typescript/examples/die_hard.ts::specModel  fillBig is not an action with a body: its step is not replayed
+REPRODUCED typescript/examples/die_hard.ts::implModel  invariant notSolved is false after step 7
+2 failures: 1 reproduced, 0 diverged, 1 not confirmed
+```
+
 ## 10. Property tests
 
 A checker explores every state of a small model. A property test runs the

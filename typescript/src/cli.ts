@@ -5,9 +5,18 @@
  * Read the TypeScript files and directories given, print every diagnostic and
  * a line for each model saying what a checker would check of it; with --ir,
  * print the Temporal IR document instead. Exits 1 when there is an error.
+ *
+ * temporal-typing replay REPORT [PATH ...]: replay each FAIL of REPORT, as
+ * `tanny check --json` writes it, on the code. Prints REPRODUCED, DIVERGED or
+ * NOT CONFIRMED for each. Exits 1 when one diverged, 2 when the report cannot
+ * be read, 0 otherwise.
  */
 
-import { type Document, load, toJson } from "./frontend/index.js";
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+import { type Document, files, load, toJson } from "./frontend/index.js";
+import { replay, type Status, show, type Verdict } from "./replay.js";
 
 function summary(doc: Document, quiet: boolean): string[] {
   const out: string[] = [];
@@ -52,16 +61,61 @@ function summary(doc: Document, quiet: boolean): string[] {
   return out;
 }
 
-const args = process.argv.slice(2);
-const ir = args.includes("--ir");
-const quiet = args.includes("-q") || args.includes("--quiet");
-const paths = args.filter((a) => !a.startsWith("-"));
-if (paths.length === 0 || args.includes("--help") || args.includes("-h")) {
-  console.log("usage: temporal-typing [--ir] [-q] PATH ...");
-  process.exit(paths.length === 0 ? 2 : 0);
+/** Whether two paths name one file, one perhaps relative to where the other was written. */
+function same(a: string, b: string): boolean {
+  const [x, y] = [path.normalize(a).split(path.sep), path.normalize(b).split(path.sep)];
+  const tail = (p: string[], q: string[]): boolean => p.slice(-q.length).join("/") === q.join("/");
+  return tail(x, y) || tail(y, x);
 }
-const doc = load(paths);
-if (ir) console.log(toJson(doc));
-else for (const line of summary(doc, quiet)) console.log(line);
-// not process.exit: a pipe is written asynchronously, and exiting would cut a long document short
-process.exitCode = doc.diagnostics.some((d) => d.severity === "error") ? 1 : 0;
+
+async function replayMain(argv: string[]): Promise<number> {
+  const [report, ...paths] = argv;
+  if (report === undefined || report.startsWith("-")) {
+    console.log("usage: temporal-typing replay REPORT [PATH ...]");
+    return 2;
+  }
+  let verdicts: (Verdict & { verdict: string })[];
+  try {
+    // an integer past the safe ones is read whole, as a bigint
+    const reviver = (_: string, v: unknown, context?: { source?: string }) =>
+      typeof v === "number" && !Number.isSafeInteger(v) && /^-?\d+$/.test(context?.source ?? "") ? BigInt(context?.source as string) : v;
+    verdicts = (JSON.parse(fs.readFileSync(report, "utf8"), reviver as Parameters<typeof JSON.parse>[1]) as { verdicts: typeof verdicts }).verdicts;
+    if (!Array.isArray(verdicts)) throw new Error("no verdicts");
+  } catch (e) {
+    console.error(`${report}: not the output of tanny check --json: ${e instanceof Error ? e.message : String(e)}`);
+    return 2;
+  }
+  const candidates = files(paths);
+  const counts: Record<Status, number> = { REPRODUCED: 0, DIVERGED: 0, "NOT CONFIRMED": 0 };
+  for (const v of verdicts) {
+    if (v.verdict !== "FAIL") continue;
+    const outcome = await replay(v, candidates.find((p) => same(p, v.file)) ?? v.file);
+    console.log(show(outcome));
+    counts[outcome.status]++;
+  }
+  const n = counts.REPRODUCED + counts.DIVERGED + counts["NOT CONFIRMED"];
+  console.log(`${n} failure${n === 1 ? "" : "s"}: ${Object.entries(counts).map(([s, k]) => `${k} ${s.toLowerCase()}`).join(", ")}`);
+  return counts.DIVERGED > 0 ? 1 : 0;
+}
+
+const args = process.argv.slice(2);
+if (args[0] === "replay") {
+  process.exitCode = await replayMain(args.slice(1));
+} else {
+  main();
+}
+
+function main(): void {
+  const ir = args.includes("--ir");
+  const quiet = args.includes("-q") || args.includes("--quiet");
+  const paths = args.filter((a) => !a.startsWith("-"));
+  if (paths.length === 0 || args.includes("--help") || args.includes("-h")) {
+    console.log("usage: temporal-typing [--ir] [-q] PATH ...\n       temporal-typing replay REPORT [PATH ...]");
+    process.exit(paths.length === 0 ? 2 : 0);
+  }
+  const doc = load(paths);
+  if (ir) console.log(toJson(doc));
+  else for (const line of summary(doc, quiet)) console.log(line);
+  // not process.exit: a pipe is written asynchronously, and exiting would cut a long document short
+  process.exitCode = doc.diagnostics.some((d) => d.severity === "error") ? 1 : 0;
+}

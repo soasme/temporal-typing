@@ -1,7 +1,7 @@
 # TypeScript
 
 Specifications as decorators and types. A specified class type-checks and
-runs as it did: the decorators record nothing, and `State<T>` is `T`. The
+runs as it did: the decorators run no predicate, and `State<T>` is `T`. The
 decorators are the standard ones of TypeScript 5 and later, and the
 front-end needs Node 22 or later.
 
@@ -82,6 +82,36 @@ The front-end gives each construct JavaScript's meaning and refuses, as
   the state while a local shares it.
 - `throw` in an action's body, before the state changes, means the step is
   not taken.
+
+## Replaying a counterexample
+
+`temporal-typing replay` runs each FAIL of `tanny check --json`'s report on
+the code, as `python -m temporal_typing replay` does in Python
+([guide §9](../guide.md#9-checking)):
+
+```
+$ tanny check --json typescript/examples/die_hard.ts > report.json
+$ npx temporal-typing replay report.json
+NOT CONFIRMED typescript/examples/die_hard.ts::specModel  fillBig is not an action with a body: its step is not replayed
+REPRODUCED typescript/examples/die_hard.ts::implModel  invariant notSolved is false after step 7
+2 failures: 1 reproduced, 0 diverged, 1 not confirmed
+```
+
+It loads the file as Node runs it, compiled by TypeScript, with
+`temporal-typing` this package, whose `@spec` and `@requires` keep their
+predicates in the class's decorator metadata for it. It makes the object
+with `Object.create`, never the constructor, and calls each step's method.
+Where JavaScript and a checker part:
+
+- A `throw` statement in a body is a refusal, the step not taken; `assert`
+  throws an `AssertionError`, an `assertion` FAIL; any other error a call
+  throws is a `runtime` one.
+- An index out of range is `undefined`, and arithmetic past the safe
+  integers is inexact, neither an error: a `runtime` FAIL that no call
+  throws is NOT CONFIRMED.
+- A parameter's or variable's `Where` is evaluated from the front-end's IR,
+  as far as it is logic, comparison, integer arithmetic and lengths; past
+  that, the failure is NOT CONFIRMED.
 
 ## Type checking
 

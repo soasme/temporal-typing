@@ -26,8 +26,8 @@ export class HourClock {
 export const hourClockModel = new Model(HourClock);
 ```
 
-A specified class type-checks and runs as it did: decorators record nothing,
-and `State<T>` is `T`. From a checkout, build the front-end and read a file:
+A specified class type-checks and runs as it did: decorators run no
+predicate, and `State<T>` is `T`. From a checkout, build the front-end and read a file:
 
 ```
 $ cd typescript && npm ci && npm run build
@@ -38,6 +38,10 @@ $ node dist/src/cli.js --ir examples/hour_clock.ts > hour_clock.json
 $ tanny check hour_clock.json
 PASS examples/hour_clock.ts::hourClockModel  12 states
 ```
+
+A counterexample Tanny finds, `npx temporal-typing replay report.json`
+replays on the code itself, where `report.json` is `tanny check --json`'s
+output: each step, then the failure.
 
 The declarations, and the meaning each construct has, are in
 [docs/languages/typescript.md](https://github.com/soasme/temporal-typing/blob/main/docs/languages/typescript.md);
