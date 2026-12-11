@@ -72,23 +72,35 @@ def machine(
 
 
 def _opaque(cls: type) -> list[Any]:
-    """The opaque functions of ``cls``'s module that have a contract to check.
+    """The functions a checker may trust the contract of, where ``cls``'s actions call them.
 
-    A checker trusts their contracts; a step runs their bodies, and the
-    guard checks each call against its contract, which tests what is trusted.
+    Those marked ``Opaque`` in ``cls``'s module or a module it imports from,
+    and those with a contract of a module it imports from, whose body a
+    checker may not read. A checker trusts their contracts; a step runs their
+    bodies, and the guard checks each call against its contract, which tests
+    what is trusted.
     """
     module = sys.modules.get(cls.__module__)
+    if module is None:
+        return []
+    modules = {module.__name__: module}
+    for value in vars(module).values():
+        imported = value if isinstance(value, types.ModuleType) else sys.modules.get(getattr(value, "__module__", None) or "")
+        if imported is not None and imported.__name__ not in modules and not imported.__name__.startswith("temporal_typing"):
+            modules[imported.__name__] = imported
     found = []
-    for fn in vars(module).values() if module else ():
-        if not (inspect.isfunction(fn) and fn.__module__ == cls.__module__):
-            continue
-        try:
-            returns = get_type_hints(fn, include_extras=True).get("return")
-        except Exception:  # an annotation that does not evaluate: no contract read here
-            continue
-        marks = get_args(returns)[1:] if get_origin(returns) is Annotated else ()
-        if any(isinstance(m, Opaque) for m in marks) and any(isinstance(m, Requires | Ensures) for m in marks):
-            found.append(fn)
+    for mod in modules.values():
+        for fn in vars(mod).values():
+            if not (inspect.isfunction(fn) and fn.__module__ == mod.__name__):
+                continue
+            try:
+                returns = get_type_hints(fn, include_extras=True).get("return")
+            except Exception:  # an annotation that does not evaluate: no contract read here
+                continue
+            marks = get_args(returns)[1:] if get_origin(returns) is Annotated else ()
+            opaque = any(isinstance(m, Opaque) for m in marks)
+            if any(isinstance(m, Requires | Ensures) for m in marks) and (opaque or mod is not module) and fn not in found:
+                found.append(fn)
     return found
 
 

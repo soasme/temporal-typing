@@ -13,7 +13,9 @@ action's predicate, ``Ensures``, the result's ``Where``, ``Modifies``, each
 ``raise`` in the body refuses the call, and must leave the state as it was;
 any other error or a failed ``assert`` is a failure. Each call of a guarded
 contract function is checked against its ``Requires`` and parameters'
-``Where`` before, and its ``Ensures`` and the result's ``Where`` after.
+``Where`` before, and its ``Ensures`` and the result's ``Where`` after. A
+function marked ``Opaque(json.loads)`` checks the calls made through
+``json.loads``, its module's name for it, against its contract.
 
 A clause that does not hold raises ``GuardError``, which names it, the call
 and the state around it. Nothing is checked outside the block, and the
@@ -26,12 +28,13 @@ import contextlib
 import copy
 import functools
 import inspect
+import sys
 import threading
 import types
 from collections.abc import Callable, Generator
 from typing import Any
 
-from ._clauses import GuardError, Spec, _Action, _Refused, call, contract, fail_with, run
+from ._clauses import GuardError, Spec, _Action, _Refused, call, contract, fail_with, run, stands_for
 
 
 @contextlib.contextmanager
@@ -80,6 +83,9 @@ def _patches(target: Any, *, named: bool = True) -> list[Callable[[], Callable[[
     if inspect.isfunction(target):
         if target.__closure__:
             raise TypeError(f"guard: {target.__qualname__} is not a module-level function")
+        stood_for = stands_for(target)
+        if stood_for is not None:
+            return [functools.partial(_patch_stood_for, target, stood_for, contract(target))]
         return [functools.partial(_patch_function, target, contract(target))]
     raise TypeError(f"guard takes a specification class, a contract function or a module, not {target!r}")
 
@@ -194,16 +200,41 @@ def _patch_action(spec: Spec, action: _Action) -> Callable[[], None]:
     return undo
 
 
+def _patch_stood_for(stub: Any, target: Any, found: _Action) -> Callable[[], None]:
+    """Check the calls of ``target`` against ``stub``'s contract: its module's name for it becomes ``checked``."""
+    owner = sys.modules.get(getattr(target, "__module__", None) or "")
+    name = getattr(target, "__name__", "")
+    if owner is None or getattr(owner, name, None) is not target:
+        raise TypeError(f"guard: {stub.__qualname__} stands for {target!r}, which its module does not hold by its name")
+    setattr(owner, name, _checking(found, stub, target))
+
+    def undo() -> None:
+        setattr(owner, name, target)
+
+    return undo
+
+
 def _patch_function(fn: Any, found: _Action) -> Callable[[], None]:
     """Check ``fn``'s calls: its code becomes a call of ``checked``, so every reference to it is checked."""
     saved = fn.__code__, fn.__defaults__, fn.__kwdefaults__
     original = types.FunctionType(fn.__code__, fn.__globals__, fn.__name__, fn.__defaults__, fn.__closure__)
     original.__kwdefaults__ = fn.__kwdefaults__
+    checked = _checking(found, original, original)
+    fn.__code__, fn.__defaults__, fn.__kwdefaults__ = _shim.__code__, None, {"__guard__": checked}
+
+    def undo() -> None:
+        fn.__code__, fn.__defaults__, fn.__kwdefaults__ = saved
+
+    return undo
+
+
+def _checking(found: _Action, signature: Any, original: Any) -> Callable[..., Any]:
+    """A call of ``original``, checked against ``found``, its arguments named as ``signature``'s parameters."""
 
     def checked(*args: Any, **kwargs: Any) -> Any:
         if _thread.evaluating:
             return original(*args, **kwargs)
-        names = _bind(original, args, kwargs)
+        names = _bind(signature, args, kwargs)
         label = call(found.name, names)
 
         def code() -> Any:
@@ -216,12 +247,7 @@ def _patch_function(fn: Any, found: _Action) -> Callable[[], None]:
             lambda result: _fail(found.check_result, None, None, names, result, context=f"after {label}\n  result: {result!r}"),
         )
 
-    fn.__code__, fn.__defaults__, fn.__kwdefaults__ = _shim.__code__, None, {"__guard__": checked}
-
-    def undo() -> None:
-        fn.__code__, fn.__defaults__, fn.__kwdefaults__ = saved
-
-    return undo
+    return checked
 
 
 def _shim(*args: Any, __guard__: Any, **kwargs: Any) -> Any:

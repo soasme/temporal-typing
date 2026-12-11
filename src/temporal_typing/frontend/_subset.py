@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal
 
-from ._load import Builtin, Def, Lib, Loader, Module, Unresolved
+from ._load import Builtin, Def, External, Lib, Loader, Module, ModuleRef, Unresolved
 from ._report import Report
 from ._syntax import arity, drop_docstring, param_names, unstar
 from ._types import class_kind, enum_members
@@ -132,6 +132,8 @@ class Checker:
         self.loader = loader
         self.report = report
         self.checked_functions: set[int] = set()
+        self.unreadable_bodies: dict[int, str | None] = {}
+        self.stubs: dict[int, dict[str, Def]] = {}
 
     def error(self, scope: Scope, node: ast.AST, code: Code, message: str) -> None:
         self.report.add(scope.module.at(node), code, message)
@@ -467,7 +469,24 @@ class Checker:
             if a.vararg or a.kwarg or a.kwonlyargs:
                 self.report.add(b.module.at(b.node), "unsupported", f"{b.name} takes plain parameters only")
             self._arity(scope, node, b.name, *arity(b.node, method=False))
-            if not self.opaque(b):
+            unread = (
+                self.unreadable(b)
+                if facts is not None
+                and scope.writes
+                and b.module is not scope.module
+                and self.has_contract(b)
+                and not self.opaque(b)
+                else None
+            )
+            if unread is not None:
+                assert facts is not None
+                facts.opaque[b.qualname] = b
+                self.report.add(
+                    scope.module.at(node),
+                    "unread-body",
+                    f"{b.name}'s body is not one a checker reads ({unread}): its calls are taken by its contract, trusted",
+                )
+            elif not self.opaque(b):
                 self.function(b)
             elif facts is not None and scope.writes:
                 facts.opaque[b.qualname] = b
@@ -485,6 +504,21 @@ class Checker:
             if func.attr in VALUE_METHODS:
                 return max(self._expr(scope, func.value, facts), self._args(scope, node, facts))
             self.error(scope, node, "unsupported", f".{func.attr}() is not supported")
+            return self._args(scope, node, facts)
+        if isinstance(b, (External, Unresolved)) and (stub := self.stub(scope.module, b.qualname)) is not None:
+            if node.keywords:
+                self.error(scope, node, "unsupported", f"call {ast.unparse(func)} with positional arguments")
+            assert isinstance(stub.node, ast.FunctionDef)
+            self._arity(scope, node, ast.unparse(func), *arity(stub.node, method=False))
+            if facts is not None and scope.writes:
+                facts.opaque[stub.qualname] = stub
+            else:
+                self.error(
+                    scope,
+                    node,
+                    "unsupported",
+                    f"{ast.unparse(func)} is taken by {stub.name}'s contract, which only an action's body calls it by",
+                )
             return self._args(scope, node, facts)
         if isinstance(b, Unresolved):
             self.error(scope, node, "unresolved-import", b.message())
@@ -607,6 +641,57 @@ class Checker:
         return returns is not None and any(
             isinstance(n, ast.Call) and self.loader.resolve(d.module, n.func) == Lib("Opaque") for n in ast.walk(returns)
         )
+
+    def has_contract(self, d: Def) -> bool:
+        """Whether the function ``d`` has a ``Requires`` or an ``Ensures``."""
+        returns = d.node.returns if isinstance(d.node, ast.FunctionDef) else None
+        return returns is not None and any(
+            isinstance(n, ast.Call) and self.loader.resolve(d.module, n.func) in (Lib("Requires"), Lib("Ensures"))
+            for n in ast.walk(returns)
+        )
+
+    def unreadable(self, d: Def) -> str | None:
+        """Why a checker cannot read the function ``d``'s body, the first error in it, or None if it can."""
+        key = id(d.node)
+        if key not in self.unreadable_bodies:
+            saved = self.report, self.checked_functions
+            self.report, self.checked_functions = Report(), set()
+            try:
+                self.function(d)
+            finally:
+                trial = self.report
+                self.report, self.checked_functions = saved
+            errors = [e for e in trial.sorted() if e.severity == "error"]
+            self.unreadable_bodies[key] = f"{errors[0].location}: {errors[0].message}" if errors else None
+        return self.unreadable_bodies[key]
+
+    def stub(self, module: Module, qualname: str) -> Def | None:
+        """The function marked ``Opaque(f)``, ``f`` the function named ``qualname``, in ``module`` or a module it imports from."""
+        modules = {id(module): module}
+        for b in module.bindings.values():
+            if isinstance(b, Def):
+                modules.setdefault(id(b.module), b.module)
+            elif isinstance(b, ModuleRef):
+                modules.setdefault(id(b.module), b.module)
+        for m in modules.values():
+            if id(m) not in self.stubs:
+                self.stubs[id(m)] = self._stubs_of(m)
+            if qualname in self.stubs[id(m)]:
+                return self.stubs[id(m)][qualname]
+        return None
+
+    def _stubs_of(self, module: Module) -> dict[str, Def]:
+        """The functions of ``module`` marked ``Opaque(f)``, by the qualified name of ``f``."""
+        out: dict[str, Def] = {}
+        for b in module.bindings.values():
+            if not (isinstance(b, Def) and b.module is module and isinstance(b.node, ast.FunctionDef) and b.node.returns):
+                continue
+            for n in ast.walk(b.node.returns):
+                if isinstance(n, ast.Call) and len(n.args) == 1 and self.loader.resolve(module, n.func) == Lib("Opaque"):
+                    target = self.loader.resolve(module, n.args[0])
+                    if isinstance(target, (External, Unresolved)):
+                        out.setdefault(target.qualname, b)
+        return out
 
     def function(self, d: Def) -> None:
         """Check a module-level function's body, once: a contract's, or one a predicate or body calls."""

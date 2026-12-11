@@ -268,6 +268,30 @@ operator or another function stays deterministic and runs what it calls.
 A model of an opaque function is an error: there is nothing to check. When
 the program runs, an opaque function runs its body like any other.
 
+In Python, two more functions are opaque, both trusted the same way:
+
+- **A contract of a function a checker does not read.** `Opaque(f)`, where
+  `f` is a function of a module the front-end does not read, as the
+  standard library's or a package's, makes the function the contract of
+  `f`: a call to `f` in an action's body, in the function's module or one
+  that imports from it, is a call by that contract. The function's own
+  body is not read, nor called by a checker; give it `raise
+  NotImplementedError`. `Opaque(f)` of a function a checker reads is an
+  error: mark that one `Opaque()`, or let its body be read.
+
+  ```python
+  def loads(text: str) -> Annotated[int, Opaque(json.loads), Ensures(lambda result: result >= 0)]:
+      raise NotImplementedError
+  ```
+
+- **A contract whose body a checker cannot read, called from another
+  module.** A call from an action's body to a function of another module
+  that has `Requires` or `Ensures`, whose body is outside what a checker
+  reads (checker.md §4), is a call by its contract, trusted, as if it were
+  marked `Opaque()`, with the warning `unread-body` naming why. Where the
+  body can be read, it is, as any function's; in the action's own module,
+  a body a checker cannot read is still `unsupported`.
+
 ## 8. Refinement
 
 A refinement mapping of a class `C` onto a specification `A` gives each of

@@ -257,7 +257,7 @@ class SpecBuild:
                 frame = tuple(v for v, f in self.variables.items() if v in written or (f.role == "ghost" and v in primed))
             else:
                 frame = tuple(v for v in self.variables if v in primed)
-            contracts = (s.contract(opaque_defs[q]) for q in sorted(opaque.get(name, ())))
+            contracts = (s.called_contract(opaque_defs[q]) for q in sorted(opaque.get(name, ())))
             actions[name] = replace(action, frame=frame, opaque_calls=tuple(c for c in contracts if c is not None))
         self.unannotated(kinds, merged)
         return actions, operators

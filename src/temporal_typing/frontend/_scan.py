@@ -29,6 +29,7 @@ class Scanner:
         self.building: set[int] = set()
         self.mros: dict[int, list[Def]] = {}
         self.contracts: dict[int, ir.Contract | None] = {}
+        self.unread: dict[int, ir.Contract | None] = {}
         self.models: list[ir.Model] = []
         self.model_nodes: set[int] = set()
 
@@ -233,6 +234,21 @@ class Scanner:
     def contract(self, d: Def) -> ir.Contract | None:
         with self.report.unit(d.unit("def"), d.module.at(d.node)):
             return self._contract(d)
+        return None
+
+    def called_contract(self, d: Def) -> ir.Contract | None:
+        """The contract an action's body calls ``d`` by: its own, or, where a checker cannot read its body, trusted."""
+        why = None if self.checker.opaque(d) else self.checker.unreadable(d)
+        return self.contract(d) if why is None else self.unread_contract(d, why)
+
+    def unread_contract(self, d: Def, why: str) -> ir.Contract | None:
+        """``d``'s contract, trusted, its body not read: an action of another module calls it, and ``why`` a checker cannot read it."""
+        with self.report.unit(d.unit("unread"), d.module.at(d.node)):
+            key = id(d.node)
+            if key not in self.unread:
+                self.unread[key] = None
+                self.unread[key] = build_contract(self, d, why)
+            return self.unread[key]
         return None
 
     def _contract(self, d: Def) -> ir.Contract | None:

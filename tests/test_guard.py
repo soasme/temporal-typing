@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import subprocess
 import sys
 import unittest
@@ -20,6 +21,7 @@ from temporal_typing import (
     Invariant,
     Model,
     Modifies,
+    Opaque,
     Requires,
     State,
     Where,
@@ -63,6 +65,18 @@ class Counter:
 
 def halve(n: int) -> Annotated[int, Requires(lambda n: n % 2 == 0, "even"), Ensures(lambda n, result: result * 2 == n)]:
     return n // 2
+
+
+def isqrt(
+    n: int,
+) -> Annotated[int, Opaque(math.isqrt), Requires(lambda n: n >= 0), Ensures(lambda n, result: result * result <= n)]:
+    """The contract of math.isqrt."""
+    raise NotImplementedError
+
+
+def isqrt_wrong(n: int) -> Annotated[int, Opaque(math.isqrt), Ensures(lambda n, result: result == n, "itself")]:
+    """A contract math.isqrt breaks."""
+    raise NotImplementedError
 
 
 def caught(test: unittest.TestCase, clause: str, target: Any, call: Any) -> str:
@@ -339,6 +353,29 @@ class Contracts(unittest.TestCase):
         with guard(step):
             self.assertEqual(step(1), 3)
             self.assertEqual(step(n=1, by=3), 4)
+
+
+class StoodFor(unittest.TestCase):
+    """A function marked Opaque(f) checks the calls made through f's module's name for it against its contract."""
+
+    def test_a_call_that_keeps_the_contract_passes(self) -> None:
+        with guard(isqrt):
+            self.assertEqual(math.isqrt(10), 3)
+
+    def test_a_false_precondition(self) -> None:
+        caught(self, "Requires of isqrt does not hold before isqrt(n=-1)", isqrt, lambda: math.isqrt(-1))
+
+    def test_a_postcondition_the_function_breaks(self) -> None:
+        message = caught(
+            self, "Ensures 'itself' of isqrt_wrong does not hold after isqrt_wrong(n=10)", isqrt_wrong, lambda: math.isqrt(10)
+        )
+        self.assertIn("result: 3", message)
+
+    def test_after_the_block_the_function_is_itself_again(self) -> None:
+        real = math.isqrt
+        with guard(isqrt):
+            self.assertIsNot(math.isqrt, real)
+        self.assertIs(math.isqrt, real)
 
 
 class Off(unittest.TestCase):

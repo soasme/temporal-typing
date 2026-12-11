@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import math
 import subprocess
 import sys
 import tempfile
@@ -346,6 +347,34 @@ class HalvingBadly:
         self.n = halve_badly(self.n)
 
 
+def root(n: int) -> Annotated[int, Opaque(math.isqrt), Ensures(lambda n, result: result * result <= n, "a root of n")]:
+    """The contract of math.isqrt."""
+    raise NotImplementedError
+
+
+def root_wrongly(n: int) -> Annotated[int, Opaque(math.factorial), Ensures(lambda n, result: result <= n, "at most n")]:
+    """A contract math.factorial breaks."""
+    raise NotImplementedError
+
+
+@spec(init=Init(lambda s: s.n == 9))
+@dataclass
+class Rooting:
+    n: State[int]
+
+    def step(self) -> Annotated[None, Action()]:
+        self.n = math.isqrt(self.n)
+
+
+@spec(init=Init(lambda s: s.n == 3))
+@dataclass
+class Growing:
+    n: State[int]
+
+    def step(self) -> Annotated[None, Action()]:
+        self.n = math.factorial(self.n)
+
+
 class OpaqueFunctions(unittest.TestCase):
     """A checker trusts an opaque function's contract; a property test checks it on each call."""
 
@@ -355,6 +384,13 @@ class OpaqueFunctions(unittest.TestCase):
     def test_an_opaque_function_that_breaks_its_contract_fails_naming_it(self) -> None:
         with self.assertRaisesRegex(AssertionError, r"a half of n[\s\S]*halve_badly\(n=2\)|halve_badly\(n=2\)[\s\S]*a half of n"):
             run(Model(HalvingBadly))
+
+    def test_a_contract_of_a_function_of_another_module_is_checked_on_each_call(self) -> None:
+        run(Model(Rooting))
+        real = math.factorial
+        with self.assertRaisesRegex(AssertionError, r"at most n[\s\S]*root_wrongly\(n=3\)|root_wrongly\(n=3\)[\s\S]*at most n"):
+            run(Model(Growing))
+        self.assertIs(math.factorial, real)
 
     def test_after_a_step_the_opaque_function_is_itself_again(self) -> None:
         code = halve_badly.__code__

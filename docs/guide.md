@@ -297,6 +297,36 @@ function. When the program runs, its body runs as any other, and what is
 trusted gets tested: a property test (§10) and the runtime guard (§11)
 check its contract on every call.
 
+In Python, the same goes for code you call but do not write. A function
+of another module with `Requires` or `Ensures`, whose body no checker can
+read, is called by its contract from your actions: it is trusted, as if
+marked `Opaque()`, and the check warns `unread-body`, naming what in the
+body it cannot read. A function of the standard library or a package
+cannot carry your annotations, so give it a contract of your own with
+`Opaque(f)`; each call to `f` in an action's body, in this module or one
+that imports from it, is taken by it:
+
+```python
+import json
+
+
+def loads(text: str) -> Annotated[int, Opaque(json.loads), Ensures(lambda result: result >= 0)]:
+    raise NotImplementedError  # never called: calls go to json.loads
+
+
+@spec()
+@dataclass
+class Loader:
+    count: State[int] = 0
+
+    def load(self) -> Annotated[None, Action()]:
+        self.count = json.loads("2")
+```
+
+Both are trusted, and named so in each verdict. Under a property test or
+the guard, a call made through `json.loads` is checked against `loads`'s
+contract.
+
 ## 6. Fairness and liveness
 
 A property is a temporal formula. A fairness clause is what the system may

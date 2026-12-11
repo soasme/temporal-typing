@@ -93,7 +93,7 @@ A method body that is `...` (with or without a docstring) is no body: the
 action's transition is its predicate. `pass` is a body that changes nothing.
 
 A contract is a module-level function whose return type carries
-`Requires`, `Ensures` or `Opaque()`. Of an opaque one ([semantics.md
+`Requires`, `Ensures`, `Opaque()` or `Opaque(f)`. Of an opaque one ([semantics.md
 §7](semantics.md)) a checker reads the signature and the clauses, never
 the body: nothing in it is refused as outside §4. The file is still
 Python: a syntax error or a name nothing binds in it is an error, as
@@ -188,7 +188,7 @@ methods.
 | `raise E(...)` | That path gives no successor: the call fails. A `raise` after a write to state on the same path is `unsupported`. |
 | A call to an action or a method on `self` | Its body runs in place, and an action's `Requires` becomes an obligation at the call site. Recursion is `unsupported`. |
 | A call to a `Pure` operator or a module-level function | Its value. The function's body is checked as a `Pure` body. |
-| A call to an opaque function ([semantics.md §7](semantics.md)), in an action's body or a method it calls that is not `Pure` | By its contract (§5.5). Its body is not read. A call to one anywhere else, a predicate, a `Pure` body, a function's body, is `unsupported`. |
+| A call to an opaque function ([semantics.md §7](semantics.md)), in an action's body or a method it calls that is not `Pure` | By its contract (§5.5). Its body is not read. A call to one anywhere else, a predicate, a `Pure` body, a function's body, is `unsupported`. So is a call to a function `Opaque(f)` gives a contract, by `f`'s name, and one to a function of another module with `Requires` or `Ensures` whose body is not read here: its contract is trusted, with the warning `unread-body`. |
 | `try`, `with`, `match`, `global`, `nonlocal`, `import`, nested `def` or `class`, `async`, `yield`, `await`, a value computed and thrown away | `unsupported`. |
 
 A `Pure` body follows the same rules and MUST NOT write state, directly or
@@ -416,6 +416,7 @@ terms. These are all of them:
 | `unannotated-mutator` | *warning*: a public method writes state but is no action |
 | `symmetry-dropped` | *warning*: a `Symmetry` the model cannot use (§5.4) |
 | `unused-domain` | *warning*: a domain no parameter of the model uses |
+| `unread-body` | *warning*: an action calls a function of another module by its contract, trusted, as the function's body is not one a checker reads (§4) |
 
 `tests/conformance` holds a fixture for every code; each fixture marks, on
 the line it belongs to, each diagnostic the front-end must give.

@@ -11,7 +11,11 @@ from .ir import WARNINGS, Code, Diagnostic, Location
 TOO_DEEP = "nested too deeply for the front-end to read"
 
 Unit = tuple[str, str, str]
-"""A unit: its kind (``class``, ``def`` or ``model``), the file it is in, and its name there."""
+"""A unit: its kind (``class``, ``def``, ``unread`` or ``model``), the file it is in, and its name there.
+
+An ``unread`` unit is a function's contract without its body, which an action
+of another module calls by where a checker cannot read the body.
+"""
 
 
 class Unsupported(Exception):

@@ -42,10 +42,11 @@ Code = Literal[
     "unannotated-mutator",
     "symmetry-dropped",
     "unused-domain",
+    "unread-body",
 ]
 """Every diagnostic code, in the order of checker.md §9."""
 
-WARNINGS: frozenset[Code] = frozenset({"unannotated-mutator", "symmetry-dropped", "unused-domain"})
+WARNINGS: frozenset[Code] = frozenset({"unannotated-mutator", "symmetry-dropped", "unused-domain", "unread-body"})
 """The codes that are warnings; every other code is an error."""
 
 
@@ -304,7 +305,11 @@ class Spec:
 class Contract:
     """A module-level function with ``Requires``, ``Ensures`` or ``Opaque``.
 
-    An ``opaque`` one's body is not read: its contract is trusted.
+    An ``opaque`` one's body is not read: its contract is trusted. It is
+    opaque if marked ``Opaque()``; if marked ``Opaque(f)``, where
+    ``stands_for`` is ``f``'s qualified name, a function of a module the
+    front-end does not read; or if an action of another module calls it and
+    its body is not one a checker reads, which ``unread`` says why.
     """
 
     name: str
@@ -317,6 +322,8 @@ class Contract:
     node: ast.FunctionDef
     location: Location
     opaque: bool = False
+    stands_for: str | None = None
+    unread: str | None = None
 
 
 @dataclass(frozen=True)

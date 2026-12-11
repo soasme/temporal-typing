@@ -175,7 +175,14 @@ class Opaque:
     may hold anything; a call from an action's body gives any value of the
     return type's domain its ``Ensures`` allow. When the program runs, the
     body runs.
+
+    ``Opaque(json.loads)`` makes the function the contract of one a checker
+    does not read, of the standard library or a package: a call to
+    ``json.loads`` in an action's body, in the function's module or one that
+    imports from it, is taken by the contract, trusted as ``Opaque()``'s is.
     """
+
+    stands_for: Callable[..., Any] | None = None
 
 
 @dataclass(frozen=True, init=False)

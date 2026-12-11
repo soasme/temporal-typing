@@ -19,9 +19,9 @@ import textwrap
 import tokenize
 import types
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from typing import Annotated, Any, get_args, get_origin
+from typing import Annotated, Any, get_args, get_origin, get_type_hints
 
-from . import Action, ActionInvariant, Assume, Ensures, Init, Invariant, Modifies, Requires, Role, Where, clauses_of
+from . import Action, ActionInvariant, Assume, Ensures, Init, Invariant, Modifies, Opaque, Requires, Role, Where, clauses_of
 
 PRIMITIVES = frozenset({"prime", "unchanged", "implies", "enabled", "choose"})
 """The primitives a predicate may call that Python does not run: a predicate that calls one is rewritten."""
@@ -379,6 +379,16 @@ class _Reader:
 
     def enabled(self, state: Any, name: str, *args: Any, **kwargs: Any) -> bool:
         raise TypeError("enabled is of a specification's action")
+
+
+def stands_for(fn: Any) -> Any:
+    """The function ``fn``'s ``Opaque(f)`` makes it the contract of, or None."""
+    try:
+        returns = get_type_hints(fn, include_extras=True).get("return")
+    except Exception:  # an annotation that does not evaluate: no Opaque read here
+        return None
+    marks = get_args(returns)[1:] if get_origin(returns) is Annotated else ()
+    return next((m.stands_for for m in marks if isinstance(m, Opaque) and m.stands_for is not None), None)
 
 
 def contract(fn: Any) -> _Action:
