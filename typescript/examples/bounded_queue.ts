@@ -14,9 +14,11 @@ import {
   action,
   assert,
   type Constant,
+  cover,
   ensures,
   equal,
   fairness,
+  forall,
   init,
   invariant,
   leadsTo,
@@ -63,7 +65,11 @@ export abstract class BoundedQueue<T> {
   shape: invariant(
     (s: RingBuffer<unknown>) => s.buf.length === s.capacity && 0 <= s.head && s.head < s.capacity && 0 <= s.size && s.size <= s.capacity,
   ),
+  slots: invariant((s: RingBuffer<unknown>) =>
+    forall(range(0, s.capacity), (i) => (s.buf[(s.head + i) % s.capacity] === undefined) === (i >= s.size)),
+  ),
   fair: fairness((s: RingBuffer<unknown>) => weakFairness(s.pop())),
+  fills: cover((s: RingBuffer<unknown>) => s.size === s.capacity),
 })
 export class RingBuffer<T> {
   buf: State<readonly (T | undefined)[]>;
@@ -86,6 +92,7 @@ export class RingBuffer<T> {
   @requires((s: RingBuffer<T>) => s.size > 0)
   @action()
   @modifies("buf", "head", "size")
+  @ensures((s: RingBuffer<T>, result: T) => equal(result, s.buf[s.head]))
   pop(): T {
     const item = this.buf[this.head];
     assert(item !== undefined);

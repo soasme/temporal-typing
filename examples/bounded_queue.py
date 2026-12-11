@@ -70,6 +70,7 @@ class BoundedQueue(Protocol[T]):
 @spec(
     init=Init(lambda s: s.buf == (None,) * s.capacity and s.head == 0 and s.size == 0),
     shape=Invariant(lambda s: len(s.buf) == s.capacity and 0 <= s.head < s.capacity and 0 <= s.size <= s.capacity),
+    slots=Invariant(lambda s: all((s.buf[(s.head + i) % s.capacity] is None) == (i >= s.size) for i in range(s.capacity))),
     fair=Fairness(lambda s: weak_fairness(s.pop())),
     fills=Cover(lambda s: s.size == s.capacity),
 )
@@ -91,7 +92,15 @@ class RingBuffer(Generic[T]):
         self.buf = tuple(buf)
         self.size += 1
 
-    def pop(self) -> Annotated[T, Requires(lambda s: s.size > 0), Action(), Modifies("buf", "head", "size")]:
+    def pop(
+        self,
+    ) -> Annotated[
+        T,
+        Requires(lambda s: s.size > 0),
+        Action(),
+        Modifies("buf", "head", "size"),
+        Ensures(lambda s, result: result == s.buf[s.head]),
+    ]:
         item = self.buf[self.head]
         assert item is not None
         buf = list(self.buf)

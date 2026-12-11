@@ -142,7 +142,7 @@ class Invariants(Planted):
 
 class Failures(Planted):
     def test_an_assertion_raises_in_the_last_state(self) -> None:
-        path = self.plant("bounded_queue.py", ("Requires(lambda s: s.size > 0), ", ""))
+        path = self.plant("bounded_queue.py", ("        Requires(lambda s: s.size > 0),\n", ""))
         empty = [(None, {"buf": {"seq": [None, None, None]}, "head": 0, "size": 0})]
         self.assertOutcome(
             fail(path, "ring_buffer_model", "assertion", "pop", empty), "REPRODUCED", "pop() raises AssertionError after step 1"
