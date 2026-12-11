@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0
+
+* npx temporal-typing replay runs a TypeScript counterexample from tanny check --json on the code, as python -m temporal_typing replay does for Python
+
 ## 0.11.0
 
 * Under the guard, check each loaded module's name for a function Opaque(f) stands for, so math.isqrt is checked on Python 3.15, where it is math.integer's
