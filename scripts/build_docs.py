@@ -1425,6 +1425,7 @@ def build(out_dir: Path) -> None:
             f"- [Guide]({SITE_URL}/guide.md)",
             f"- [Python]({SITE_URL}/languages/python.md)",
             f"- [TypeScript]({SITE_URL}/languages/typescript.md)",
+            f"- [Constructs]({SITE_URL}/languages/constructs.md)",
             f"- [Temporal IR]({SITE_URL}/ir.md)",
             f"- [Semantics]({SITE_URL}/semantics.md)",
             f"- [Checker Specification]({SITE_URL}/checker.md)",

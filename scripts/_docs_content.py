@@ -227,6 +227,15 @@ MD_PAGES = [
         None,
     ),
     (
+        "reference/constructs",
+        "Constructs",
+        "Languages",
+        "reference",
+        "What each front-end reads and what it refuses, with the diagnostic it gives, as its tests check it.",
+        "languages/constructs.md",
+        None,
+    ),
+    (
         "reference/semantics",
         "Semantics",
         "Reference",

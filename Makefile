@@ -1,9 +1,9 @@
 # make check: everything a release needs except the benchmark.
 PY := uv run --quiet python
 
-.PHONY: check test typecheck lint frontend typescript rust rust-mir charon charon-rust coverage fuzz rust-fuzz typescript-fuzz bench bench-check tla build-docs deploy-docs tour
+.PHONY: check constructs constructs-check test typecheck lint frontend typescript rust rust-mir charon charon-rust coverage fuzz rust-fuzz typescript-fuzz bench bench-check tla build-docs deploy-docs tour
 
-check: test typecheck lint frontend typescript rust
+check: test typecheck lint frontend typescript rust constructs-check
 
 test:
 	$(PY) -m unittest discover -s tests
@@ -74,6 +74,13 @@ tour:
 typescript-fuzz:
 	cd typescript && { [ -d node_modules ] || npm ci; } && npm run build
 	python3 typescript/fuzz/diff.py --tanny $(TANNY) --runs 20 --seed 1
+
+# docs/languages/constructs.md, from the tests
+constructs:
+	$(PY) scripts/constructs.py
+
+constructs-check:
+	$(PY) scripts/constructs.py --check
 
 bench:
 	$(PY) bench/frontend.py --write

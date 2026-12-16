@@ -64,7 +64,8 @@ cannot give that meaning is refused as `unsupported`, in Python's terms:
 - `try`, `with`, `match`, I/O and calls into other libraries are refused.
 
 [checker.md §4](../checker.md) is the whole of it, as every checker of
-Python must read it.
+Python must read it. [constructs.md](constructs.md#python) lists each
+construct the tests refuse, with its diagnostic.
 
 ## Type checkers
 

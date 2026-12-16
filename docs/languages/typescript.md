@@ -83,6 +83,9 @@ The front-end gives each construct JavaScript's meaning and refuses, as
 - `throw` in an action's body, before the state changes, means the step is
   not taken.
 
+[constructs.md](constructs.md#typescript) lists each construct the tests
+read and refuse, with its diagnostic.
+
 ## Replaying a counterexample
 
 `temporal-typing replay` runs each FAIL of `tanny check --json`'s report on

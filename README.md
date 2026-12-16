@@ -154,7 +154,7 @@ API may change before 1.0 ([ROADMAP.md](ROADMAP.md)).
 ## Documentation
 
 - [Guide](docs/guide.md): a tour of the declarations, in Python and TypeScript.
-- Languages: [Python](docs/languages/python.md), [TypeScript](docs/languages/typescript.md), [Rust](docs/languages/rust.md) (experimental).
+- Languages: [Python](docs/languages/python.md), [TypeScript](docs/languages/typescript.md), [Rust](docs/languages/rust.md) (experimental); [the constructs each reads and refuses](docs/languages/constructs.md).
 - [Semantics](docs/semantics.md): what each declaration means in TLA⁺.
 - [Checker specification](docs/checker.md): what a checker must accept, reject, check and report.
 - [Temporal IR](docs/ir.md): the JSON document a front-end of any language gives a checker.
