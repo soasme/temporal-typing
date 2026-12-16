@@ -1,0 +1,983 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://temporal-typing.julin.ai/schemas/ir.v0.json",
+  "title": "Temporal IR (version 0)",
+  "description": "The JSON document a front-end hands a checker: docs/ir.md. Within version 0 a change only adds (docs/ir.md, Versions).",
+  "type": "object",
+  "required": ["temporal_ir", "language", "files", "specs", "functions", "models", "diagnostics"],
+  "properties": {
+    "temporal_ir": {"const": 0, "description": "The version."},
+    "language": {"enum": ["python", "typescript", "rust"]},
+    "files": {"type": "array", "items": {"type": "string"}},
+    "specs": {"type": "array", "items": {"$ref": "#/$defs/spec"}},
+    "functions": {"type": "array", "items": {"$ref": "#/$defs/function"}},
+    "models": {"type": "array", "items": {"$ref": "#/$defs/model"}},
+    "diagnostics": {"type": "array", "items": {"$ref": "#/$defs/diagnostic"}}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "at": {
+      "description": "A place in the source: an index into `files`, then a line and a column counting from 1.",
+      "type": "array",
+      "prefixItems": [
+        {"type": "integer", "minimum": 0},
+        {"type": "integer", "minimum": 1},
+        {"type": "integer", "minimum": 1}
+      ],
+      "items": false,
+      "minItems": 3
+    },
+    "value": {
+      "description": "A value (§2).",
+      "anyOf": [
+        {"type": ["null", "boolean", "integer", "string"]},
+        {
+          "description": "A tuple.",
+          "type": "object",
+          "required": ["tuple"],
+          "properties": {"tuple": {"type": "array", "items": {"$ref": "#/$defs/value"}}},
+          "additionalProperties": false
+        },
+        {
+          "description": "A sequence.",
+          "type": "object",
+          "required": ["seq"],
+          "properties": {"seq": {"type": "array", "items": {"$ref": "#/$defs/value"}}},
+          "additionalProperties": false
+        },
+        {
+          "description": "A set, each value once.",
+          "type": "object",
+          "required": ["set"],
+          "properties": {"set": {"type": "array", "items": {"$ref": "#/$defs/value"}}},
+          "additionalProperties": false
+        },
+        {
+          "description": "A map, each key once.",
+          "type": "object",
+          "required": ["map"],
+          "properties": {
+            "map": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "prefixItems": [{"$ref": "#/$defs/value"}, {"$ref": "#/$defs/value"}],
+                "items": false,
+                "minItems": 2
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "A model value: its sort and name.",
+          "type": "object",
+          "required": ["model"],
+          "properties": {
+            "model": {
+              "type": "array",
+              "prefixItems": [{"type": "string"}, {"type": "string"}],
+              "items": false,
+              "minItems": 2
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "A variant: its tag and fields.",
+          "type": "object",
+          "required": ["variant"],
+          "properties": {
+            "variant": {
+              "type": "array",
+              "prefixItems": [{"type": "string"}, {"type": "array", "items": {"$ref": "#/$defs/value"}}],
+              "items": false,
+              "minItems": 2
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "type": {
+      "description": "A type (§2). Any type may have `name`, the type as the source writes it.",
+      "type": "object",
+      "required": ["t"],
+      "properties": {
+        "t": {
+          "enum": [
+            "int", "bool", "str", "none", "seq", "tuple", "set", "map", "union", "literal", "sort",
+            "variants", "var"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"t": {"const": "int"}}},
+          "then": {
+            "type": "object",
+            "required": ["t"],
+            "properties": {"t": {"const": "int"}, "name": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"t": {"const": "bool"}}},
+          "then": {
+            "type": "object",
+            "required": ["t"],
+            "properties": {"t": {"const": "bool"}, "name": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"t": {"const": "str"}}},
+          "then": {
+            "type": "object",
+            "required": ["t"],
+            "properties": {"t": {"const": "str"}, "name": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"t": {"const": "none"}}},
+          "then": {
+            "type": "object",
+            "required": ["t"],
+            "properties": {"t": {"const": "none"}, "name": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"t": {"const": "seq"}}},
+          "then": {
+            "type": "object",
+            "required": ["t", "of"],
+            "properties": {"t": {"const": "seq"}, "of": {"$ref": "#/$defs/type"}, "name": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"t": {"const": "tuple"}}},
+          "then": {
+            "type": "object",
+            "required": ["t", "of"],
+            "properties": {
+              "t": {"const": "tuple"},
+              "of": {"type": "array", "items": {"$ref": "#/$defs/type"}},
+              "name": {"type": "string"}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"t": {"const": "set"}}},
+          "then": {
+            "type": "object",
+            "required": ["t", "of"],
+            "properties": {"t": {"const": "set"}, "of": {"$ref": "#/$defs/type"}, "name": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"t": {"const": "map"}}},
+          "then": {
+            "type": "object",
+            "required": ["t", "key", "value"],
+            "properties": {
+              "t": {"const": "map"},
+              "key": {"$ref": "#/$defs/type"},
+              "value": {"$ref": "#/$defs/type"},
+              "name": {"type": "string"}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"t": {"const": "union"}}},
+          "then": {
+            "type": "object",
+            "required": ["t", "of"],
+            "properties": {
+              "t": {"const": "union"},
+              "of": {"type": "array", "items": {"$ref": "#/$defs/type"}},
+              "name": {"type": "string"}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"t": {"const": "literal"}}},
+          "then": {
+            "type": "object",
+            "required": ["t", "of"],
+            "properties": {
+              "t": {"const": "literal"},
+              "of": {"type": "array", "items": {"$ref": "#/$defs/value"}},
+              "name": {"type": "string"}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"t": {"const": "sort"}}},
+          "then": {
+            "type": "object",
+            "required": ["t", "name"],
+            "properties": {"t": {"const": "sort"}, "name": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"t": {"const": "variants"}}},
+          "then": {
+            "type": "object",
+            "required": ["t", "name", "cases"],
+            "properties": {
+              "t": {"const": "variants"},
+              "name": {"type": "string"},
+              "cases": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["tag", "of"],
+                  "properties": {"tag": {"type": "string"}, "of": {"type": "array", "items": {"$ref": "#/$defs/type"}}},
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"t": {"const": "var"}}},
+          "then": {
+            "type": "object",
+            "required": ["t", "name"],
+            "properties": {"t": {"const": "var"}, "name": {"type": "string"}},
+            "additionalProperties": false
+          }
+        }
+      ]
+    },
+    "expr": {
+      "description": "An expression (§6).",
+      "type": "object",
+      "required": ["k"],
+      "properties": {
+        "k": {
+          "enum": [
+            "lit", "var", "const", "param", "local", "result", "op", "if", "let", "fn", "tuple", "seq", "set",
+            "map", "variant", "case", "fail", "prime", "unchanged", "enabled", "always", "eventually",
+            "leads_to", "fair", "apply"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"k": {"const": "lit"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "v"],
+            "properties": {"k": {"const": "lit"}, "v": {"$ref": "#/$defs/value"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "var"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "name"],
+            "properties": {"k": {"const": "var"}, "name": {"type": "string"}, "primed": {"type": "boolean"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "const"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "name"],
+            "properties": {"k": {"const": "const"}, "name": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "param"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "name"],
+            "properties": {"k": {"const": "param"}, "name": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "local"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "name"],
+            "properties": {"k": {"const": "local"}, "name": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "result"}}},
+          "then": {
+            "type": "object",
+            "required": ["k"],
+            "properties": {"k": {"const": "result"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "op"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "op", "args"],
+            "properties": {
+              "k": {"const": "op"},
+              "op": {
+                "enum": [
+                  "and", "eq", "implies", "int.abs", "int.add", "int.div_floor", "int.div_trunc", "int.ge",
+                  "int.gt", "int.le", "int.lt", "int.max", "int.min", "int.mod_floor", "int.mul", "int.neg",
+                  "int.pow", "int.rem_trunc", "int.sub", "int.wrap", "map.del", "map.from_set", "map.get",
+                  "map.get_or", "map.has", "map.items", "map.keys", "map.len", "map.put", "map.remove",
+                  "map.values", "ne", "not", "or", "seq.all", "seq.any", "seq.append", "seq.at", "seq.at_py",
+                  "seq.concat", "seq.contains", "seq.count", "seq.drop_first", "seq.drop_last", "seq.elems",
+                  "seq.enumerate", "seq.filter", "seq.first", "seq.flat_map", "seq.fold", "seq.index_of",
+                  "seq.last", "seq.len", "seq.map", "seq.max", "seq.min", "seq.range", "seq.repeat",
+                  "seq.reverse", "seq.set", "seq.set_py", "seq.slice", "seq.slice_py", "seq.sort", "seq.sum",
+                  "seq.zip", "set.all", "set.any", "set.card", "set.choose", "set.contains", "set.diff",
+                  "set.discard", "set.filter", "set.insert", "set.inter", "set.map", "set.max", "set.min",
+                  "set.psubset", "set.range", "set.remove", "set.sorted", "set.subset", "set.sum",
+                  "set.symdiff", "set.union", "tuple.get", "variant.is"
+                ]
+              },
+              "args": {"type": "array", "items": {"$ref": "#/$defs/expr"}},
+              "range": {
+                "type": "array",
+                "prefixItems": [{"type": "integer"}, {"type": "integer"}],
+                "items": false,
+                "minItems": 2
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "if"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "cond", "then", "else"],
+            "properties": {
+              "k": {"const": "if"},
+              "cond": {"$ref": "#/$defs/expr"},
+              "then": {"$ref": "#/$defs/expr"},
+              "else": {"$ref": "#/$defs/expr"}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "let"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "name", "value", "body"],
+            "properties": {
+              "k": {"const": "let"},
+              "name": {"type": "string"},
+              "value": {"$ref": "#/$defs/expr"},
+              "body": {"$ref": "#/$defs/expr"}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "fn"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "params", "body"],
+            "properties": {
+              "k": {"const": "fn"},
+              "params": {"type": "array", "items": {"type": "string"}},
+              "body": {"$ref": "#/$defs/expr"}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "tuple"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "items"],
+            "properties": {"k": {"const": "tuple"}, "items": {"type": "array", "items": {"$ref": "#/$defs/expr"}}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "seq"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "items"],
+            "properties": {"k": {"const": "seq"}, "items": {"type": "array", "items": {"$ref": "#/$defs/expr"}}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "set"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "items"],
+            "properties": {"k": {"const": "set"}, "items": {"type": "array", "items": {"$ref": "#/$defs/expr"}}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "map"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "entries"],
+            "properties": {
+              "k": {"const": "map"},
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [{"$ref": "#/$defs/expr"}, {"$ref": "#/$defs/expr"}],
+                  "items": false,
+                  "minItems": 2
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "variant"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "tag", "of"],
+            "properties": {
+              "k": {"const": "variant"},
+              "tag": {"type": "string"},
+              "of": {"type": "array", "items": {"$ref": "#/$defs/expr"}}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "case"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "of", "arms"],
+            "properties": {
+              "k": {"const": "case"},
+              "of": {"$ref": "#/$defs/expr"},
+              "arms": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["tag", "binds", "body"],
+                  "properties": {
+                    "tag": {"type": "string"},
+                    "binds": {"type": "array", "items": {"type": "string"}},
+                    "body": {"$ref": "#/$defs/expr"}
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "else": {"$ref": "#/$defs/expr"}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "fail"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "message"],
+            "properties": {"k": {"const": "fail"}, "message": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "prime"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "arg"],
+            "properties": {"k": {"const": "prime"}, "arg": {"$ref": "#/$defs/expr"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "unchanged"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "args"],
+            "properties": {"k": {"const": "unchanged"}, "args": {"type": "array", "items": {"$ref": "#/$defs/expr"}}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "enabled"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "action", "args"],
+            "properties": {
+              "k": {"const": "enabled"},
+              "action": {"type": "string"},
+              "args": {"type": "array", "items": {"$ref": "#/$defs/expr"}}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "always"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "arg"],
+            "properties": {"k": {"const": "always"}, "arg": {"$ref": "#/$defs/expr"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "eventually"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "arg"],
+            "properties": {"k": {"const": "eventually"}, "arg": {"$ref": "#/$defs/expr"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "leads_to"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "args"],
+            "properties": {
+              "k": {"const": "leads_to"},
+              "args": {
+                "type": "array",
+                "prefixItems": [{"$ref": "#/$defs/expr"}, {"$ref": "#/$defs/expr"}],
+                "items": false,
+                "minItems": 2
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "fair"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "strong", "action", "args"],
+            "properties": {
+              "k": {"const": "fair"},
+              "strong": {"type": "boolean"},
+              "action": {"type": "string"},
+              "args": {"type": "array", "items": {"$ref": "#/$defs/expr"}},
+              "on": {"$ref": "#/$defs/expr"}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "apply"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "args"],
+            "properties": {
+              "k": {"const": "apply"},
+              "args": {"type": "array", "items": {"$ref": "#/$defs/expr"}},
+              "operator": {"type": "string"},
+              "function": {"type": "string"}
+            },
+            "additionalProperties": false,
+            "oneOf": [{"required": ["operator"]}, {"required": ["function"]}]
+          }
+        }
+      ]
+    },
+    "stmt": {
+      "description": "A statement (§7).",
+      "type": "object",
+      "required": ["k"],
+      "properties": {
+        "k": {
+          "enum": ["if", "case", "while", "for", "break", "continue", "return", "assert", "refuse", "fail", "assign"]
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"k": {"const": "if"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "cond", "then", "else"],
+            "properties": {
+              "k": {"const": "if"},
+              "cond": {"$ref": "#/$defs/expr"},
+              "then": {"type": "array", "items": {"$ref": "#/$defs/stmt"}},
+              "else": {"type": "array", "items": {"$ref": "#/$defs/stmt"}}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "case"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "of", "arms"],
+            "properties": {
+              "k": {"const": "case"},
+              "of": {"$ref": "#/$defs/expr"},
+              "arms": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["tag", "binds", "body"],
+                  "properties": {
+                    "tag": {"type": "string"},
+                    "binds": {"type": "array", "items": {"type": "string"}},
+                    "body": {"type": "array", "items": {"$ref": "#/$defs/stmt"}}
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "else": {"type": "array", "items": {"$ref": "#/$defs/stmt"}}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "while"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "cond", "body"],
+            "properties": {
+              "k": {"const": "while"},
+              "cond": {"$ref": "#/$defs/expr"},
+              "body": {"type": "array", "items": {"$ref": "#/$defs/stmt"}},
+              "at": {"$ref": "#/$defs/at"}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "for"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "var", "over", "body"],
+            "properties": {
+              "k": {"const": "for"},
+              "var": {"type": "string"},
+              "over": {"$ref": "#/$defs/expr"},
+              "body": {"type": "array", "items": {"$ref": "#/$defs/stmt"}}
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "break"}}},
+          "then": {
+            "type": "object",
+            "required": ["k"],
+            "properties": {"k": {"const": "break"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "continue"}}},
+          "then": {
+            "type": "object",
+            "required": ["k"],
+            "properties": {"k": {"const": "continue"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "return"}}},
+          "then": {
+            "type": "object",
+            "required": ["k"],
+            "properties": {"k": {"const": "return"}, "value": {"$ref": "#/$defs/expr"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "assert"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "cond", "at"],
+            "properties": {"k": {"const": "assert"}, "cond": {"$ref": "#/$defs/expr"}, "at": {"$ref": "#/$defs/at"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "refuse"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "at"],
+            "properties": {"k": {"const": "refuse"}, "at": {"$ref": "#/$defs/at"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "fail"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "message", "at"],
+            "properties": {"k": {"const": "fail"}, "message": {"type": "string"}, "at": {"$ref": "#/$defs/at"}},
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {"properties": {"k": {"const": "assign"}}},
+          "then": {
+            "type": "object",
+            "required": ["k", "value"],
+            "properties": {
+              "k": {"const": "assign"},
+              "value": {"$ref": "#/$defs/expr"},
+              "var": {"type": "string"},
+              "local": {"type": "string"}
+            },
+            "additionalProperties": false,
+            "oneOf": [{"required": ["var"]}, {"required": ["local"]}]
+          }
+        }
+      ]
+    },
+    "pred": {
+      "description": "A predicate and its place (§3.2).",
+      "type": "object",
+      "required": ["expr", "at"],
+      "properties": {"expr": {"$ref": "#/$defs/expr"}, "at": {"$ref": "#/$defs/at"}, "description": {"type": "string"}},
+      "additionalProperties": false
+    },
+    "where": {
+      "description": "A predicate of one value, read as the local `bind` (§3.1).",
+      "type": "object",
+      "required": ["bind", "expr", "at"],
+      "properties": {
+        "bind": {"type": "string"},
+        "expr": {"$ref": "#/$defs/expr"},
+        "at": {"$ref": "#/$defs/at"},
+        "description": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "param": {
+      "type": "object",
+      "required": ["name", "type", "wheres"],
+      "properties": {
+        "name": {"type": "string"},
+        "type": {"$ref": "#/$defs/type"},
+        "wheres": {"type": "array", "items": {"$ref": "#/$defs/where"}}
+      },
+      "additionalProperties": false
+    },
+    "field": {
+      "description": "A constant or a variable (§3.1).",
+      "type": "object",
+      "required": ["name", "type", "wheres", "at"],
+      "properties": {
+        "name": {"type": "string"},
+        "type": {"$ref": "#/$defs/type"},
+        "wheres": {"type": "array", "items": {"$ref": "#/$defs/where"}},
+        "at": {"$ref": "#/$defs/at"},
+        "ghost": {"type": "boolean"},
+        "default": {"$ref": "#/$defs/value"}
+      },
+      "additionalProperties": false
+    },
+    "spec": {
+      "description": "A specification, its bases merged into it (§3).",
+      "type": "object",
+      "required": [
+        "name", "qualname", "at", "constants", "variables", "init", "clauses", "operators", "actions",
+        "refinements"
+      ],
+      "properties": {
+        "name": {"type": "string"},
+        "qualname": {"type": "string"},
+        "at": {"$ref": "#/$defs/at"},
+        "constants": {"type": "array", "items": {"$ref": "#/$defs/field"}},
+        "variables": {"type": "array", "items": {"$ref": "#/$defs/field"}},
+        "init": {"type": "array", "items": {"$ref": "#/$defs/pred"}},
+        "clauses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["kind", "name", "pred"],
+            "properties": {
+              "kind": {"enum": ["assume", "invariant", "action_invariant", "property", "fairness", "cover"]},
+              "name": {"type": "string"},
+              "pred": {"$ref": "#/$defs/pred"}
+            },
+            "additionalProperties": false
+          }
+        },
+        "operators": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "params", "returns", "body", "at"],
+            "properties": {
+              "name": {"type": "string"},
+              "params": {"type": "array", "items": {"$ref": "#/$defs/param"}},
+              "returns": {"$ref": "#/$defs/type"},
+              "body": {"type": "array", "items": {"$ref": "#/$defs/stmt"}},
+              "at": {"$ref": "#/$defs/at"}
+            },
+            "additionalProperties": false
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name", "params", "returns", "return_wheres", "requires", "pred", "ensures", "frame", "body",
+              "at"
+            ],
+            "properties": {
+              "name": {"type": "string"},
+              "params": {"type": "array", "items": {"$ref": "#/$defs/param"}},
+              "returns": {"$ref": "#/$defs/type"},
+              "return_wheres": {"type": "array", "items": {"$ref": "#/$defs/where"}},
+              "requires": {"type": "array", "items": {"$ref": "#/$defs/pred"}},
+              "pred": {"anyOf": [{"$ref": "#/$defs/pred"}, {"type": "null"}]},
+              "ensures": {"type": "array", "items": {"$ref": "#/$defs/pred"}},
+              "frame": {"type": "array", "items": {"type": "string"}},
+              "body": {"anyOf": [{"type": "array", "items": {"$ref": "#/$defs/stmt"}}, {"type": "null"}]},
+              "at": {"$ref": "#/$defs/at"}
+            },
+            "additionalProperties": false
+          }
+        },
+        "refinements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "target", "mapping", "at"],
+            "properties": {
+              "name": {"type": "string"},
+              "target": {"type": "string"},
+              "mapping": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [{"type": "string"}, {"$ref": "#/$defs/expr"}],
+                  "items": false,
+                  "minItems": 2
+                }
+              },
+              "at": {"$ref": "#/$defs/at"}
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "function": {
+      "description": "A function: a contract, or a routine a predicate or body applies (§3.5).",
+      "type": "object",
+      "required": ["name", "qualname", "params", "returns", "return_wheres", "requires", "ensures", "body", "at"],
+      "properties": {
+        "name": {"type": "string"},
+        "qualname": {"type": "string"},
+        "params": {"type": "array", "items": {"$ref": "#/$defs/param"}},
+        "returns": {"$ref": "#/$defs/type"},
+        "return_wheres": {"type": "array", "items": {"$ref": "#/$defs/where"}},
+        "requires": {"type": "array", "items": {"$ref": "#/$defs/pred"}},
+        "ensures": {"type": "array", "items": {"$ref": "#/$defs/pred"}},
+        "body": {"anyOf": [{"type": "array", "items": {"$ref": "#/$defs/stmt"}}, {"type": "null"}]},
+        "at": {"$ref": "#/$defs/at"},
+        "opaque": {"const": true}
+      },
+      "additionalProperties": false
+    },
+    "model": {
+      "description": "A model (§4).",
+      "type": "object",
+      "required": [
+        "name", "at", "spec", "contract", "constants", "domains", "actions", "invariants", "properties",
+        "symmetry", "state_constraint", "action_constraint", "check_deadlock", "diagnostics"
+      ],
+      "properties": {
+        "name": {"type": "string"},
+        "at": {"$ref": "#/$defs/at"},
+        "spec": {"type": ["string", "null"]},
+        "contract": {"type": ["string", "null"]},
+        "constants": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [{"type": "string"}, {"$ref": "#/$defs/value"}],
+            "items": false,
+            "minItems": 2
+          }
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [{"type": "string"}, {"type": "array", "items": {"$ref": "#/$defs/value"}}],
+            "items": false,
+            "minItems": 2
+          }
+        },
+        "actions": {"type": "array", "items": {"type": "string"}},
+        "invariants": {"type": "array", "items": {"type": "string"}},
+        "properties": {"type": "array", "items": {"type": "string"}},
+        "symmetry": {"type": "array", "items": {"type": "string"}},
+        "state_constraint": {"anyOf": [{"$ref": "#/$defs/pred"}, {"type": "null"}]},
+        "action_constraint": {"anyOf": [{"$ref": "#/$defs/pred"}, {"type": "null"}]},
+        "check_deadlock": {"type": "boolean"},
+        "diagnostics": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+        "by_contract": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["function", "domains"],
+            "properties": {
+              "function": {"type": "string"},
+              "domains": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [{"type": "string"}, {"type": "array", "items": {"$ref": "#/$defs/value"}}],
+                  "items": false,
+                  "minItems": 2
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "diagnostic": {
+      "description": "What the front-end found wrong (§5).",
+      "type": "object",
+      "required": ["code", "severity", "at", "message"],
+      "properties": {
+        "code": {
+          "enum": [
+            "syntax-error", "unresolved-import", "duplicate-module", "unknown-name", "bad-binding",
+            "bad-clause", "role-conflict", "level-error", "misplaced-clause", "duplicate-clause", "no-init",
+            "no-actions", "no-transition", "missing-type", "missing-domain", "unbound-constant", "vacuous",
+            "bad-domain", "bad-model", "unsupported", "bad-write", "missing-mapping", "bad-arity",
+            "unannotated-mutator", "symmetry-dropped", "unused-domain", "unread-body"
+          ]
+        },
+        "severity": {"enum": ["error", "warning"]},
+        "at": {"$ref": "#/$defs/at"},
+        "message": {"type": "string"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

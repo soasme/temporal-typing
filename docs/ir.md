@@ -16,8 +16,11 @@ known: Python's `//` floors and JavaScript's `Math.trunc(a / b)` truncates,
 and the IR has an operator for each. A checker gives each operator the
 meaning this document gives it and nothing else.
 
-Version 0. Until 1.0 the IR may change; a document names its version, and a
-checker refuses a version it does not read.
+This is version 0 of the IR and of the trace (§10). Temporal Typing is
+before 1.0, so either can change in a release; §11 says how a change is
+versioned and which reader reads which version. Their JSON Schemas are
+[schemas/ir.v0.json](schemas/ir.v0.json) and
+[schemas/trace.v0.json](schemas/trace.v0.json).
 
 ## 1. The document
 
@@ -35,7 +38,7 @@ checker refuses a version it does not read.
 
 | Key | Is |
 | --- | --- |
-| `temporal_ir` | The version, `0`. |
+| `temporal_ir` | The version, `0` (§11). |
 | `language` | `python`, `typescript` or `rust`: how a checker prints values (§8). |
 | `files` | The source files, in the order `at` refers to them. |
 | `specs` | Specifications (§3). |
@@ -447,7 +450,7 @@ A later statement reads what an earlier one wrote.
 | `assign` | `var` or `local`, `value` | the variable, or the local, is now `value` |
 | `if` | `cond`, `then`, `else` | |
 | `case` | `of`, `arms`, `else`? | as the expression, with statements |
-| `while` | `cond`, `body` | |
+| `while` | `cond`, `body`, `at`? | |
 | `for` | `var`, `over`, `body` | `body` once for each element of the sequence `over`, in order, with the local `var` bound to it |
 | `break`, `continue` | | of the innermost loop |
 | `return` | `value`? | the routine ends, returning `value`, or none |
@@ -486,3 +489,68 @@ says. A construct the IR has and a checker cannot check is an ERROR that
 names the checker, never a PASS. The conformance cases of each front-end
 (`tests/checker` for Python) are written again in each other front-end's
 language, with the same verdicts.
+
+## 10. Traces
+
+A trace is a behaviour as IR values: what a checker gives for a FAIL, and
+what an implementation logs as it runs. A front-end reads one back to replay
+it on the code (`python -m temporal_typing replay`, guide.md); a checker
+reads one to check that it is a behaviour of a model (`tanny check
+--trace`).
+
+```json
+{
+  "temporal_trace": 0,
+  "steps": [
+    {"action": null, "args": {}, "state": {"small": 0, "big": 0}},
+    {"action": "fill_big", "args": {}, "state": {"small": 0, "big": 5}}
+  ]
+}
+```
+
+| Key | Is |
+| --- | --- |
+| `temporal_trace` | The version, `0` (§11). |
+| `steps` | Each step: its `action`, `null` for the initial state; its `args`, each argument by its parameter's name; and the `state` after it, each variable by its name. |
+
+A FAIL in `tanny check --json` is a trace, with keys of its own besides
+(`file`, `model`, `kind`, ...).
+
+The states an implementation logs are a trace of states alone: ndJSON, a
+state a line, or one JSON array of them. A state may give only some of the
+variables, and `{}` is any state. A field whose name starts with `#` or
+holds `::` is no variable (ITF's `#meta`, Quint's `mbt::actionTaken`), and
+the first state names the version in one:
+
+```
+{"#temporal_trace": 0, "small": 0, "big": 0}
+{"big": 5}
+{"small": 3, "big": 2}
+```
+
+## 11. Versions
+
+A document names the IR's version in `temporal_ir`, a trace the trace's in
+`temporal_trace`: each an integer, 0 now. A reader refuses a version it does
+not read, and says so. A trace that names no version is version 0: Tanny
+0.12.0 and earlier write none.
+
+Within a version a change only adds: a key, an expression, an operator, a
+statement, a type or a diagnostic code. An added key is absent where it is
+not used, as `opaque` and `by_contract` are, so a document that uses nothing
+added reads as it did. A reader that meets what it does not know refuses it;
+it never reads it as something else.
+
+A change that would have a reader of a version read a document otherwise, a
+key removed or renamed, a meaning changed, a value written another way, makes
+a new version. Its schema is added beside the last one's.
+
+| Version | Written by | Read by |
+| --- | --- | --- |
+| IR 0 | Temporal Typing 0.8.0 and later: the TypeScript front-end's `--ir`, and the Rust one's, which is not released | Tanny 0.5.0 and later |
+| Trace 0 | Tanny 0.5.0 and later: a FAIL's `steps`, of a Python model from 0.7.0 | Temporal Typing 0.10.0 and later: `replay`, and in TypeScript from 0.12.0; Tanny 0.12.0 and later: `--trace` |
+
+Each Tanny release is tested against a Temporal Typing release, the one in
+its `tests/temporal-typing`. It reads what that release and every earlier
+one writes; what a later release adds, it refuses until a Tanny release
+tested against that one.

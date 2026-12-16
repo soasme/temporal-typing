@@ -3,7 +3,8 @@ PY := uv run --quiet python
 
 .PHONY: check constructs constructs-check test typecheck lint frontend typescript rust rust-mir charon charon-rust coverage fuzz rust-fuzz typescript-fuzz bench bench-check tla build-docs deploy-docs tour
 
-check: test typecheck lint frontend typescript rust constructs-check
+# The front-ends are built first: the tests check the IR they write.
+check: typescript rust test typecheck lint frontend constructs-check
 
 test:
 	$(PY) -m unittest discover -s tests

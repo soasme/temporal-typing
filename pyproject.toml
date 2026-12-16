@@ -29,6 +29,7 @@ dev = [
     { include-group = "docs" },
     "coverage>=7.16.2",
     "hypothesis>=6.168.5",
+    "jsonschema>=4.26.0",
     "manyan==0.21.0",
     "pyright>=1.1.414",
     "ruff>=0.17.6",
