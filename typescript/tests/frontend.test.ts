@@ -486,3 +486,47 @@ export const m = new Model(S, { domains: { number: [1] }, byContract: [roll] });
 export const m = new Model(S);`), "unsupported", "action's body");
   });
 });
+
+describe("what runs when a module is imported", () => {
+  /** A counter that holds `small` as the front-end reads it, with `from` replaced by `to`: code that, run, breaks it. */
+  const counter = (from = "", to = ""): Document => {
+    const source = `function skip(this: Counter): void { this.n += 5; }
+function patch<T>(c: T, _context: unknown): T { return c; }
+@spec({ small: invariant((s: Counter) => s.n <= 2) })
+class Counter { n: State<number> = 0; @action() inc(): void { if (this.n < 2) this.n += 1; } }
+export const m = new Model(Counter);
+`;
+    assert.ok(source.includes(from), from);
+    return read(source.replace(from, to));
+  };
+
+  it("a definition, an import and a name bound are read", () => {
+    assert.deepEqual(codes(counter("export const m", "type T = number;\nlet k: T = 0;\nk += 1;\nexport const m")), []);
+  });
+
+  it("a decorator of an action, which may replace it, is refused", () => {
+    const doc = counter("@action() inc", "@patch @action() inc");
+    refused(doc, "unsupported", "a decorator may replace inc");
+    assert.ok((doc.models[0]?.diagnostics.length ?? 0) > 0);
+  });
+
+  it("a decorator of a class is refused", () => {
+    refused(counter("@spec(", "@patch @spec("), "unsupported", "a decorator may replace Counter");
+  });
+
+  it("an assignment to the class or its prototype, as Counter.prototype.inc = f, is refused", () => {
+    refused(counter("export const m", "Counter.prototype.inc = skip;\nexport const m"), "unsupported", "an assignment to what is not a name");
+  });
+
+  it("a call at the top of a module, as Object.defineProperty, is refused", () => {
+    refused(counter("export const m", `Object.defineProperty(Counter.prototype, "inc", { value: skip });\nexport const m`), "unsupported", "a statement that calls");
+  });
+
+  it("a statement at the top of a module other than a definition is refused", () => {
+    refused(counter("export const m", "if (Counter.name) Counter.prototype.inc = skip;\nexport const m"), "unsupported", "a statement that is not a definition");
+  });
+
+  it("a static block is refused", () => {
+    refused(counter("n: State<number> = 0;", "n: State<number> = 0; static { Counter.prototype.inc = skip; }"), "unsupported", "a static block in Counter");
+  });
+});

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import sys
 
 from . import ir
 from ._contract import build_contract
@@ -15,6 +16,28 @@ from ._syntax import definitions
 from ._types import Annotation, Types
 from ._values import Values
 from ._vocab import clause_list, is_clause_kind
+
+SPECIAL = frozenset({"__init__", "__post_init__", "__repr__", "__str__"})
+"""The special methods a class may define: none changes what Python does with what it declares."""
+
+BRANCHES = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, ast.Try, ast.Match) + (
+    (ast.TryStar,) if sys.version_info >= (3, 11) else ()
+)
+
+
+def _is_main(test: ast.expr) -> bool:
+    """Whether ``test`` is ``__name__ == "__main__"``: false when the module is imported, so what it guards never runs then."""
+    if not (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq)):
+        return False
+    sides = [test.left, *test.comparators]
+    name = [isinstance(e, ast.Name) and e.id == "__name__" for e in sides]
+    main = [isinstance(e, ast.Constant) and e.value == "__main__" for e in sides]
+    return (name[0] and main[1]) or (main[0] and name[1])
+
+
+def _decorated(name: str) -> str:
+    """Why a decorator of ``name`` is refused."""
+    return f"a decorator may replace {name} with what the front-end does not read"
 
 
 class Scanner:
@@ -62,6 +85,86 @@ class Scanner:
                 if isinstance(b, Lib) and b.name and not (b.name == "spec" and isinstance(node, ast.ClassDef)):
                     what = "@spec decorates a class only" if b.name == "spec" else f"{b.name} is not a decorator"
                     self.error(module, dec, "misplaced-clause", what)
+
+    def runtime(self, module: Module) -> None:
+        """Reports what runs when the module is imported and may change what the front-end reads as declared.
+
+        That is a statement at its top level other than a definition, an
+        import or a name bound; a decorator other than ``@property``, a
+        library name and ``@dataclass`` (not frozen, whose writes raise);
+        and in a class, a statement that branches or loops, a metaclass, or
+        a special method that changes how its attributes are read or
+        written, its values compared, or its subclasses made.
+        """
+        for stmt in module.tree.body:
+            if isinstance(stmt, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Pass)):
+                continue
+            if sys.version_info >= (3, 12) and isinstance(stmt, ast.TypeAlias):
+                continue
+            if isinstance(stmt, ast.Assign) and all(isinstance(t, ast.Name) for t in stmt.targets):
+                continue
+            if isinstance(stmt, (ast.AnnAssign, ast.AugAssign)) and isinstance(stmt.target, ast.Name):
+                continue
+            if (
+                isinstance(stmt, ast.Expr)
+                and isinstance(stmt.value, ast.Constant)
+                and (isinstance(stmt.value.value, str) or stmt.value.value is Ellipsis)
+            ):
+                continue
+            if isinstance(stmt, ast.If) and _is_main(stmt.test):
+                continue
+            if isinstance(stmt, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                what = "an assignment to what is not a name"
+            elif isinstance(stmt, ast.Expr):
+                what = "a statement that calls"
+            else:
+                what = "a statement that is not a definition"
+            self.error(
+                module,
+                stmt,
+                "unsupported",
+                f"{what} runs when the module is imported, and may change what the front-end reads as declared",
+            )
+        classes = [s for s in module.tree.body if isinstance(s, ast.ClassDef)]
+        defs = [s for s in module.tree.body if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        while classes:
+            c = classes.pop()
+            for dec in c.decorator_list:
+                call = dec if isinstance(dec, ast.Call) else None
+                b = self.loader.resolve(module, call.func if call else dec)
+                frozen = call is not None and any(k.arg == "frozen" for k in call.keywords)
+                if isinstance(b, Lib) or (b == Std("dataclasses", "dataclass") and not frozen):
+                    continue
+                why = "a frozen dataclass raises at each write to its fields" if frozen else _decorated(c.name)
+                self.error(module, dec, "unsupported", why)
+            for k in c.keywords:
+                if k.arg == "metaclass":
+                    self.error(module, k, "unsupported", f"a metaclass may change what {c.name} declares")
+            for stmt in c.body:
+                if isinstance(stmt, ast.ClassDef):
+                    classes.append(stmt)
+                elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    name = stmt.name
+                    if name.startswith("__") and name.endswith("__") and name not in SPECIAL:
+                        self.error(
+                            module,
+                            stmt,
+                            "unsupported",
+                            f"{name} changes what Python does with {c.name}, which the front-end does not follow",
+                        )
+                    defs.append(stmt)
+                elif isinstance(stmt, BRANCHES):
+                    self.error(
+                        module,
+                        stmt,
+                        "unsupported",
+                        f"a statement that branches or loops in {c.name} decides what it declares as it runs",
+                    )
+        for d in defs:
+            for dec in d.decorator_list:
+                b = self.loader.resolve(module, dec.func if isinstance(dec, ast.Call) else dec)
+                if not (isinstance(b, Lib) or b == Builtin("property")):
+                    self.error(module, dec, "unsupported", _decorated(d.name))
 
     def _old_style(self, module: Module, stmt: ast.AnnAssign) -> bool:
         """Whether ``stmt`` is a class clause written as an annotated attribute, as 0.2.0 had it; reports it."""

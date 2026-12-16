@@ -82,6 +82,12 @@ The front-end gives each construct JavaScript's meaning and refuses, as
   the state while a local shares it.
 - `throw` in an action's body, before the state changes, means the step is
   not taken.
+- A module is read as written, so what runs when it is imported and may
+  change what it declares is refused: at the top of a module, a statement
+  other than an import, a definition or a name bound (as
+  `Account.prototype.withdraw = f` or `Object.defineProperty(...)`); a
+  decorator other than the library's, of a class or of its members; and a
+  `static` block.
 
 [constructs.md](constructs.md#typescript) lists each construct the tests
 read and refuse, with its diagnostic.

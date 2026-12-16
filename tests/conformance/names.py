@@ -6,7 +6,7 @@ import enum
 
 early = LATER + 1  # E: unknown-name
 LATER = 2
-print(__name__, __file__)
+module = (__name__, __file__)
 squares = [i * i for i in range(3)]
 undefined_here = nowhere  # E: unknown-name
 
@@ -52,7 +52,7 @@ class NotYet:
     pass
 
 
-@decorate  # E: unknown-name
+@decorate  # E: unknown-name unsupported
 def decorated() -> None:
     pass
 

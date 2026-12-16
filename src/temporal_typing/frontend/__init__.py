@@ -128,6 +128,8 @@ def load(paths: Iterable[PathArg], roots: Iterable[PathArg] = ()) -> Program:
         m = loader.load_path(t)
         if m is not None:
             modules.append(m)
+    for m in list(loader.by_path.values()):
+        scanner.runtime(m)
     for m in modules:
         scanner.scan(m)
     order = {m.display: i for i, m in enumerate(modules)}

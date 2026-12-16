@@ -91,7 +91,7 @@ class Roles:
     def keywords_only(*, k: int) -> Pure[int]:  # E: unsupported
         return k * 2
 
-    @staticmethod
+    @staticmethod  # E: unsupported
     def helper() -> Pure[int]:  # E: unsupported
         return 0
 

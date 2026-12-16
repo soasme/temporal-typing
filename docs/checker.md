@@ -50,6 +50,16 @@ syntax error or an unbound name.
 - A checker MUST work from source alone (`ast` or equivalent). It MUST NOT
   import, execute or evaluate user modules, predicates or bodies. It MAY
   compile them, which runs nothing, to find what only the compiler rejects.
+- So what runs when a module is imported, and may change what it declares,
+  is an ERROR (`unsupported`), in each file a checker reads: the code that
+  runs would not be the code read. That is, at the top of a module, a
+  statement other than an import, a definition, a name bound or a docstring
+  (as `Account.withdraw = f`, `patch(Account)` or an `if`, except `if
+  __name__ == "__main__":`); a decorator other than `@property`, a library
+  name and `@dataclass` (not `frozen=True`, whose writes raise); and in a
+  class, an `if` or a loop, a `metaclass`, or a special method other than
+  `__init__`, `__post_init__`, `__repr__` and `__str__` (as `__setattr__` or
+  `__eq__`).
 - It MUST recognise every way of naming the library: `from temporal_typing
   import Init`, `from temporal_typing import Init as I`, `import
   temporal_typing as t` then `t.Init`, and `typing.Annotated` under any alias,
@@ -409,7 +419,7 @@ terms. These are all of them:
 | `vacuous` | A domain is empty |
 | `bad-domain` | A domain or constant holds a value not of its type, or is not a finite collection; a `Symmetry` holds something other than model values |
 | `bad-model` | A `Model` field that does not exist or has the wrong form; a model of something that is no specification or contract, or of an opaque function; `by_contract` naming what is not a contract, or an opaque function |
-| `unsupported` | A construct outside §4; a call to an opaque function other than from an action's body |
+| `unsupported` | A construct outside §4; a call to an opaque function other than from an action's body; code that runs when a module is imported and may change what it declares (§2) |
 | `bad-write` | A body assigns a constant, `Modifies` names a constant, or a `Pure` body writes state |
 | `missing-mapping` | A refinement does not say what an abstract variable or constant is |
 | `bad-arity` | An operator, action or builtin called with the wrong number of arguments |

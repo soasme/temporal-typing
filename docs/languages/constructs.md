@@ -56,6 +56,7 @@ model is read and checked; an ERROR one is refused.
 | `opaque.py` | `no_result_domain` | ERROR missing-domain |
 | `opaque.py` | `of_opaque` | ERROR bad-model |
 | `python_meaning.py` | `meaning` | PASS |
+| `replaced.py` | `replaced` | ERROR unsupported |
 | `selections.py` | `counter` | PASS |
 | `selections.py` | `typo_invariant` | ERROR unknown-name |
 | `selections.py` | `typo_constant` | ERROR unknown-name |
@@ -205,6 +206,7 @@ Specification classes: roles, initial values, methods and inheritance.
 | `def wrong_arity(self) -> Annotated[None, Action(lambda s: s.pick(1, 2) > 0)]:` | `bad-arity` |
 | `def keyword_arity(self) -> Annotated[None, Action(lambda s: s.scaled(1, 2) > 0)]:` | `bad-arity` |
 | `def keywords_only(*, k: int) -> Pure[int]:` | `unsupported` |
+| `@staticmethod` | `unsupported` |
 | `def helper() -> Pure[int]:` | `unsupported` |
 | `init: Annotated[object, Init(lambda s: s.x == 0)] = None` | `misplaced-clause` |
 | `self.limit = 0` | `bad-write` |
@@ -283,6 +285,23 @@ Predicates: each construct outside the subset, each name that is not a value, ea
 | `choose_not_lambda=Invariant(lambda s: choose(s.xs, 1) >= 0)` | `unsupported` |
 | `choose_nothing=Invariant(lambda s: choose() >= 0)` | `bad-arity` |
 
+#### imported.py
+
+What runs when the module is imported and may change what it declares: the front-end reads the source as written, so it refuses each.
+
+| Construct | Result |
+| --- | --- |
+| `def __setattr__(self, k: str, v: int) -> None:` | `unsupported` |
+| `def __init_subclass__(cls) -> None:` | `unsupported` |
+| `class Kind(metaclass=Meta):` | `unsupported` |
+| `@patch` | `unsupported` |
+| `@replace` | `unsupported` |
+| `if True:` | `unsupported` |
+| `@dataclass(frozen=True)` | `unsupported` |
+| `Counter.inc = skip` | `unsupported` |
+| `patch(Counter)` | `unsupported` |
+| `if __debug__:` | `unsupported` |
+
 #### imports/broken.py
 
 | Construct | Result |
@@ -346,7 +365,7 @@ Names: every name read is bound somewhere, and a top-level read comes after its 
 | `items = [size for _ in range(2)]` | `unknown-name` |
 | `unknown_in_class = [missing_name for _ in range(2)]` | `unknown-name` |
 | `return self.size * width` | `unknown-name` |
-| `@decorate` | `unknown-name` |
+| `@decorate` | `unknown-name`, `unsupported` |
 
 #### opaque.py
 
@@ -500,6 +519,7 @@ The verdict a checker owes each model of `tests/checker`'s TypeScript cases.
 | `opaque.ts` | `domainLacks` | FAIL contract parse |
 | `opaque.ts` | `noResultDomain` | ERROR missing-domain |
 | `opaque.ts` | `ofOpaque` | ERROR bad-model |
+| `replaced.ts` | `replaced` | ERROR unsupported |
 
 ### What the front-end reads and refuses
 
@@ -609,3 +629,15 @@ expects.
 | an opaque contract's body is not read, and a model of one is refused | `bad-model`, `bad-clause` |
 | an opaque function is called only from an action's body | `unsupported`, `bad-model` |
 | a throw in a function is refused | `unsupported` |
+
+#### What runs when a module is imported
+
+| Construct | Result |
+| --- | --- |
+| a definition, an import and a name bound are read | read |
+| a decorator of an action, which may replace it, is refused | `unsupported` |
+| a decorator of a class is refused | `unsupported` |
+| an assignment to the class or its prototype, as Counter.prototype.inc = f, is refused | `unsupported` |
+| a call at the top of a module, as Object.defineProperty, is refused | `unsupported` |
+| a statement at the top of a module other than a definition is refused | `unsupported` |
+| a static block is refused | `unsupported` |

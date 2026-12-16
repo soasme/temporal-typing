@@ -62,6 +62,10 @@ cannot give that meaning is refused as `unsupported`, in Python's terms:
 - `assert` is an assertion; `raise` means the call fails, and so the step is
   not taken.
 - `try`, `with`, `match`, I/O and calls into other libraries are refused.
+- A module is read as written, so what runs when it is imported and may
+  change what it declares is refused, as a decorator other than `@property`,
+  `@spec` and `@dataclass`, or `Account.withdraw = f` at the top of a module
+  ([checker.md §2](../checker.md)).
 
 [checker.md §4](../checker.md) is the whole of it, as every checker of
 Python must read it. [constructs.md](constructs.md#python) lists each

@@ -11,6 +11,12 @@ constructing a clause or a model, instantiating a class and calling its
 methods never run a predicate. The expression primitives (`prime`,
 `always`, ...) fail if the program calls them.
 
+A module declares what its source says. Code that runs as it is imported
+and changes a declaration, as a decorator that replaces an action or an
+assignment to a class or its prototype, would make the code that runs other
+than the code read, and a checker refuses it
+([checker.md §2](checker.md)).
+
 A declaration is named here by what it is: a *variable*, an *action*, an
 `Init` clause. The tables give its form in Python and in TypeScript.
 

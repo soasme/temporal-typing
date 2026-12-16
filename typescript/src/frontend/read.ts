@@ -62,6 +62,7 @@ export class Reader {
   }
 
   read(): ir.Document {
+    for (const source of this.p.own()) this.runtime(source);
     const models: { node: ts.VariableDeclaration; call: ts.NewExpression }[] = [];
     for (const source of this.p.sources()) {
       for (const stmt of source.statements) {
@@ -98,6 +99,32 @@ export class Reader {
       models: out,
       diagnostics: diagnostics.map((x) => x.d),
     };
+  }
+
+  /**
+   * Refuses what runs when the module is imported and may change what the
+   * front-end reads as declared: a statement at its top level other than a
+   * definition, an import or a name bound; a decorator other than the
+   * library's; and in a class, a static block.
+   */
+  private runtime(source: ts.SourceFile): void {
+    const refused = (node: ts.Node, why: string): void => this.p.add(null, "unsupported", this.p.at(node), why);
+    for (const s of source.statements) {
+      const what = runs(s);
+      if (what !== undefined) refused(s, `${what} runs when the module is imported, and may change what the front-end reads as declared`);
+    }
+    for (const c of source.statements.filter(ts.isClassDeclaration)) {
+      const name = c.name?.text ?? "default";
+      const decorated = (d: ts.Decorator, of: string): void => {
+        if (this.p.library(ts.isCallExpression(d.expression) ? d.expression.expression : d.expression) === undefined)
+          refused(d, `a decorator may replace ${of} with what the front-end does not read`);
+      };
+      for (const d of ts.getDecorators(c) ?? []) decorated(d, name);
+      for (const m of c.members) {
+        if (ts.isClassStaticBlockDeclaration(m)) refused(m, `a static block in ${name} runs as it is declared, and may change what it declares`);
+        for (const d of (ts.canHaveDecorators(m) ? ts.getDecorators(m) : undefined) ?? []) decorated(d, m.name?.getText() ?? name);
+      }
+    }
   }
 
   /** A model's own unit and every unit it reads. */
@@ -1139,6 +1166,34 @@ function collectVars(e: unknown, out: Set<string>): void {
   const o = e as Record<string, unknown>;
   if (o.k === "var") out.add(String(o.name));
   Object.values(o).forEach((x) => collectVars(x, out));
+}
+
+/** What a top-level statement runs that may change a declaration; undefined if it only imports, defines, binds a name or is a directive. */
+function runs(s: ts.Statement): string | undefined {
+  if (ts.isExpressionStatement(s)) {
+    const e = s.expression;
+    if (ts.isStringLiteral(e)) return undefined;
+    if (!ts.isBinaryExpression(e) || !isAssignment(e.operatorToken.kind)) return "a statement that calls";
+    return ts.isIdentifier(e.left) ? undefined : "an assignment to what is not a name";
+  }
+  if (ts.isVariableStatement(s)) return s.declarationList.declarations.every((d) => ts.isIdentifier(d.name)) ? undefined : "an assignment to what is not a name";
+  const declares =
+    ts.isImportDeclaration(s) ||
+    ts.isImportEqualsDeclaration(s) ||
+    ts.isExportDeclaration(s) ||
+    (ts.isExportAssignment(s) && ts.isIdentifier(s.expression)) ||
+    (ts.isModuleDeclaration(s) && hasModifier(s, ts.SyntaxKind.DeclareKeyword)) ||
+    ts.isFunctionDeclaration(s) ||
+    ts.isClassDeclaration(s) ||
+    ts.isInterfaceDeclaration(s) ||
+    ts.isTypeAliasDeclaration(s) ||
+    ts.isEnumDeclaration(s) ||
+    ts.isEmptyStatement(s);
+  return declares ? undefined : "a statement that is not a definition";
+}
+
+function isAssignment(kind: ts.SyntaxKind): boolean {
+  return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
 }
 
 function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {

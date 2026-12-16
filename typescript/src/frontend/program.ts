@@ -83,6 +83,12 @@ export class Program {
     return this.files.map((f) => this.program.getSourceFile(f)).filter((s): s is ts.SourceFile => s !== undefined);
   }
 
+  /** Each file the program reads: those given and those they import, not a declaration file or the library. */
+  own(): ts.SourceFile[] {
+    const library = this.resolve(this.env.library);
+    return this.program.getSourceFiles().filter((s) => !s.isDeclarationFile && !this.program.isSourceFileFromExternalLibrary(s) && this.resolve(s.fileName) !== library);
+  }
+
   /** A path as one of the program's files. */
   private resolve(file: string): string {
     return this.env.path.resolve(this.env.cwd, file);

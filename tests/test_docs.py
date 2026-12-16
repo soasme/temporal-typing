@@ -3,6 +3,7 @@
 from __future__ import annotations
 import __future__
 
+import ast
 import contextlib
 import io
 import os
@@ -35,6 +36,13 @@ def blocks(path: Path, language: str) -> list[str]:
     return ["\n" * text.count("\n", 0, m.start(2)) + m.group(2) for m in BLOCK.finditer(text) if m.group(1) == language]
 
 
+def declares(block: str) -> bool:
+    """Whether a block only declares, as a module a checker reads does: one that runs code, as a replay or a guard, uses them."""
+    return all(
+        isinstance(s, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef, ast.Assign)) for s in ast.parse(block).body
+    )
+
+
 class Docs(unittest.TestCase):
     def test_python_blocks_run_in_order(self) -> None:
         for path in DOCS:
@@ -56,7 +64,7 @@ class Docs(unittest.TestCase):
 
     def test_every_model_a_document_defines_is_one_a_checker_can_check(self) -> None:
         for path in DOCS:
-            source = "\n".join(b.strip("\n") for b in blocks(path, "python"))
+            source = "\n".join(b.strip("\n") for b in blocks(path, "python") if declares(b))
             if "Model(" not in source:
                 continue
             with self.subTest(path.name), tempfile.TemporaryDirectory() as tmp:
