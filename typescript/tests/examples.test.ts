@@ -188,6 +188,24 @@ describe("the documents", () => {
     assert.deepEqual(verdicts("guide.json"), python);
   });
 
+  it("each one's JavaScript runs", () => {
+    // under the package, where `temporal-typing` names it
+    const dir = fs.mkdtempSync(path.join(ROOT, "dist", "tt-docs-"));
+    let ran = 0;
+    for (const name of DOCS) {
+      for (const [i, b] of fenced(fs.readFileSync(path.join(REPO, name), "utf8")).entries()) {
+        if (b.lang !== "js") continue;
+        const file = path.join(dir, `${path.basename(name, ".md")}-${i}.mjs`);
+        fs.writeFileSync(file, b.body);
+        const out = spawnSync(process.execPath, [file], { cwd: REPO, encoding: "utf8" });
+        assert.equal(out.status, 0, `${name}: ${out.stderr}`);
+        ran += 1;
+      }
+    }
+    fs.rmSync(dir, { recursive: true });
+    assert.ok(ran > 0);
+  });
+
   it("each transcript of the command is what it prints", () => {
     const cli = path.join(ROOT, "dist", "src", "cli.js");
     let ran = 0;

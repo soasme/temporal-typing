@@ -676,6 +676,35 @@ REPRODUCED typescript/examples/die_hard.ts::implModel  invariant notSolved is fa
 2 failures: 1 reproduced, 0 diverged, 1 not confirmed
 ```
 
+A trace drives the code too. `tanny check --itf DIR` writes each FAIL's
+trace in ITF, the trace format of Apalache and Quint, with the action each
+state is reached by and its arguments (`mbt::actionTaken`,
+`mbt::nondetPicks`). `from_itf(trace, model)` makes it a verdict that names
+no failure; `replay` calls each action with its arguments and compares
+every variable after each step. It is **REPRODUCED** when the code takes
+every step, and **DIVERGED** at the first step it takes otherwise. A
+string in a trace that names a model value of the model is that model
+value, since ITF writes a model value by its name only. These lines are a
+test, in pytest or unittest:
+
+```sh
+tanny check --itf tests/itf examples/die_hard.py
+```
+
+```python
+import json
+from pathlib import Path
+
+from temporal_typing.replay import from_itf, replay
+
+trace = json.loads(Path("tests/itf/die_hard.impl_model.itf.json").read_text(encoding="utf-8"))
+outcome = replay(from_itf(trace, "impl_model"), "examples/die_hard.py")
+assert outcome.status == "REPRODUCED", outcome  # its 7 steps are taken
+```
+
+In TypeScript, `fromItf` and `replay` are in `temporal-typing/replay`
+([TypeScript](languages/typescript.md#replaying-a-counterexample)).
+
 ## 10. Property tests
 
 A checker explores every state of a small model. A property test runs the

@@ -8,7 +8,8 @@
   "types": "./dist/src/index.d.ts",
   "exports": {
     ".": "./dist/src/index.js",
-    "./frontend": "./dist/src/frontend/index.js"
+    "./frontend": "./dist/src/frontend/index.js",
+    "./replay": "./dist/src/replay.js"
   },
   "bin": {
     "temporal-typing": "./dist/src/cli.js"

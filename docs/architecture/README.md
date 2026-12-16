@@ -20,7 +20,8 @@ Four things, in one distribution:
 - **The replay** (`temporal_typing.replay`, and `python -m temporal_typing
   replay`): runs the code. It takes a counterexample a checker found,
   imports the model's module, calls each step's action on the
-  specification's object and compares its state with the checker's.
+  specification's object and compares its state with the checker's. An
+  ITF trace (`from_itf`) takes the same path, with no failure to confirm.
 - **The run-time checks** (`temporal_typing.testing`, `temporal_typing.guard`):
   run the code and check its steps against the clauses, evaluated in
   Python. The property tests choose the behaviours; the guard checks the

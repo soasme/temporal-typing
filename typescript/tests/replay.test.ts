@@ -14,11 +14,13 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { load, toJson, type Value } from "../src/frontend/index.js";
-import { replay, type Status, type Verdict } from "../src/replay.js";
+import { fromItf, type Itf, replay, type Status, type Verdict } from "../src/replay.js";
 
 const PACKAGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXAMPLES = path.join(PACKAGE, "examples");
 const CLI = path.join(PACKAGE, "dist", "src", "cli.js");
+// traces tanny 0.12.0's `check --itf` wrote: die_hard's, and bounded_queue's with its `shape` planted to fail at head 1
+const ITF = path.join(path.dirname(PACKAGE), "tests", "itf");
 
 type Taken = [string | null, Record<string, Value>] | [string, Record<string, Value>, Record<string, Value>];
 
@@ -287,6 +289,62 @@ describe("replay of what only a checker evaluates", () => {
     await outcome(fail(example("die_hard.ts"), "implModel", "invariant", "notSolved", []), "NOT CONFIRMED", "no counterexample's steps");
   });
 });
+
+describe("replay of an ITF trace", () => {
+  const trace = (name: string): Itf => JSON.parse(fs.readFileSync(path.join(ITF, `${name}.itf.json`), "utf8")) as Itf;
+
+  it("is a verdict of the trace's actions, picks and states, with no failure", () => {
+    const verdict = fromItf(trace("bounded_queue.ringBufferModel"), "ringBufferModel");
+    assert.deepEqual([verdict.file, verdict.kind, verdict.temporal_trace, verdict.steps?.length], ["typescript/examples/bounded_queue.ts", null, 0, 3]);
+    assert.deepEqual(verdict.steps?.[1], { action: "push", args: { item: "e1" }, state: { buf: { seq: ["e1", null, null] }, head: 0, size: 1 } });
+    assert.deepEqual(verdict.steps?.[2]?.args, {});
+  });
+
+  it("makes each ITF value an IR value", () => {
+    const values = {
+      n: { "#bigint": "-3" },
+      big: { "#bigint": "9007199254740993" },
+      t: { "#tup": [1, "a"] },
+      s: { "#set": [] },
+      m: { "#map": [[{ "#bigint": "1" }, [true]]] },
+      o: { tag: "None", value: {} },
+      v: { tag: "Busy", value: { "#bigint": "2" } },
+    };
+    const verdict = fromItf({ vars: [...Object.keys(values), "mbt::actionTaken"], states: [{ ...values, "mbt::actionTaken": "init" }] }, "m");
+    assert.deepEqual(verdict.steps?.[0]?.state, {
+      n: -3,
+      big: 9007199254740993n,
+      t: { tuple: [1, "a"] },
+      s: { set: [] },
+      m: { map: [[1, { seq: [true] }]] },
+      o: null,
+      v: { variant: ["Busy", [2]] },
+    });
+  });
+
+  it("takes each step on the code", async () => {
+    await replayed(fromItf(trace("die_hard.implModel"), "implModel"), example("die_hard.ts"), "REPRODUCED", "its 7 steps are taken");
+    await replayed(fromItf(trace("bounded_queue.ringBufferModel"), "ringBufferModel"), example("bounded_queue.ts"), "REPRODUCED", "its 3 steps are taken");
+  });
+
+  it("names the first step the code takes otherwise", async () => {
+    const dir = folder();
+    const dieHard = plant(dir, "die_hard.ts", ["const poured = Math.min(this.big, 3 - this.small);", "const poured = Math.min(this.big, 2 - this.small);"]);
+    await replayed(fromItf(trace("die_hard.implModel"), "implModel"), dieHard, "DIVERGED", "at step 3, pourBigToSmall(): big is 3 where the checker has 2");
+    const queue = plant(dir, "bounded_queue.ts", ["buf[(this.head + this.size) % this.capacity] = item;", "buf[(this.head + this.size + 1) % this.capacity] = item;"]);
+    await replayed(
+      fromItf(trace("bounded_queue.ringBufferModel"), "ringBufferModel"),
+      queue,
+      "DIVERGED",
+      "at step 2, push(item='e1'): buf is [ undefined, 'e1', undefined ] where the checker has [ 'e1', undefined, undefined ]",
+    );
+  });
+});
+
+async function replayed(verdict: Verdict, file: string, status: Status, detail: string): Promise<void> {
+  const got = await replay(verdict, file);
+  assert.deepEqual([got.status, got.detail], [status, detail]);
+}
 
 describe("temporal-typing replay", () => {
   const dir = folder();

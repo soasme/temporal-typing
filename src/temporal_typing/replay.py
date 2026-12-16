@@ -24,6 +24,12 @@ Every other kind (``action-invariant``, ``refinement``, ``conformance``...)
 needs ``prime`` or a second specification, which only a checker evaluates:
 its steps are replayed, and it is NOT CONFIRMED.
 
+``from_itf`` makes a verdict of an ITF trace, as ``tanny check --itf``
+writes it: each state's ``mbt::actionTaken`` and ``mbt::nondetPicks`` are
+the step's action and arguments. It names no failure, so ``replay`` takes
+its steps, compares the state after each, and confirms nothing: a
+model-based test of the code.
+
 The object is made with ``cls.__new__(cls)``, never ``__init__``: the
 checker's first state is the whole of the state, and ``__init__`` may set it
 otherwise, or do what a replay must not. Each constant is the model's value,
@@ -104,6 +110,46 @@ def replay(verdict: Mapping[str, Any], path: PathArg | None = None, roots: Itera
         return Outcome(file, name, e.status, str(e))
 
 
+def from_itf(trace: Mapping[str, Any], model: str) -> dict[str, Any]:
+    """The ITF trace ``trace`` (Apalache's ADR-015) of ``model``, as a verdict ``replay`` takes its steps of.
+
+    Each state's ``mbt::actionTaken`` is its step's action, ``init`` the
+    first's, and its ``mbt::nondetPicks`` that are ``Some`` the arguments.
+    The verdict's file is the trace's ``source``; its trace is of the version
+    replay reads (docs/ir.md §10). It names no failure.
+    """
+    variables = [v for v in trace["vars"] if not v.startswith("mbt::")]
+    steps = [
+        {
+            "action": None if (action := state.get("mbt::actionTaken")) == "init" else action,
+            "args": {p: _ir(x["value"]) for p, x in state.get("mbt::nondetPicks", {}).items() if x.get("tag") == "Some"},
+            "state": {v: _ir(state[v]) for v in variables if v in state},
+        }
+        for state in trace["states"]
+    ]
+    source = trace.get("#meta", {}).get("source", "")
+    return {"file": source, "model": model, "kind": None, "name": None, "temporal_trace": TRACE, "steps": steps}
+
+
+def _ir(v: Any) -> Any:
+    """An ITF value as the IR value (docs/ir.md §2) it is; a model value is its name, as ITF has it."""
+    if isinstance(v, list):
+        return {"seq": [_ir(x) for x in v]}
+    if not isinstance(v, dict):
+        return v
+    if "#bigint" in v:
+        return int(v["#bigint"])
+    if "#tup" in v:
+        return {"tuple": [_ir(x) for x in v["#tup"]]}
+    if "#set" in v:
+        return {"set": [_ir(x) for x in v["#set"]]}
+    if "#map" in v:
+        return {"map": [[_ir(a), _ir(b)] for a, b in v["#map"]]}
+    if v.get("tag") == "None":
+        return None
+    return {"variant": [v.get("tag"), [] if v.get("value") == {} else [_ir(v.get("value"))]]}
+
+
 def _read(path: Path, name: str, roots: Iterable[PathArg]) -> tuple[ModelIR, Spec]:
     """The model ``name`` of ``path`` and its specification, as the front-end reads them."""
     if path.suffix != ".py":
@@ -154,6 +200,7 @@ class _Replay:
         self.cls: type = runtime.spec
         self.hints = typing.get_type_hints(self.cls, include_extras=True)
         self.constants = dict(runtime.constants)
+        self.named = _named([*model.constants.values(), *itertools.chain(*model.domains.values())])
 
     # -- the steps ----------------------------------------------------------
 
@@ -173,6 +220,8 @@ class _Replay:
             return self.deadlock(s, last)
         if kind == "property":
             return self.lasso(s, verdict, steps)
+        if kind is None:
+            return f"its {last} steps are taken"
         raise _NotConfirmed(f"the {kind} failure is the checker's to confirm: its {last} steps are replayed")
 
     def first(self, state: Mapping[str, Any]) -> Any:
@@ -314,7 +363,13 @@ class _Replay:
     # -- values ---------------------------------------------------------------
 
     def decode(self, v: Any, hint: Any) -> Any:
-        """An IR value (docs/ir.md §2) as the Python value of type ``hint``."""
+        """An IR value (docs/ir.md §2) as the Python value of type ``hint``.
+
+        A string that names a model value of the model, where ``hint`` is not
+        ``str``, is that model value: an ITF trace gives one by its name.
+        """
+        if isinstance(v, str) and v in self.named and _shape(hint, "str")[0] is not str:
+            return self.python(self.named[v])
         if not isinstance(v, dict):
             return v
         ((kind, x),) = v.items()
@@ -366,12 +421,26 @@ def _shape(hint: Any, kind: str) -> tuple[Any, tuple[Any, ...]]:
     while typing.get_origin(hint) is typing.Annotated:
         hint = hint.__origin__
     members = typing.get_args(hint) if typing.get_origin(hint) in (Union, types.UnionType) else (hint,)
-    fits = {"seq": (list, tuple), "tuple": (tuple,), "set": (set, frozenset), "map": (dict,)}[kind]
+    fits = {"seq": (list, tuple), "tuple": (tuple,), "set": (set, frozenset), "map": (dict,), "str": (str,)}.get(kind, ())
     for m in members:
         origin = typing.get_origin(m) or m
         if origin in fits:
             return origin, typing.get_args(m)
     return None, ()
+
+
+def _named(values: Iterable[Any]) -> dict[str, ModelValueRef]:
+    """Each model value in ``values``, by its name."""
+    found, todo = {}, list(values)
+    while todo:
+        v = todo.pop()
+        if isinstance(v, ModelValueRef):
+            found[v.name] = v
+        elif isinstance(v, FunctionValue):
+            todo.extend(itertools.chain(*v.items))
+        elif isinstance(v, (frozenset, tuple)):
+            todo.extend(v)
+    return found
 
 
 def _metadata(hint: Any, of: type) -> list[Any]:

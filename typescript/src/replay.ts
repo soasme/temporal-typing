@@ -24,7 +24,9 @@
  * - `property`: some action takes the last state back to the state the
  *   lasso's loop starts from.
  *
- * Every other kind is replayed and NOT CONFIRMED. A guard is the action's
+ * Every other kind is replayed and NOT CONFIRMED. `fromItf` makes a verdict
+ * of an ITF trace, as `tanny check --itf` writes it, which names no failure:
+ * its steps are taken and compared, and nothing is confirmed. A guard is the action's
  * `@requires`, kept in the class's decorator metadata (runtime.ts), and its
  * parameters' `Where`, of which the front-end's IR is evaluated. The object is
  * made with `Object.create`, never the constructor. A ghost variable is the
@@ -67,11 +69,11 @@ export interface Step {
   state: Record<string, Value>;
 }
 
-/** A FAIL as `tanny check --json` writes it. */
+/** A FAIL as `tanny check --json` writes it, or a trace, whose kind is null. */
 export interface Verdict {
   file: string;
   model: string;
-  kind: string;
+  kind: string | null;
   name: string | null;
   trace?: string[];
   temporal_trace?: number;
@@ -107,6 +109,53 @@ export async function replay(verdict: Verdict, path: string = verdict.file): Pro
     if (e instanceof Stop) return { file, model: name, status: e.status, detail: e.message };
     throw e;
   }
+}
+
+/** An ITF trace (Apalache's ADR-015), as `tanny check --itf` writes it. */
+export interface Itf {
+  "#meta"?: { source?: string };
+  vars: string[];
+  states: Record<string, unknown>[];
+}
+
+/**
+ * The ITF trace `trace` of `model`, as a verdict `replay` takes the steps of.
+ * Each state's `mbt::actionTaken` is its step's action, `init` the first's,
+ * and its `mbt::nondetPicks` that are `Some` the arguments. The verdict's file
+ * is the trace's `source`; its trace is of the version replay reads
+ * (docs/ir.md §10). It names no failure.
+ */
+export function fromItf(trace: Itf, model: string): Verdict {
+  const vars = trace.vars.filter((v) => !v.startsWith("mbt::"));
+  const steps = trace.states.map((state) => {
+    const action = state["mbt::actionTaken"];
+    const picks = Object.entries((state["mbt::nondetPicks"] ?? {}) as Record<string, { tag: string; value: unknown }>);
+    return {
+      action: typeof action === "string" && action !== "init" ? action : null,
+      args: Object.fromEntries(picks.filter(([, p]) => p.tag === "Some").map(([k, p]) => [k, ir(p.value)])),
+      state: Object.fromEntries(vars.filter((v) => v in state).map((v) => [v, ir(state[v])])),
+    };
+  });
+  return { file: trace["#meta"]?.source ?? "", model, kind: null, name: null, temporal_trace: TRACE, steps };
+}
+
+/** An ITF value as the IR value (docs/ir.md §2) it is; a model value is its name, as JavaScript has it. */
+function ir(v: unknown): Value {
+  if (Array.isArray(v)) return { seq: v.map(ir) };
+  if (typeof v !== "object" || v === null) return v as Value;
+  const o = v as Record<string, unknown>;
+  const all = (xs: unknown) => (xs as unknown[]).map(ir);
+  if ("#bigint" in o) {
+    const n = BigInt(o["#bigint"] as string);
+    return Number.isSafeInteger(Number(n)) ? Number(n) : n;
+  }
+  if ("#tup" in o) return { tuple: all(o["#tup"]) };
+  if ("#set" in o) return { set: all(o["#set"]) };
+  if ("#map" in o) return { map: (o["#map"] as [unknown, unknown][]).map(([a, b]) => [ir(a), ir(b)]) };
+  if (o["tag"] === "None") return null;
+  const value = o["value"];
+  const empty = typeof value === "object" && value !== null && Object.keys(value).length === 0;
+  return { variant: [String(o["tag"]), empty ? [] : [ir(value)]] };
 }
 
 /** The model `name` of `path` and its specification, as the front-end reads them. */
@@ -239,6 +288,8 @@ class Replay {
         return this.deadlock(s, last);
       case "property":
         return this.lasso(s, verdict, steps.map((step) => step.state));
+      case null:
+        return `its ${last} steps are taken`;
       default:
         throw notConfirmed(`the ${verdict.kind} failure is the checker's to confirm: its ${last} steps are replayed`);
     }

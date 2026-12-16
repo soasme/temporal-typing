@@ -19,10 +19,12 @@ from pathlib import Path
 from typing import Any
 
 from temporal_typing.__main__ import main
-from temporal_typing.replay import replay
+from temporal_typing.replay import from_itf, replay
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "examples"
+# traces tanny 0.12.0's `check --itf` wrote: die_hard's, and bounded_queue's with its `shape` planted to fail at head 1
+ITF = ROOT / "tests" / "itf"
 
 DIE_HARD = [
     (None, {"small": 0, "big": 0}),
@@ -269,6 +271,83 @@ class Unconfirmed(Planted):
             {**fail(EXAMPLES / "die_hard.py", "impl_model", "invariant", "not_solved", []), "steps": []},
             "NOT CONFIRMED",
             "no counterexample's steps",
+        )
+
+
+class Traces(Planted):
+    """An ITF trace, its steps taken on the code and its states compared."""
+
+    def trace(self, name: str, model: str) -> dict[str, Any]:
+        return from_itf(json.loads((ITF / f"{name}.itf.json").read_text(encoding="utf-8")), model)
+
+    def assertTaken(self, verdict: dict[str, Any], path: Path, status: str, detail: str) -> None:
+        outcome = replay(verdict, path)
+        self.assertEqual((outcome.status, outcome.detail), (status, detail), outcome)
+
+    def test_a_trace_is_a_verdict_of_its_actions_picks_and_states_with_no_failure(self) -> None:
+        verdict = self.trace("bounded_queue.ring_buffer_model", "ring_buffer_model")
+        self.assertEqual(
+            (verdict["file"], verdict["kind"], verdict["temporal_trace"], len(verdict["steps"])),
+            ("examples/bounded_queue.py", None, 0, 3),
+        )
+        self.assertEqual(
+            verdict["steps"][1],
+            {"action": "push", "args": {"item": "e1"}, "state": {"buf": {"seq": ["e1", None, None]}, "head": 0, "size": 1}},
+        )
+        self.assertEqual(verdict["steps"][2]["args"], {})
+
+    def test_each_itf_value_is_an_ir_value(self) -> None:
+        values = {
+            "n": {"#bigint": "-3"},
+            "t": {"#tup": [1, "a"]},
+            "s": {"#set": []},
+            "m": {"#map": [[{"#bigint": "1"}, [True]]]},
+            "o": {"tag": "None", "value": {}},
+            "v": {"tag": "Busy", "value": {"#bigint": "2"}},
+        }
+        verdict = from_itf({"vars": [*values, "mbt::actionTaken"], "states": [{**values, "mbt::actionTaken": "init"}]}, "m")
+        self.assertEqual(
+            verdict["steps"][0]["state"],
+            {
+                "n": -3,
+                "t": {"tuple": [1, "a"]},
+                "s": {"set": []},
+                "m": {"map": [[1, {"seq": [True]}]]},
+                "o": None,
+                "v": {"variant": ["Busy", [2]]},
+            },
+        )
+
+    def test_each_step_is_taken_on_the_code(self) -> None:
+        self.assertTaken(
+            self.trace("die_hard.impl_model", "impl_model"), EXAMPLES / "die_hard.py", "REPRODUCED", "its 7 steps are taken"
+        )
+        self.assertTaken(
+            self.trace("bounded_queue.ring_buffer_model", "ring_buffer_model"),
+            EXAMPLES / "bounded_queue.py",
+            "REPRODUCED",
+            "its 3 steps are taken",
+        )
+
+    def test_the_first_step_the_code_takes_otherwise_diverges(self) -> None:
+        die_hard = self.plant(
+            "die_hard.py", ("        poured = min(self.big, 3 - self.small)", "        poured = min(self.big, 2 - self.small)")
+        )
+        self.assertTaken(
+            self.trace("die_hard.impl_model", "impl_model"),
+            die_hard,
+            "DIVERGED",
+            "at step 3, pour_big_to_small(): big is 3 where the checker has 2",
+        )
+        queue = self.plant(
+            "bounded_queue.py",
+            ("buf[(self.head + self.size) % self.capacity] = item", "buf[(self.head + self.size + 1) % self.capacity] = item"),
+        )
+        self.assertTaken(
+            self.trace("bounded_queue.ring_buffer_model", "ring_buffer_model"),
+            queue,
+            "DIVERGED",
+            "at step 2, push(item=Elem('e1')): buf is (None, Elem('e1'), None) where the checker has (Elem('e1'), None, None)",
         )
 
 

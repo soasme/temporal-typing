@@ -118,6 +118,23 @@ Where JavaScript and a checker part:
   as far as it is logic, comparison, integer arithmetic and lengths; past
   that, the failure is NOT CONFIRMED.
 
+An ITF trace, as `tanny check --itf DIR` writes it, drives the code as
+Python's `from_itf` does ([guide §9](../guide.md#9-checking)): `fromItf`
+makes it a verdict that names no failure, and `replay` takes its steps,
+REPRODUCED when the code takes each, DIVERGED at the first it takes
+otherwise:
+
+```js
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+
+import { fromItf, replay, show } from "temporal-typing/replay";
+
+const trace = JSON.parse(fs.readFileSync("tests/itf/die_hard.implModel.itf.json", "utf8"));
+const outcome = await replay(fromItf(trace, "implModel"), "typescript/examples/die_hard.ts");
+assert.equal(outcome.status, "REPRODUCED", show(outcome)); // its 7 steps are taken
+```
+
 ## Type checking
 
 `tsc --strict` checks a specification as any other code: a predicate's
