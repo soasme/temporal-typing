@@ -68,6 +68,20 @@ async function outcome(verdict: Verdict, status: Status, detail: string): Promis
 
 const example = (name: string): string => path.join(EXAMPLES, name);
 
+describe("replay of a trace's version", () => {
+  it("reads version 0, and a trace that names none is of version 0", async () => {
+    for (const version of [{ temporal_trace: 0 }, {}])
+      await outcome({ ...fail(example("die_hard.ts"), "implModel", "invariant", "notSolved", DIE_HARD), ...version }, "REPRODUCED", "invariant notSolved is false after step 7");
+  });
+
+  it("does not confirm a trace of another version", () =>
+    outcome(
+      { ...fail(example("die_hard.ts"), "implModel", "invariant", "notSolved", DIE_HARD), temporal_trace: 1 },
+      "NOT CONFIRMED",
+      "its trace is of version 1, and replay reads version 0",
+    ));
+});
+
 describe("replay of invariants", () => {
   it("finds the invariant false in the last state", () =>
     outcome(fail(example("die_hard.ts"), "implModel", "invariant", "notSolved", DIE_HARD), "REPRODUCED", "invariant notSolved is false after step 7"));

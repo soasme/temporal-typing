@@ -272,6 +272,27 @@ fn rustc_s_mir_of_the_cases_gives_the_source_s_verdicts_and_counts() {
     assert_eq!(firsts(&mir), firsts(&syn));
 }
 
+/// A failure whose trace is of a version playback does not read is not
+/// played back, and playback says why.
+#[test]
+fn a_trace_of_another_version_is_not_played_back() {
+    let die_hard = root()
+        .join("temporal-typing")
+        .join("examples")
+        .join("die_hard.rs");
+    let verdicts = serde_json::json!({"verdicts": [{
+        "file": "examples/die_hard.rs", "model": "impl_model", "verdict": "FAIL", "temporal_trace": 1,
+        "steps": [{"action": null, "args": {}, "state": {"small": 0, "big": 0}}],
+    }]});
+    let p = temporal_typing_frontend::playback::playback(&[die_hard], &verdicts).unwrap();
+    assert_eq!(
+        p.skipped,
+        [
+            "examples/die_hard.rs::impl_model: its trace is of version 1, and playback reads version 0"
+        ]
+    );
+}
+
 /// With `TANNY`: each failure tanny finds in tests/mir, played back as a
 /// test of the code, passes; a counterexample the code does not have fails.
 #[test]

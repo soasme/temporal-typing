@@ -17,6 +17,9 @@ use serde_json::Value as Json;
 
 use crate::ir::{Document, Model, Value};
 
+/// The version of the trace (docs/ir.md §10) playback reads.
+const TRACE: u64 = 0;
+
 /// What playback writes: a module of tests for each file, keyed by the
 /// file, and why each failure not replayed is not.
 pub struct Playback {
@@ -39,6 +42,11 @@ pub fn playback(paths: &[PathBuf], verdicts: &Json) -> Result<Playback, String> 
         }
         let model = v["model"].as_str().unwrap_or_default();
         let file = v["file"].as_str().unwrap_or_default();
+        let version = &v["temporal_trace"];
+        if !version.is_null() && *version != TRACE {
+            skipped.push(format!("{file}::{model}: its trace is of version {version}, and playback reads version {TRACE}"));
+            continue;
+        }
         if v["steps"].as_array().is_none_or(Vec::is_empty) {
             skipped.push(format!("{file}::{model}: no counterexample's steps"));
             continue;

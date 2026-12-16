@@ -45,6 +45,9 @@ import { AssertionError, CLAUSES, PrimitiveError, REQUIRES } from "./runtime.js"
 
 export type Status = "REPRODUCED" | "DIVERGED" | "NOT CONFIRMED";
 
+/** The version of the trace (docs/ir.md §10) replay reads. */
+const TRACE = 0;
+
 /** What replaying one FAIL gave: its status, and what was seen. */
 export interface Outcome {
   file: string;
@@ -71,6 +74,7 @@ export interface Verdict {
   kind: string;
   name: string | null;
   trace?: string[];
+  temporal_trace?: number;
   steps?: Step[];
 }
 
@@ -89,6 +93,8 @@ const notConfirmed = (message: string): Stop => new Stop("NOT CONFIRMED", messag
 export async function replay(verdict: Verdict, path: string = verdict.file): Promise<Outcome> {
   const { file, model: name } = verdict;
   try {
+    const version = verdict.temporal_trace ?? TRACE;
+    if (version !== TRACE) throw notConfirmed(`its trace is of version ${version}, and replay reads version ${TRACE}`);
     const [model, spec] = read(path, name);
     hook();
     const module = (await import(pathToFileURL(nodePath.resolve(path)).href).catch((e: unknown) => {

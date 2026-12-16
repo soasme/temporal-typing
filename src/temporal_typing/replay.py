@@ -55,6 +55,7 @@ from .frontend import FunctionValue, ModelValueRef, Spec, load
 from .frontend import Model as ModelIR
 
 Status = Literal["REPRODUCED", "DIVERGED", "NOT CONFIRMED"]
+TRACE = 0  # the version of the trace (docs/ir.md §10) replay reads
 PathArg = Union[str, "PathLike[str]"]
 
 
@@ -91,6 +92,8 @@ def replay(verdict: Mapping[str, Any], path: PathArg | None = None, roots: Itera
     """
     file, name = str(verdict.get("file", "")), str(verdict.get("model", ""))
     try:
+        if (version := verdict.get("temporal_trace", TRACE)) != TRACE:
+            raise _NotConfirmed(f"its trace is of version {version}, and replay reads version {TRACE}")
         model, spec = _read(Path(path if path is not None else file), name, roots)
         with _imported(Path(model.location.path), model.qualname.rpartition(".")[0], [Path(r) for r in roots]) as module:
             runtime = getattr(module, name, None)

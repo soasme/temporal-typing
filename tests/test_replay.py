@@ -85,6 +85,23 @@ class Planted(unittest.TestCase):
         self.assertEqual((outcome.status, outcome.detail), (status, detail), outcome)
 
 
+class Versions(Planted):
+    def test_a_trace_of_version_0_is_read_and_one_that_names_none_is_of_version_0(self) -> None:
+        for version in ({"temporal_trace": 0}, {}):
+            self.assertOutcome(
+                {**fail(EXAMPLES / "die_hard.py", "impl_model", "invariant", "not_solved", DIE_HARD), **version},
+                "REPRODUCED",
+                "invariant not_solved is false after step 7",
+            )
+
+    def test_a_trace_of_another_version_is_not_confirmed(self) -> None:
+        self.assertOutcome(
+            {**fail(EXAMPLES / "die_hard.py", "impl_model", "invariant", "not_solved", DIE_HARD), "temporal_trace": 1},
+            "NOT CONFIRMED",
+            "its trace is of version 1, and replay reads version 0",
+        )
+
+
 class Invariants(Planted):
     def test_the_invariant_is_false_in_the_last_state(self) -> None:
         self.assertOutcome(

@@ -652,7 +652,8 @@ not have: the checker's reading of the code, or the specification, is
 wrong, and that is the bug to fix first; or **NOT CONFIRMED**, with why: an
 action with no body, a kind only a checker evaluates (`action-invariant`,
 `refinement`, `conformance`), a predicate that reads `prime` or `enabled`,
-or a FAIL with no steps. The command exits 1 when one diverged, 2 when the
+a FAIL with no steps, or one whose trace is of a version replay does not
+read ([ir.md §11](ir.md)). The command exits 1 when one diverged, 2 when the
 report cannot be read, and 0 otherwise. `--pytest FILE` writes each
 counterexample replayed as a test that asserts it is REPRODUCED, as the
 Rust front-end's `--playback` does: it passes while the code has the bug,
