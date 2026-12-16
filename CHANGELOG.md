@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.0
+
+* Re-measure the front-end benchmark at the 0.13.0 release commit
+* Refuse code that runs at import and changes what a module declares: the front-ends read the source as written and could PASS code that runs otherwise
+* npx temporal-typing replay --test FILE writes each TypeScript counterexample replayed as a node --test test, as --pytest does in Python
+* replay drives the code from an ITF trace of tanny check --itf: from_itf in Python and fromItf in TypeScript make it a verdict, and replay takes each action with its picks and names the first step whose state differs
+* replay and the Rust front-end's --playback read a trace's version: one of a version they do not read is NOT CONFIRMED, or skipped, and a trace that names none is version 0
+* Give the Temporal IR and the trace JSON Schemas, docs/schemas/ir.v0.json and trace.v0.json, and say in docs/ir.md how each is versioned and which reader reads which version
+* Add a page of the constructs each front-end reads and refuses, generated from the tests
+
 ## 0.12.1
 
 * temporal-typing's front-end loads on Node 22.0 to 22.14 again, which 0.12.0's replay broke: replay looks module.registerHooks up as it runs, and on a Node without it says it needs 22.15
