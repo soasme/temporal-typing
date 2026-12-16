@@ -27,10 +27,10 @@
     "bundle": "node scripts/bundle.mjs"
   },
   "dependencies": {
-    "typescript": "~6.0.3"
+    "typescript": "~7.0.2"
   },
   "devDependencies": {
-    "@types/node": "^22",
+    "@types/node": "^26",
     "esbuild": "0.28.2"
   },
   "homepage": "https://temporal-typing.julin.ai/reference/typescript/",
