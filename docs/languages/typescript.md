@@ -118,6 +118,20 @@ Where JavaScript and a checker part:
   as far as it is logic, comparison, integer arithmetic and lengths; past
   that, the failure is NOT CONFIRMED.
 
+`--test FILE` writes a `node --test` file with a test of each FAIL
+replayed, REPRODUCED or DIVERGED, as `--pytest` does in Python. Each test
+asserts that its counterexample is REPRODUCED: it passes while the code
+has the bug, and fails once the bug is fixed. It imports `replay` from
+`temporal-typing/replay`, so it runs where the package is installed:
+
+```
+$ tanny check --json typescript/examples/die_hard.ts > report.json
+$ npx temporal-typing replay report.json --test counterexamples.test.js
+NOT CONFIRMED typescript/examples/die_hard.ts::specModel  fillBig is not an action with a body: its step is not replayed
+REPRODUCED typescript/examples/die_hard.ts::implModel  invariant notSolved is false after step 7
+2 failures: 1 reproduced, 0 diverged, 1 not confirmed
+```
+
 An ITF trace, as `tanny check --itf DIR` writes it, drives the code as
 Python's `from_itf` does ([guide §9](../guide.md#9-checking)): `fromItf`
 makes it a verdict that names no failure, and `replay` takes its steps,

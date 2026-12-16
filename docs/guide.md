@@ -676,6 +676,9 @@ REPRODUCED typescript/examples/die_hard.ts::implModel  invariant notSolved is fa
 2 failures: 1 reproduced, 0 diverged, 1 not confirmed
 ```
 
+`--test FILE` writes each counterexample replayed as a `node --test`
+test, as `--pytest` does in Python.
+
 A trace drives the code too. `tanny check --itf DIR` writes each FAIL's
 trace in ITF, the trace format of Apalache and Quint, with the action each
 state is reached by and its arguments (`mbt::actionTaken`,

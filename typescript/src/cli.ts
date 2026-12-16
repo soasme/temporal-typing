@@ -6,10 +6,11 @@
  * a line for each model saying what a checker would check of it; with --ir,
  * print the Temporal IR document instead. Exits 1 when there is an error.
  *
- * temporal-typing replay REPORT [PATH ...]: replay each FAIL of REPORT, as
- * `tanny check --json` writes it, on the code. Prints REPRODUCED, DIVERGED or
- * NOT CONFIRMED for each. Exits 1 when one diverged, 2 when the report cannot
- * be read, 0 otherwise.
+ * temporal-typing replay REPORT [PATH ...] [--test FILE]: replay each FAIL of
+ * REPORT, as `tanny check --json` writes it, on the code. Prints REPRODUCED,
+ * DIVERGED or NOT CONFIRMED for each; with --test, writes a test of each
+ * replayed to FILE. Exits 1 when one diverged, 2 when the report cannot be
+ * read, 0 otherwise.
  */
 
 import * as fs from "node:fs";
@@ -68,10 +69,57 @@ function same(a: string, b: string): boolean {
   return tail(x, y) || tail(y, x);
 }
 
+/** A JavaScript literal of `v`, a value JSON holds or a bigint. */
+function literal(v: unknown): string {
+  if (typeof v === "bigint") return `${v}n`;
+  if (Array.isArray(v)) return `[${v.map(literal).join(", ")}]`;
+  if (typeof v === "object" && v !== null) return `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${literal(x)}`).join(", ")}}`;
+  return JSON.stringify(v);
+}
+
+/** A `node --test` file with a test for each FAIL replayed: it passes while the code has the counterexample. */
+function testFile(replayed: [Verdict, string][], out: string): string {
+  const rel = (p: string): string => {
+    const r = path.relative(path.dirname(path.resolve(out)), path.resolve(p)).split(path.sep).join("/");
+    return r.startsWith(".") ? r : `./${r}`;
+  };
+  const lines = [
+    "// Counterexamples a checker found, replayed on the code: written by",
+    "// `npx temporal-typing replay --test`. A test that fails is a",
+    "// counterexample the code does not have, or no longer has.",
+    "",
+    'import assert from "node:assert/strict";',
+    'import { test } from "node:test";',
+    'import { fileURLToPath } from "node:url";',
+    "",
+    'import { replay, show } from "temporal-typing/replay";',
+  ];
+  for (const [verdict, file] of replayed) {
+    const { file: named, model, kind, name } = verdict;
+    const keep = { file: named, model, kind, name, ...(kind === "property" ? { trace: verdict.trace } : {}) };
+    lines.push(
+      "",
+      `test(${JSON.stringify(`${path.basename(file, path.extname(file))} ${model} fails ${kind} ${name ?? ""}`.trim())}, async () => {`,
+      "  const verdict = {",
+      ...Object.entries(keep).map(([k, v]) => `    ${k}: ${literal(v)},`),
+      "    steps: [",
+      ...(verdict.steps ?? []).map((s) => `      ${literal(s)},`),
+      "    ],",
+      "  };",
+      `  const outcome = await replay(verdict, fileURLToPath(new URL(${JSON.stringify(rel(file))}, import.meta.url)));`,
+      '  assert.equal(outcome.status, "REPRODUCED", show(outcome));',
+      "});",
+    );
+  }
+  return `${lines.join("\n")}\n`;
+}
+
 async function replayMain(argv: string[]): Promise<number> {
-  const [report, ...paths] = argv;
-  if (report === undefined || report.startsWith("-")) {
-    console.log("usage: temporal-typing replay REPORT [PATH ...]");
+  const at = argv.indexOf("--test");
+  const test = at >= 0 ? argv[at + 1] : undefined;
+  const [report, ...paths] = at >= 0 ? [...argv.slice(0, at), ...argv.slice(at + 2)] : argv;
+  if (report === undefined || report.startsWith("-") || (at >= 0 && test === undefined)) {
+    console.log("usage: temporal-typing replay REPORT [PATH ...] [--test FILE]");
     return 2;
   }
   const why = unreplayable();
@@ -92,12 +140,16 @@ async function replayMain(argv: string[]): Promise<number> {
   }
   const candidates = files(paths);
   const counts: Record<Status, number> = { REPRODUCED: 0, DIVERGED: 0, "NOT CONFIRMED": 0 };
+  const replayed: [Verdict, string][] = [];
   for (const v of verdicts) {
     if (v.verdict !== "FAIL") continue;
-    const outcome = await replay(v, candidates.find((p) => same(p, v.file)) ?? v.file);
+    const file = candidates.find((p) => same(p, v.file)) ?? v.file;
+    const outcome = await replay(v, file);
     console.log(show(outcome));
     counts[outcome.status]++;
+    if (outcome.status !== "NOT CONFIRMED") replayed.push([v, file]);
   }
+  if (test !== undefined) fs.writeFileSync(test, testFile(replayed, test));
   const n = counts.REPRODUCED + counts.DIVERGED + counts["NOT CONFIRMED"];
   console.log(`${n} failure${n === 1 ? "" : "s"}: ${Object.entries(counts).map(([s, k]) => `${k} ${s.toLowerCase()}`).join(", ")}`);
   return counts.DIVERGED > 0 ? 1 : 0;
@@ -115,7 +167,7 @@ function main(): void {
   const quiet = args.includes("-q") || args.includes("--quiet");
   const paths = args.filter((a) => !a.startsWith("-"));
   if (paths.length === 0 || args.includes("--help") || args.includes("-h")) {
-    console.log("usage: temporal-typing [--ir] [-q] PATH ...\n       temporal-typing replay REPORT [PATH ...]");
+    console.log("usage: temporal-typing [--ir] [-q] PATH ...\n       temporal-typing replay REPORT [PATH ...] [--test FILE]");
     process.exit(paths.length === 0 ? 2 : 0);
   }
   const doc = load(paths);

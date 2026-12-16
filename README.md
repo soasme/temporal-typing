@@ -125,8 +125,9 @@ A counterexample a checker finds, `python -m temporal_typing replay
 report.json` replays on the Python code itself, and `npx temporal-typing
 replay report.json` on the TypeScript: each step, then the failure.
 It says whether the code reproduces it, or where the code and the checker's
-steps diverge ([guide §9](docs/guide.md#9-checking)). An ITF trace
-from `tanny check --itf` drives the code the same way.
+steps diverge ([guide §9](docs/guide.md#9-checking)). `--pytest` and
+`--test` keep it as a test, and an ITF trace from `tanny check --itf`
+drives the code the same way.
 
 ## The declarations
 

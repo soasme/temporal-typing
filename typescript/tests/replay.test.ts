@@ -374,6 +374,33 @@ describe("temporal-typing replay", () => {
     assert.equal(run(report(fail(example("semaphore.ts"), "semaphoreModel", "deadlock", "", EMPTIED))).status, 1);
   });
 
+  it("--test writes a test of each counterexample replayed", () => {
+    const overdrawn: Taken[] = [
+      [null, { balance: 0, ledger: { seq: [] } }],
+      ["withdraw", { amount: 3 }, { balance: -3, ledger: { seq: [-3] } }],
+    ];
+    const planted = plant(folder(), "bank_account.ts", ["  @requires((s: BankAccount, amount: Positive) => amount <= s.available)\n", ""]);
+    // under the package, where `temporal-typing/replay` names it
+    const tests = fs.mkdtempSync(path.join(PACKAGE, "dist", "tt-test-"));
+    const out = path.join(tests, "counterexamples.test.js");
+    const r = run(
+      report(fail("bank_account.ts", "smallAccountModel", "invariant", "withinLimit", overdrawn), fail(example("die_hard.ts"), "specModel", "invariant", "notSolved", DIE_HARD)),
+      planted,
+      "--test",
+      out,
+    );
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(fs.readFileSync(out, "utf8").match(/^test\(.*$/gm), ['test("bank_account smallAccountModel fails invariant withinLimit", async () => {']);
+    // a test runner of its own, not reporting to this one
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "NODE_TEST_CONTEXT"));
+    const test = () => spawnSync(process.execPath, ["--test", out], { encoding: "utf8", env });
+    const passed = test();
+    assert.equal(passed.status, 0, passed.stdout); // the counterexample is in the code: the test passes
+    fs.copyFileSync(example("bank_account.ts"), planted);
+    assert.equal(test().status, 1); // the bug fixed, it fails
+    fs.rmSync(tests, { recursive: true });
+  });
+
   it("exits 2 on what is not a report", () => {
     const bad = path.join(dir, "bad.json");
     fs.writeFileSync(bad, "{}");
