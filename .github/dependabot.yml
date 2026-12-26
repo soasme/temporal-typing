@@ -11,6 +11,12 @@ updates:
     directory: /typescript
     schedule:
       interval: weekly
+    ignore:
+      # TypeScript 7.1 dropped the JavaScript compiler API that src/frontend uses
+      # (ts.createSourceFile, ts.CompilerHost, ts.Symbol), so tsc fails to compile it.
+      # Lift this when the frontend no longer calls the compiler API.
+      - dependency-name: typescript
+        versions: [">=7.1.0"]
     groups:
       npm:
         patterns: ["*"]
