@@ -535,7 +535,8 @@ impl<'p> Reader<'p> {
                         );
                     }
                 }
-                let mutates = matches!(sig.inputs.first(), Some(syn::FnArg::Receiver(r)) if r.mutability.is_some());
+                let mutates = matches!(sig.inputs.first(), Some(syn::FnArg::Receiver(r))
+                    if r.mutability.is_some() || matches!(r.kind, syn::ReceiverKind::Reference(_, _, Some(_))));
                 let public = matches!(item, syn::ImplItem::Fn(f) if matches!(f.vis, syn::Visibility::Public(_)));
                 if mutates && public {
                     self.add(
