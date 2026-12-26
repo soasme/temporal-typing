@@ -158,6 +158,14 @@ fn pat_name(p: &Pat) -> Option<String> {
     }
 }
 
+/// An arm's pattern and its guard: syn 3 keeps `p if g` as one `Pat::Guard`.
+pub(crate) fn split_guard(p: &Pat) -> (&Pat, Option<&E>) {
+    match p {
+        Pat::Guard(g) => (&g.pat, Some(&g.guard)),
+        _ => (p, None),
+    }
+}
+
 fn strip(p: &Pat) -> &Pat {
     match p {
         Pat::Reference(r) => strip(&r.pat),
@@ -2268,11 +2276,8 @@ impl<'p> Lower<'p> {
             .arms
             .iter()
             .map(|a| {
-                (
-                    a.pat.clone(),
-                    a.guard.as_ref().map(|g| (*g.1).clone()),
-                    (*a.body).clone(),
-                )
+                let (pat, guard) = split_guard(&a.pat);
+                (pat.clone(), guard.cloned(), (*a.body).clone())
             })
             .collect();
         let (lowered, ty) = self.arms(&t, arms, sc, want)?;

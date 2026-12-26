@@ -696,15 +696,14 @@ impl<'b, 'p, 's> Body<'b, 'p, 's> {
         let (v, t) = self.l.typed(&m.expr, &self.sc, None)?;
         let mut arms = Vec::new();
         for a in &m.arms {
-            let cases: Vec<&Pat> = match &a.pat {
+            let (arm_pat, arm_guard) = crate::lower::split_guard(&a.pat);
+            let cases: Vec<&Pat> = match arm_pat {
                 Pat::Or(o) => o.cases.iter().collect(),
                 p => vec![p],
             };
             for p in cases {
                 let (pattern, inner) = self.l.pattern(p, &t, &self.sc)?;
-                let pattern = self
-                    .l
-                    .guard(pattern, a.guard.as_ref().map(|g| &*g.1), &inner)?;
+                let pattern = self.l.guard(pattern, arm_guard, &inner)?;
                 let outer = std::mem::replace(&mut self.sc, inner);
                 let body = self.arm_body(&a.body, tail)?;
                 self.sc = outer;
