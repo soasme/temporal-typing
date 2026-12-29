@@ -8,6 +8,8 @@ on:
       - "examples/**"
       - "typescript/examples/**"
       - "typescript/src/**"
+      - "typescript/package.json"
+      - "typescript/package-lock.json"
       - "README.md"
       - "skills/**"
       - "scripts/build_docs.py"
