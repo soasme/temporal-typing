@@ -91,6 +91,10 @@ not check:
   CONFIRMED. It evaluates a `Where` from the IR as far as logic, comparison,
   integer arithmetic and lengths go, and writes no test of a counterexample,
   as Python's `--pytest` does.
+- No specification says how a value that two places share is modelled, within
+  a step or from one step to the next, so the TypeScript front-end refuses
+  where it would matter. One needs a judge: the reference checker copies each
+  variable between steps, so it cannot judge the second.
 
 ## 1.0.0
 
