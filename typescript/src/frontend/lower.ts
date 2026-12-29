@@ -790,6 +790,10 @@ class Body {
   private freshLocals = new Set<string>();
   /** Variables a local may share its value with: they are not changed in place. */
   private shared = new Set<string>();
+  /** Locals that may be a variable's own value. */
+  private aliases = new Set<string>();
+  /** What the loops around here iterate over: not changed in place in them. */
+  private iterating: string[] = [];
   private wrote = false;
 
   constructor(
@@ -851,6 +855,9 @@ class Body {
   private loopBody(node: ts.Statement): Stmt[] {
     const before = new Set(this.freshLocals);
     // a value fresh before the loop may be shared after a turn of it
+    this.stmt(node);
+    // and before it is changed, on a later turn: read the body again
+    this.freshLocals = new Set([...before].filter((x) => this.freshLocals.has(x)));
     const body = this.stmt(node);
     this.freshLocals = new Set([...before].filter((x) => this.freshLocals.has(x)));
     return body;
@@ -876,13 +883,16 @@ class Body {
     }
     if (ts.isIdentifier(d.name)) {
       const value = this.l.expr(d.initializer, this.sc);
+      this.keep(d.initializer);
       const name = this.local(d.name);
+      this.holdAlias(name, d.initializer);
       this.setFresh(name, d.initializer);
       const k = this.l.kindOf(d.initializer);
       if ((k === "seq" || k === "tuple" || k === "set" || k === "map") && !isFresh(d.initializer, this.l)) this.share(value);
       return [{ k: "assign", local: name, value }];
     }
     if (ts.isArrayBindingPattern(d.name)) {
+      this.keep(d.initializer);
       const tmp = this.l.fresh("t");
       const tuple = this.l.kindOf(d.initializer) === "tuple";
       const out: Stmt[] = [{ k: "assign", local: tmp, value: this.l.expr(d.initializer, this.sc) }];
@@ -964,6 +974,7 @@ class Body {
   private expression(node: ts.Expression): Stmt[] {
     const sc = this.sc;
     node = skipParens(node);
+    if (!(ts.isCallExpression(node) && this.l.library(node.expression) === "assert")) this.keep(node);
     if (ts.isBinaryExpression(node)) {
       const t = node.operatorToken.kind;
       if (t === ts.SyntaxKind.EqualsToken) {
@@ -988,6 +999,7 @@ class Body {
           this.shared.add(place.var);
         }
         if ("local" in place) {
+          this.holdAlias(place.local, node.right);
           this.setFresh(place.local, node.right);
           if (reference && !isFresh(node.right, this.l)) this.share(value);
         }
@@ -1028,8 +1040,97 @@ class Body {
     refuse("unsupported", node, "a value computed and thrown away is not supported");
   }
 
+  /**
+   * What the value of `node` may itself be or hold: variables of the state,
+   * and locals. A copy holds neither, and nor does an element, which nothing
+   * changes in place through what holds it.
+   */
+  private holds(node: ts.Expression, out: Held = { vars: [], locals: [] }): Held {
+    node = skipParens(node);
+    if (ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node)) return this.holds(node.expression, out);
+    if (ts.isArrowFunction(node)) return ts.isBlock(node.body) ? out : this.holds(node.body, out);
+    const k = this.l.kindOf(node);
+    if (k === "int" || k === "bigint" || k === "bool" || k === "str") return out;
+    if (ts.isIdentifier(node)) {
+      const s = this.l.symbol(node);
+      const name = s === undefined ? undefined : this.sc.locals.get(s);
+      if (name !== undefined) out.locals.push(name);
+    } else if (ts.isPropertyAccessExpression(node) && this.l.stateOf(node.expression, this.sc)) {
+      const name = node.name.text;
+      if (this.sc.spec?.variables.has(name)) out.vars.push(name);
+      // a getter may give any variable's own value
+      else if (!this.sc.spec?.constants.has(name)) out.vars.push(...(this.sc.spec?.variables.keys() ?? []));
+    } else if (ts.isConditionalExpression(node)) {
+      this.holds(node.whenTrue, out);
+      this.holds(node.whenFalse, out);
+    } else if (ts.isBinaryExpression(node)) {
+      this.holds(node.left, out);
+      this.holds(node.right, out);
+    } else if (ts.isArrayLiteralExpression(node)) {
+      for (const e of node.elements) if (!ts.isSpreadElement(e)) this.holds(e, out);
+    } else if (ts.isObjectLiteralExpression(node)) {
+      for (const e of node.properties) {
+        if (ts.isPropertyAssignment(e)) this.holds(e.initializer, out);
+        else if (ts.isShorthandPropertyAssignment(e)) this.holds(e.name, out);
+      }
+    } else if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+      const callee = skipParens(node.expression);
+      const method = ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
+      const args = [...(node.arguments ?? [])];
+      // these give a copy, holding what is written into it here
+      if (COPIES.has(method) || ts.isNewExpression(node)) {
+        for (const a of args) if (ts.isArrayLiteralExpression(a) || ts.isArrowFunction(a)) this.holds(a, out);
+        if (method === "with") for (const a of args.slice(1)) this.holds(a, out);
+      } else {
+        for (const a of args) this.holds(a, out);
+        if (ts.isPropertyAccessExpression(callee)) {
+          // a method of the state may give any variable's own value
+          if (this.l.stateOf(callee.expression, this.sc)) out.vars.push(...(this.sc.spec?.variables.keys() ?? []));
+          else this.holds(callee.expression, out);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** `name` is assigned `value`, which may be a variable's own. */
+  private holdAlias(name: string, value: ts.Expression): void {
+    const held = this.holds(value);
+    if (held.vars.length > 0 || held.locals.some((x) => this.aliases.has(x))) this.aliases.add(name);
+    if (!isFresh(value, this.l)) for (const x of held.locals) this.freshLocals.delete(x);
+  }
+
+  /**
+   * Refuses storing in an array, set, map or object a value that a change in
+   * place would show through; a local stored there changes no more.
+   */
+  private keep(node: ts.Node): void {
+    const items: ts.Expression[] = [];
+    if (ts.isArrayLiteralExpression(node)) items.push(...node.elements.filter((e) => !ts.isSpreadElement(e)));
+    else if (ts.isPropertyAssignment(node)) items.push(node.initializer);
+    else if (ts.isShorthandPropertyAssignment(node)) items.push(node.name);
+    else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      if (ts.isElementAccessExpression(skipParens(node.left))) items.push(node.right);
+    } else if (ts.isArrowFunction(node) && !ts.isBlock(node.body)) items.push(node.body);
+    else if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const method = node.expression.name.text;
+      if (["push", "unshift", "add", "fill"].includes(method)) items.push(...node.arguments);
+      else if (method === "set" || method === "with") items.push(...node.arguments.slice(1));
+    }
+    for (const item of items) {
+      const held = this.holds(item);
+      const shared = held.vars[0] ?? held.locals.find((x) => this.aliases.has(x));
+      if (shared !== undefined)
+        refuse("unsupported", item, `this would share ${shared}'s value, and a change of one would change the other; hold a copy, as [...xs]`);
+      for (const x of held.locals) this.freshLocals.delete(x);
+    }
+    ts.forEachChild(node, (child) => this.keep(child));
+  }
+
   /** `place` changes in place: refused for a local that may share its value. */
   private mutable(place: { var: string } | { local: string }, node: ts.Node): void {
+    const name = "var" in place ? place.var : place.local;
+    if (this.iterating.includes(name)) refuse("unsupported", node, `${name} is changed by the loop that iterates over it; iterate over a copy, as [...xs]`);
     if ("var" in place && this.shared.has(place.var))
       refuse("unsupported", node, `a local shares its value with ${place.var}, and would change with it; assign ${place.var} a new value instead`);
     if ("local" in place && !this.freshLocals.has(place.local))
@@ -1144,7 +1245,13 @@ class Body {
     } else {
       refuse("unsupported", decl, "object destructuring is not supported");
     }
-    return [{ k: "for", var: v, over, body: [...head, ...this.loopBody(node.statement)] }];
+    const entries = ts.isCallExpression(src) && ts.isPropertyAccessExpression(src.expression) && src.expression.name.text === "entries";
+    const live = this.holds(entries ? ((src as ts.CallExpression).expression as ts.PropertyAccessExpression).expression : src);
+    const outer = this.iterating;
+    this.iterating = [...outer, ...live.vars, ...live.locals];
+    const body = this.loopBody(node.statement);
+    this.iterating = outer;
+    return [{ k: "for", var: v, over, body: [...head, ...body] }];
   }
 
   /** `for (init; cond; update)`, as a while loop. */
@@ -1165,6 +1272,14 @@ class Body {
     return out;
   }
 }
+
+interface Held {
+  vars: string[];
+  locals: string[];
+}
+
+/** Methods of an array, set or map that give a new one. */
+const COPIES = new Set(["slice", "concat", "map", "filter", "flatMap", "toReversed", "toSorted", "with", "union", "intersection", "difference", "symmetricDifference"]);
 
 function skipParens(node: ts.Expression): ts.Expression {
   while (ts.isParenthesizedExpression(node)) node = node.expression;

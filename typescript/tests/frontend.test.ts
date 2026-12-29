@@ -530,3 +530,25 @@ export const m = new Model(Counter);
     refused(counter("n: State<number> = 0;", "n: State<number> = 0; static { Counter.prototype.inc = skip; }"), "unsupported", "a static block in Counter");
   });
 });
+
+describe("a value held twice", () => {
+  // JavaScript shares each of these; the IR would copy it
+  const cases: [string, string][] = [
+    ["a local alias", "const a: number[] = []; const b = a; a.push(1); this.x = [...b];"],
+    ["a variable pushed into an array", "const g: number[][] = []; g.push(this.x); this.x.push(1);"],
+    ["a variable in an array literal", "const g = [this.x]; this.x.push(1);"],
+    ["a local alias of a variable, stored", "const old = this.x; const g = [old]; this.x = [g.length];"],
+    ["a local stored, then changed", "const a: number[] = []; const g = [a]; a.push(1); this.x = [...g[0]!];"],
+    ["a local changed, then shared on a loop's later turn", "const a: number[] = []; let b: number[] = []; for (const i of [1, 2]) { a.push(i); b = a; } this.x = [...b];"],
+    ["an array the loop iterates over", "for (const v of this.x) this.x.push(v);"],
+    ["a local the loop iterates over", "const a = [1]; for (const v of a) a.push(v); this.x = [...a];"],
+  ];
+  for (const [name, statements] of cases) {
+    it(`refuses ${name}`, () => refused(body("number[]", "[]", statements), "unsupported"));
+  }
+
+  it("reads a copy held twice", () => {
+    stmts(body("number[]", "[]", "const g = [[...this.x]]; this.x.push(g.length);"));
+    stmts(body("number[]", "[]", "for (const v of [...this.x]) this.x.push(v);"));
+  });
+});

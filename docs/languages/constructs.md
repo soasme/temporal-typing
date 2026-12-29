@@ -641,3 +641,9 @@ expects.
 | a call at the top of a module, as Object.defineProperty, is refused | `unsupported` |
 | a statement at the top of a module other than a definition is refused | `unsupported` |
 | a static block is refused | `unsupported` |
+
+#### A value held twice
+
+| Construct | Result |
+| --- | --- |
+| reads a copy held twice | read |
