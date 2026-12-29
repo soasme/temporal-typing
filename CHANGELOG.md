@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.1
+
+* Refuse, in the TypeScript front-end, an array, set or map held twice and changed in place, which a checker passed wrongly (in temporal-typing 0.13.0 on npm) ([#16](https://github.com/soasme/temporal-typing/pull/16))
+* Rebuild the docs when the TypeScript package's dependencies change ([#14](https://github.com/soasme/temporal-typing/pull/14))
+* Build(deps): Bump the cargo group across 1 directory with 3 updates ([#9](https://github.com/soasme/temporal-typing/pull/9))
+* Back to typescript ~6.0.3, which main needs; dependabot ignores 7 and later ([#13](https://github.com/soasme/temporal-typing/pull/13))
+* Test with Manyan 0.32.2
+* Build(deps): Bump the actions group with 4 updates
+* Build(deps): Bump the npm group in /typescript with 2 updates
+* Dependabot proposes weekly updates of the dependencies and GitHub Actions
+
 ## 0.13.0
 
 * Re-measure the front-end benchmark at the 0.13.0 release commit
