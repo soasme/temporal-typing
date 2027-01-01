@@ -26,12 +26,13 @@
     "test": "tsc -p . && node scripts/bundle.mjs && node --test dist/tests/*.test.js",
     "bundle": "node scripts/bundle.mjs"
   },
-  "dependencies": {
-    "typescript": "~6.0.3"
+  "peerDependencies": {
+    "typescript": ">=5.9.3 <7"
   },
   "devDependencies": {
     "@types/node": "^26",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "typescript": "~6.0.3"
   },
   "homepage": "https://temporal-typing.julin.ai/reference/typescript/",
   "keywords": [

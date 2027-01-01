@@ -2,8 +2,10 @@
 
 Specifications as decorators and types. A specified class type-checks and
 runs as it did: the decorators run no predicate, and `State<T>` is `T`. The
-decorators are the standard ones of TypeScript 5 and later, and the
-front-end needs Node 22 or later.
+decorators are the standard ones of TypeScript 5 and later. The front-end
+reads your code with the `typescript` you installed, TypeScript 5.9.3 to 6
+(`>=5.9.3 <7`, a peer dependency), and needs Node 22 or later. TypeScript 7
+has no compiler API to read with, and the front-end says so.
 
 ```sh
 npm install temporal-typing

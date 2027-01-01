@@ -41,7 +41,7 @@ sits on the code it specifies, so the two cannot drift apart unnoticed.
 ```sh
 pip install temporal-typing        # Python 3.10 or later, no dependencies
 pip install 'temporal-typing[testing]'  # and Hypothesis, for property tests
-npm install temporal-typing        # TypeScript 5 or later, Node 22 or later
+npm install temporal-typing        # with TypeScript 5.9.3 to 6, Node 22 or later
 ```
 
 ## Quick start
