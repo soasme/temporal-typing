@@ -38,6 +38,7 @@ coverage:
 fuzz:
 	$(PY) fuzz/mutate.py --rounds 3000 --seed 1 --execute
 	$(PY) fuzz/values.py --rounds 20000 --seed 1
+	$(PY) fuzz/sharing.py --rounds 3000 --seed 1
 
 # random Rust specifications, explored as rustc runs them, read from source and checked by TANNY through the IR
 TANNY ?= tanny
