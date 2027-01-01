@@ -412,6 +412,28 @@ Scopes as Python has them: a comprehension's variables are its own, a walrus in 
 | `shifted = m + 1` | `unknown-name` |
 | `caught = err` | `unknown-name` |
 
+#### sharing.py
+
+A value held twice: Python holds one list, set or dict under two names, where a checker holds two copies.
+
+| Construct | Result |
+| --- | --- |
+| `self.ys = self.xs` | `unsupported` |
+| `self.ys = mine` | `unsupported` |
+| `self.ys = self.xs if flag else self.zs` | `unsupported` |
+| `self.rows = [self.xs]` | `unsupported` |
+| `self.table[1] = self.xs` | `unsupported` |
+| `self.rows.append(self.xs)` | `unsupported` |
+| `self.ys = self.rows[0]` | `unsupported` |
+| `self.ys = self.view()` | `unsupported` |
+| `self.ys = v` | `unsupported` |
+| `fresh.append(2)` | `unsupported` |
+| `acc.append(i)` | `unsupported` |
+| `for x in self.xs:` | `unsupported` |
+| `self.grid = self.rows[:]` | `unsupported` |
+| `mine[0].append(1)` | `unsupported` |
+| `self.ys.append(7)` | `unsupported` |
+
 #### statements.py
 
 Bodies: each statement and write outside the subset, and what a body may change in place.

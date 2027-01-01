@@ -81,6 +81,11 @@ MUTATORS = frozenset(
     }
 )
 FRESH_CALLS = frozenset({"list", "tuple", "set", "frozenset", "dict", "sorted"})
+ELEMENT_GETS = frozenset({"get", "pop", "setdefault", "popitem"})
+VIEWS = frozenset({"keys", "values", "items"})
+ELEMENT_PUTS: Mapping[str, int] = MappingProxyType({"append": 0, "appendleft": 0, "add": 0, "insert": 1, "setdefault": 1})
+VALUE_CALLS = frozenset({"len", "sum", "abs", "int", "str", "bool", "any", "all", "round", "isinstance", "repr"})
+IMMUTABLE = frozenset({"int", "bool", "str", "none", "literal", "enum", "sort"})
 
 
 MemberKind = Literal[FieldRole, "operator", "property", "action", "method", "refinement"]
@@ -93,6 +98,9 @@ class Members:
 
     kinds: dict[str, MemberKind] = field(default_factory=dict)
     arities: dict[str, tuple[int, int]] = field(default_factory=dict)
+    types: dict[str, TypeRef] = field(default_factory=dict)
+    changed: set[str] = field(default_factory=set)
+    """The fields whose value, of a type that may change in place, some body changes in place."""
 
     def kind(self, name: str) -> MemberKind | None:
         return self.kinds.get(name)
@@ -116,6 +124,9 @@ class Scope:
     writes: bool = False
     locals: dict[str, str] = field(default_factory=dict)
     """In a body, how each local came to be: "param", "alias" (it may share a value) or "fresh"."""
+    holders: dict[str, set[str]] = field(default_factory=dict)
+    """The fields that may hold each local's value."""
+    repeating: bool = False
 
 
 @dataclass
@@ -739,10 +750,14 @@ class Checker:
             fresh = value is not None and _is_fresh(value)
             for target in targets:
                 self._assign(scope, target, facts, fresh, augmented=isinstance(stmt, ast.AugAssign))
+            if value is not None and not isinstance(stmt, ast.AugAssign):
+                for target in targets:
+                    self._hold(scope, stmt, target, value)
         elif isinstance(stmt, ast.Expr):
             if isinstance(stmt.value, ast.Call):
                 before_errors = len(self.report.items)
                 self._call(scope, stmt.value, facts)
+                self._put(scope, stmt.value)
                 if len(self.report.items) == before_errors and not self._has_effect(scope, stmt.value):
                     self.error(
                         scope,
@@ -765,10 +780,15 @@ class Checker:
                 for name in self._targets(scope, stmt.target):
                     scope.names[name] = Level.CONSTANT
                     scope.locals[name] = "alias"
+                self._iterate(scope, stmt)
             else:
                 self._expr(scope, stmt.test, facts)
             loop_writes = self._writes_in(stmt.body, scope) if scope.writes else False
             wrote = self._block(scope, stmt.body, facts, wrote or loop_writes) or wrote
+            if not scope.repeating:  # what one turn shares, the next changes in place
+                scope.repeating = True
+                self._block(scope, stmt.body, facts, wrote)
+                scope.repeating = False
         elif isinstance(stmt, ast.Return):
             if stmt.value is not None:
                 self._expr(scope, stmt.value, facts)
@@ -858,6 +878,188 @@ class Checker:
         self._mutation(scope, target.value, target, facts)
         self._expr(scope, target.slice, facts)
 
+    # -- a value held twice ---------------------------------------------------
+    #
+    # Python holds one list, set or dict under two names; a checker holds two
+    # copies. The two differ only where one of them is changed in place, so a
+    # value held twice is refused where some body changes a field that holds it.
+
+    def _hold(self, scope: Scope, node: ast.stmt, target: ast.expr, value: ast.expr) -> None:
+        """``target = value``: what the local holds, or the state's field holds now."""
+        if isinstance(target, (ast.Tuple, ast.List)):
+            if isinstance(value, (ast.Tuple, ast.List)) and len(value.elts) == len(target.elts):
+                if sorted(map(ast.unparse, value.elts)) != sorted(map(ast.unparse, target.elts)):  # not a swap
+                    for t, v in zip(target.elts, value.elts, strict=True):
+                        self._hold(scope, node, t, v)
+            return
+        held = self._owners(scope, value)
+        if isinstance(target, ast.Name):
+            scope.holders[target.id] = held
+            return
+        place = self._place(scope, target)
+        if place is not None:
+            self._keep(scope, node, place[0], place[1], value)
+
+    def _put(self, scope: Scope, call: ast.Call) -> None:
+        """``x.append(v)`` and its like: ``v`` is held by ``x`` now."""
+        func = call.func
+        if not (isinstance(func, ast.Attribute) and func.attr in ELEMENT_PUTS):
+            return
+        values = call.args[ELEMENT_PUTS[func.attr] :]
+        if (place := self._place(scope, func.value)) is not None:
+            for value in values:
+                self._keep(scope, call, place[0], element(place[1]), value)
+        elif isinstance(func.value, ast.Name) and func.value.id in scope.locals:
+            for value in values:
+                scope.holders.setdefault(func.value.id, set()).update(self._owners(scope, value))
+
+    def _keep(self, scope: Scope, node: ast.AST, target: str, kind: TypeRef | None, value: ast.expr) -> None:
+        """The field ``target`` now holds ``value``, of type ``kind`` if it is known: refused if a field that holds it is changed in place."""
+        assert scope.members is not None
+        if kind is not None and not may_change(kind):
+            return  # the value is a number, a string: holding it twice changes nothing
+        others = self._owners(scope, value) - {target}
+        if others and not {target, *others}.isdisjoint(scope.members.changed):
+            self.error(
+                scope,
+                node,
+                "unsupported",
+                f"{target} would hold {sorted(others)[0]}'s value, and a change of one would change the other; hold a copy, as in list(...)",
+            )
+        for name in self._locals_of(scope, value):
+            scope.holders.setdefault(name, set()).add(target)
+            if scope.locals.get(name) == "fresh":
+                scope.locals[name] = "alias"
+
+    def _iterate(self, scope: Scope, loop: ast.For) -> None:
+        """A loop that changes in place what it iterates over sees it change, where a checker iterates a copy."""
+        if scope.members is None or scope.receiver is None:
+            return
+        held = self._owners(scope, loop.iter)
+        changed = set(changes_in_place(loop.body, scope.receiver, frozenset(self._targets(scope, loop.target))))
+        for name in sorted(held & changed & scope.members.changed):
+            self.error(
+                scope,
+                loop,
+                "unsupported",
+                f"{name} is changed by the loop that iterates over it; iterate over a copy, as in list({name})",
+            )
+
+    def _owners(self, scope: Scope, value: ast.expr) -> set[str]:
+        """The fields whose value ``value`` may be, or hold."""
+        fields: set[str] = set()
+        self._holds(scope, value, fields)
+        for name in self._locals_of(scope, value):
+            fields |= scope.holders.get(name, set())
+        return fields
+
+    def _locals_of(self, scope: Scope, value: ast.expr) -> set[str]:
+        """The locals whose value ``value`` may be, or hold."""
+        names: set[str] = set()
+        self._holds(scope, value, set(), names)
+        return names
+
+    def _place(self, scope: Scope, node: ast.expr) -> tuple[str, TypeRef | None] | None:
+        """The field ``node`` is, or a part of, and the type of that part if it is known."""
+        members = scope.members
+        if members is None or scope.receiver is None:
+            return None
+        if isinstance(node, ast.Attribute):
+            if isinstance(node.value, ast.Name) and node.value.id == scope.receiver:
+                return (node.attr, members.types[node.attr]) if node.attr in members.types else None
+            inner = self._place(scope, node.value)
+            return None if inner is None else (inner[0], None)
+        if isinstance(node, ast.Subscript):
+            inner = self._place(scope, node.value)
+            if inner is None:
+                return None
+            return inner[0], element(inner[1])
+        return None
+
+    def _holds(self, scope: Scope, node: ast.expr, fields: set[str], names: set[str] | None = None) -> None:
+        """Add to ``fields`` the fields, and to ``names`` (if given) the locals, whose value ``node`` may be or hold."""
+        members = scope.members
+        if isinstance(node, ast.Name):
+            if names is not None and node.id in scope.locals:
+                names.add(node.id)
+        elif isinstance(node, (ast.Attribute, ast.Subscript)):
+            if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Slice):
+                self._shares_parts(scope, node.value, fields)
+                return
+            place = self._place(scope, node)
+            if place is not None:
+                if place[1] is None or may_change(place[1]):
+                    fields.add(place[0])
+            elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == scope.receiver:
+                # a property or operator may give any field's own value
+                fields.update(() if members is None else (f for f, t in members.types.items() if may_change(t)))
+            else:
+                self._holds(scope, node.value, fields, names)
+        elif isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            for e in node.elts:
+                if not isinstance(e, ast.Starred):  # a spread copies
+                    self._holds(scope, e, fields, names)
+        elif isinstance(node, ast.Dict):
+            for key, e in zip(node.keys, node.values, strict=True):
+                if key is not None:
+                    self._holds(scope, e, fields, names)
+        elif isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+            self._holds(scope, node.elt, fields, names)
+        elif isinstance(node, ast.DictComp):
+            self._holds(scope, node.value, fields, names)
+        elif isinstance(node, ast.IfExp):
+            self._holds(scope, node.body, fields, names)
+            self._holds(scope, node.orelse, fields, names)
+        elif isinstance(node, ast.BoolOp):
+            for e in node.values:
+                self._holds(scope, e, fields, names)
+        elif isinstance(node, ast.Call):
+            self._holds_call(scope, node, fields, names)
+
+    def _shares_parts(self, scope: Scope, source: ast.expr, fields: set[str]) -> None:
+        """A copy of the field ``source`` holds the parts of it that may change in place."""
+        place = self._place(scope, source)
+        if place is not None:
+            kind = element(place[1])
+            if kind is None or may_change(kind):
+                fields.add(place[0])
+
+    def _holds_call(self, scope: Scope, node: ast.Call, fields: set[str], names: set[str] | None) -> None:
+        func = node.func
+        members = scope.members
+        if isinstance(func, ast.Name) and func.id in VALUE_CALLS:
+            return  # len(x) and its like give a value of their own
+        if _is_fresh(node):  # list(x), sorted(x) and x.copy() are a copy of x, whose parts x still holds
+            source = (
+                node.args[0]
+                if isinstance(func, ast.Name) and node.args
+                else func.value
+                if isinstance(func, ast.Attribute)
+                else None
+            )
+            if source is not None:
+                self._shares_parts(scope, source, fields)
+            return
+        if isinstance(func, ast.Attribute):
+            if isinstance(func.value, ast.Name) and func.value.id == scope.receiver:
+                # a method of the state may give any field's own value
+                fields.update(() if members is None else (f for f, t in members.types.items() if may_change(t)))
+                return
+            place = self._place(scope, func.value)
+            if place is not None:
+                if func.attr in ELEMENT_GETS:
+                    kind = element(place[1])
+                    if kind is None or may_change(kind):
+                        fields.add(place[0])
+                elif func.attr in VIEWS:
+                    fields.add(place[0])
+                return
+            if func.attr in ELEMENT_GETS or func.attr in VIEWS:
+                self._holds(scope, func.value, fields, names)
+            return
+        for a in node.args:
+            self._holds(scope, a.value if isinstance(a, ast.Starred) else a, fields, names)
+
     def _write(self, scope: Scope, node: ast.AST, name: str, facts: BodyFacts) -> None:
         assert scope.members is not None
         kind = scope.members.kind(name)
@@ -888,9 +1090,26 @@ class Checker:
             and scope.members is not None
         ):
             self._write(scope, root, root.attr, facts)
+            for name, held in scope.holders.items():
+                if root.attr in held:
+                    self.error(
+                        scope,
+                        node,
+                        "unsupported",
+                        f"{name} holds {root.attr}'s value, which this would change; change a copy, or assign {root.attr} a new value",
+                    )
+                    break
             return Level.STATE
         if isinstance(root, ast.Name) and root.id != scope.receiver:
             state = scope.locals.get(root.id)
+            if state == "fresh" and isinstance(value, ast.Subscript) and (held := scope.holders.get(root.id)):
+                self.error(
+                    scope,
+                    node,
+                    "unsupported",
+                    f"{root.id} holds {sorted(held)[0]}'s value in it; change a copy of what it holds, as in list(...)",
+                )
+                return Level.CONSTANT
             if state == "fresh":
                 return Level.CONSTANT
             if state in ("alias", "param") or root.id in scope.names:  # a comprehension's variable is an alias too
@@ -905,6 +1124,54 @@ class Checker:
             return Level.CONSTANT
         self.error(scope, node, "unsupported", f"changing {ast.unparse(value)} in place is not supported")
         return Level.CONSTANT
+
+
+def element(t: TypeRef | None) -> TypeRef | None:
+    """The type of an element of a ``t``, if it is known: one that may change in place, of a tuple's."""
+    if t is None or not t.args:
+        return None
+    if t.kind == "dict":
+        return t.args[1]
+    if t.kind in ("seq", "set"):
+        return t.args[0]
+    if t.kind == "tuple":
+        return next((a for a in t.args if may_change(a)), t.args[0])
+    return None
+
+
+def may_change(t: TypeRef) -> bool:
+    """Whether a value of type ``t`` may be changed in place: a list, a set, a dict; a tuple or union of one."""
+    if t.kind in IMMUTABLE:
+        return False
+    if t.kind in ("tuple", "union"):
+        return any(may_change(a) for a in t.args)
+    return True
+
+
+def changes_in_place(stmts: list[ast.stmt], receiver: str, keys: frozenset[str] = frozenset()) -> Iterator[str]:
+    """Each field of ``receiver`` that ``stmts`` change in place, but the element a name in ``keys`` is the key of."""
+    for stmt in stmts:
+        for node in ast.walk(stmt):
+            if isinstance(node, (ast.Assign, ast.Delete)):
+                targets = [t for t in node.targets if not isinstance(t, (ast.Attribute, ast.Name))]
+            elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+                targets = [node.target]
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in MUTATORS:
+                targets = [node.func.value]
+            else:
+                continue
+            for t in targets:
+                if (
+                    isinstance(t, ast.Subscript)
+                    and isinstance(t.slice, ast.Name)
+                    and t.slice.id in keys
+                    and not isinstance(node, ast.Delete)
+                ):
+                    continue
+                for part in ast.walk(t) if isinstance(t, (ast.Tuple, ast.List)) else (t,):
+                    field = _field(part, receiver)
+                    if field is not None:
+                        yield field
 
 
 def _is_fresh(value: ast.expr) -> bool:

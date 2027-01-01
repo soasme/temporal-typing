@@ -192,6 +192,7 @@ methods.
 | `self.x = e`, `self.x += e`, local assignment, tuple unpacking | Sequential: a later statement reads what an earlier one wrote. Assigning a constant is `bad-write`; assigning a name the specification does not declare is `unknown-name`. |
 | `self.items.append(v)`, `self.d[k] = v`, `del self.d[k]`, `self.items.pop()` and the other in-place changes of lists, sets and dicts | The state variable changes. |
 | An in-place change of a local that may share its value (a parameter, or `xs = self.items`) | `unsupported`: change a copy (`xs = list(xs)`). |
+| A list, set or dict held under two names, of which a body changes one in place (`self.ys = self.xs`, `self.rows.append(self.xs)`, a loop that changes what it iterates over) | `unsupported`: hold a copy (`list(self.xs)`). A checker holds each value once, so it cannot give the second change the meaning Python does. |
 | `if` / `elif` / `else`, `return` | Branches of the transition. |
 | `for v in <finite collection>`, `while c` | The loop, run to completion; `break` and `continue` keep their meaning. A checker MUST bound or detect non-termination and report it. |
 | `assert c` | A proof obligation: in every reachable pre-state where the action is enabled, `c` holds on that path. A failure is a FAIL of kind `assertion`. A checker MUST NOT drop an `assert`. |
