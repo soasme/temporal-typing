@@ -278,6 +278,22 @@ CODE_BLOCK_RE = re.compile(r'<pre class="code-block"([^>]*)><code>([\s\S]*?)</co
 HEADING_RE = re.compile(r"<(h[23])\s+([^>]*?)>([\s\S]*?)</\1>")
 
 
+def render_terminal(lang: str, raw: str) -> str:
+    """A command and what it prints, as a terminal: each command after its prompt, the output under it."""
+    lines = [
+        f'<span class="term-cmd"><span class="term-prompt">$</span> {html.escape(line[2:])}</span>'
+        if line.startswith("$ ")
+        else html.escape(line)
+        for line in raw.split("\n")
+    ]
+    return (
+        f'<div class="code-wrap terminal" data-lang="{html.escape(lang)}">'
+        '<div class="code-head"><span class="code-label">Terminal</span></div>'
+        f'<pre class="code-pre"><code>{chr(10).join(lines)}</code></pre>'
+        "</div>"
+    )
+
+
 def enhance_body(body_html: str, rel_root: str) -> tuple[str, list[tuple[str, str, str]]]:
     """Highlight code blocks, add anchor links, extract right-hand TOC entries."""
     body_html = body_html.replace("{ROOT}", rel_root)
@@ -289,6 +305,8 @@ def enhance_body(body_html: str, rel_root: str) -> tuple[str, list[tuple[str, st
         title_m = re.search(r'data-title="([^"]+)"', attrs)
         tour_m = re.search(r'data-tour="([^"]+)"', attrs)
         lang = lang_m.group(1) if lang_m else "text"
+        if 'data-kind="terminal"' in attrs:
+            return render_terminal(lang, code_raw)
         label = title_m.group(1) if title_m else lang
         tour_btn = f'<a class="code-tour-btn" href="{rel_root}{tour_m.group(1)}">Try in Tour &nearr;</a>' if tour_m else ""
         highlighted = highlight_code(code_raw, lang)
@@ -577,9 +595,9 @@ h2:hover .anchor, h3:hover .anchor, .anchor:focus { opacity: 1; text-decoration:
 
 /* An example in several languages: a tab for each */
 .code-tabs { margin: 12px 0 16px; }
-.code-tabs > .code-wrap { margin: 0 0 8px; }
-.code-tabs.tabbed > .code-wrap { margin: 0; border-top-left-radius: 0; }
-.code-tabs > .code-wrap[hidden] { display: none; }
+.code-tab > .code-wrap { margin: 0 0 8px; }
+.code-tabs.tabbed > .code-tab > .code-wrap:first-child { border-top-left-radius: 0; }
+.code-tab[hidden] { display: none; }
 .code-tabs.tabbed .code-label[data-plain] { visibility: hidden; }
 .tab-bar { display: flex; gap: 2px; }
 .tab-bar button {
@@ -640,6 +658,13 @@ h2:hover .anchor, h3:hover .anchor, .anchor:focus { opacity: 1; text-decoration:
 .tok-cmt { color: var(--tok-cmt); font-style: italic; }
 .tok-dec { color: var(--tok-dec); }
 .tok-prompt { color: var(--tok-prompt); user-select: none; }
+
+/* A command and its output: dark in both themes, so it reads apart from the code above it */
+.code-wrap.terminal { background: #111315; border-color: #2a2d31; }
+.terminal .code-head { border-bottom-color: #2a2d31; color: #8b9198; }
+.terminal .code-pre code { color: #9aa1a9; }
+.term-cmd { color: #e7eaee; }
+.term-prompt { color: #5fb878; user-select: none; }
 
 /* Notes / Warnings */
 .admonition {
@@ -831,11 +856,11 @@ DOCS_JS = r"""
   if (sbBack) sbBack.addEventListener("click", () => toggleSidebar(false));
 
   // An example in several languages: one tab shown, the language chosen kept across pages
-  const LANG_NAMES = { python: "Python", ts: "TypeScript", rust: "Rust" };
+  const LANG_NAMES = { python: "Python", ts: "TypeScript", rust: "Rust (experimental)" };
   const groups = [...document.querySelectorAll(".code-tabs")];
   function showLang(lang, fallback) {
     groups.forEach((g) => {
-      const wraps = [...g.children].filter((c) => c.classList.contains("code-wrap"));
+      const wraps = [...g.children].filter((c) => c.classList.contains("code-tab"));
       const pick = wraps.some((w) => w.dataset.lang === lang) ? lang : fallback ? wraps[0].dataset.lang : null;
       if (!pick) return;
       wraps.forEach((w) => { w.hidden = w.dataset.lang !== pick; });
@@ -846,7 +871,7 @@ DOCS_JS = r"""
     const bar = document.createElement("div");
     bar.className = "tab-bar";
     bar.setAttribute("role", "tablist");
-    [...g.children].filter((c) => c.classList.contains("code-wrap")).forEach((w) => {
+    [...g.children].filter((c) => c.classList.contains("code-tab")).forEach((w) => {
       const b = document.createElement("button");
       b.type = "button";
       b.setAttribute("role", "tab");

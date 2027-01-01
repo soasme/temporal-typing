@@ -11,6 +11,22 @@ model as a [Temporal IR](../ir.md) document. How to build and run it,
 `cargo temporal`, and a counterexample played back as a test are in
 [rust/README.md](../../rust/README.md).
 
+## Reading a file
+
+From a checkout, with `--source` the front-end reads the bodies as written,
+with no Charon, and reports what no checker could check. With `--ir` it
+writes the models as a [Temporal IR](../ir.md) document, which a checker
+reads:
+
+```
+$ cargo run -q --manifest-path rust/Cargo.toml -p temporal-typing-frontend -- --source rust/temporal-typing/examples/hour_clock.rs
+rust/temporal-typing/examples/hour_clock.rs:25: hour_clock_model: HourClock; 1 action; invariants type_ok
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+$ cargo run -q --manifest-path rust/Cargo.toml -p temporal-typing-frontend -- --ir --source rust/temporal-typing/examples/hour_clock.rs > hour_clock.json
+$ tanny check hour_clock.json
+PASS rust/temporal-typing/examples/hour_clock.rs::hour_clock_model  12 states
+```
+
 ## The declarations
 
 | Rust | Meaning |

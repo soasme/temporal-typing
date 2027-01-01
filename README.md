@@ -56,7 +56,11 @@ HCnxt == hr' = IF hr # 12 THEN hr + 1 ELSE 1
 HC    == HCini /\ [][HCnxt]_hr
 ```
 
-The same clock in Python and in TypeScript:
+The same clock in Python, TypeScript and Rust (experimental), each with
+the command that reads it and the command that checks it. Temporal Typing
+declares and does not check, as a type system leaves checking to its
+checker. Each language's front-end, shared by every checker, reads the
+declarations without running them and rejects what no checker could check:
 
 ```python
 from dataclasses import dataclass
@@ -77,7 +81,15 @@ class HourClock:
         self.hr = self.hr + 1 if self.hr != 12 else 1
 
 
-model = Model(HourClock)
+hour_clock_model = Model(HourClock)
+```
+
+```
+$ python -m temporal_typing examples/hour_clock.py
+examples/hour_clock.py:31: hour_clock_model: HourClock; 1 action; invariants type_ok
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+$ tanny check examples/hour_clock.py
+PASS examples/hour_clock.py::hour_clock_model  12 states
 ```
 
 ```ts
@@ -96,30 +108,55 @@ export class HourClock {
   }
 }
 
-export const model = new Model(HourClock);
-```
-
-`hr` is the state, `init` is `HCini`, and `tick`'s action is `HCnxt`:
-`prime(s.hr)` is `hr'`. A checker reads this source and checks that the
-type invariant holds in every state the clock can reach, and that the body
-of `tick` does what its action says.
-
-Temporal Typing declares and does not check, as a type system leaves
-checking to its checker. Each language's front-end, shared by every checker,
-reads the declarations without running them and rejects what no checker
-could check:
-
-```
-$ python -m temporal_typing examples/hour_clock.py
-examples/hour_clock.py:31: hour_clock_model: HourClock; 1 action; invariants type_ok
-1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+export const hourClockModel = new Model(HourClock);
 ```
 
 ```
 $ npx temporal-typing typescript/examples/hour_clock.ts
 typescript/examples/hour_clock.ts:23: hourClockModel: HourClock; 1 action; invariants typeOk
 1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+$ tanny check typescript/examples/hour_clock.ts
+PASS typescript/examples/hour_clock.ts::hourClockModel  12 states
 ```
+
+```rust
+use temporal_typing::{Model, Spec, prime, spec};
+
+#[derive(Spec)]
+pub struct HourClock {
+    #[state]
+    hr: u32,
+}
+
+#[spec(
+    init = init(|s| (1..=12).contains(&s.hr)),
+    type_ok = invariant(|s| (1..=12).contains(&s.hr)),
+)]
+impl HourClock {
+    #[action(|s| prime(s.hr) == if s.hr != 12 { s.hr + 1 } else { 1 })]
+    pub fn tick(&mut self) {
+        self.hr = if self.hr != 12 { self.hr + 1 } else { 1 };
+    }
+}
+
+pub fn hour_clock_model() -> Model<HourClock> {
+    Model::new()
+}
+```
+
+```
+$ cargo run -q --manifest-path rust/Cargo.toml -p temporal-typing-frontend -- --source rust/temporal-typing/examples/hour_clock.rs
+rust/temporal-typing/examples/hour_clock.rs:25: hour_clock_model: HourClock; 1 action; invariants type_ok
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+$ cargo run -q --manifest-path rust/Cargo.toml -p temporal-typing-frontend -- --ir --source rust/temporal-typing/examples/hour_clock.rs > hour_clock.json
+$ tanny check hour_clock.json
+PASS rust/temporal-typing/examples/hour_clock.rs::hour_clock_model  12 states
+```
+
+`hr` is the state, `init` is `HCini`, and `tick`'s action is `HCnxt`:
+`prime(s.hr)` is `hr'`. A checker reads this source and checks that the
+type invariant holds in every state the clock can reach, and that the body
+of `tick` does what its action says.
 
 A counterexample a checker finds, `python -m temporal_typing replay
 report.json` replays on the Python code itself, and `npx temporal-typing

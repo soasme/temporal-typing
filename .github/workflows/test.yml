@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  TANNY_REV: 40ffe8830819343e318311c77cd7a073432680b6
+  TANNY_REV: 02d09f2c707de83f70eeea33bf4a5661e966e07e
 
 jobs:
   test:
@@ -178,3 +178,6 @@ jobs:
 
       - name: Check the tour's lessons in both languages
         run: make tour TANNY=tanny
+
+      - name: Check the documents' transcripts against the commands
+        run: uv run python -m unittest tests.test_docs

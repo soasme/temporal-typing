@@ -589,14 +589,32 @@ typescript/examples/bank_account.ts:66: smallAccountModel: BankAccount; 2 action
 1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
 ```
 
+```
+$ cargo run -q --manifest-path rust/Cargo.toml -p temporal-typing-frontend -- --source rust/temporal-typing/examples/bank_account.rs
+rust/temporal-typing/examples/bank_account.rs:64: small_account_model: BankAccount; 2 actions; invariants within_limit, ledger_matches_balance, ledger_append_only; state constraint
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings
+```
+
 With `--ir`, a front-end writes the models as a [Temporal IR](ir.md)
 document, which a checker of any language reads. Tanny 0.5.0 and later
 runs the front-end itself, installed in the project with
-`npm install temporal-typing`, on a `.ts` file or a directory of them:
+`npm install temporal-typing`, on a `.py` or `.ts` file or a directory of them;
+for Rust it checks the IR that the Rust front-end writes:
+
+```
+$ tanny check examples/bank_account.py
+PASS examples/bank_account.py::small_account_model  884 states; deposit.amount ∈ 1..3, withdraw.amount ∈ 1..3; bounded by state_constraint
+```
 
 ```
 $ tanny check typescript/examples/bank_account.ts
 PASS typescript/examples/bank_account.ts::smallAccountModel  884 states; deposit.amount ∈ 1..3, withdraw.amount ∈ 1..3; bounded by state_constraint
+```
+
+```
+$ cargo run -q --manifest-path rust/Cargo.toml -p temporal-typing-frontend -- --ir --source rust/temporal-typing/examples/bank_account.rs > bank_account.json
+$ tanny check bank_account.json
+PASS rust/temporal-typing/examples/bank_account.rs::small_account_model  884 states; deposit.amount ∈ 1..3, withdraw.amount ∈ 1..3; bounded by state_constraint
 ```
 
 Predicates and bodies are a part of each language, given that language's
@@ -622,13 +640,22 @@ What a checker's result means:
 A counterexample is the checker's reading of your code. Replay it on the
 code itself before you fix anything: `python -m temporal_typing replay`
 reads the steps of each FAIL in `tanny check --json`'s report, the state
-after each step as [IR values](ir.md), and runs them in Python:
+after each step as [IR values](ir.md), and runs them on the code itself,
+as `npx temporal-typing replay` does in TypeScript:
 
 ```
 $ tanny check --json examples/die_hard.py > report.json
 $ python -m temporal_typing replay report.json
 NOT CONFIRMED examples/die_hard.py::spec_model  fill_big is not an action with a body: its step is not replayed
 REPRODUCED examples/die_hard.py::impl_model  invariant not_solved is false after step 7
+2 failures: 1 reproduced, 0 diverged, 1 not confirmed
+```
+
+```
+$ tanny check --json typescript/examples/die_hard.ts > report.json
+$ npx temporal-typing replay report.json
+NOT CONFIRMED typescript/examples/die_hard.ts::specModel  fillBig is not an action with a body: its step is not replayed
+REPRODUCED typescript/examples/die_hard.ts::implModel  invariant notSolved is false after step 7
 2 failures: 1 reproduced, 0 diverged, 1 not confirmed
 ```
 
@@ -666,15 +693,11 @@ guard is the action's `@requires` and its parameters' `Where`. A `throw`
 statement is a refusal and `assert`'s error an assertion. JavaScript gives
 `undefined` for an index out of range and goes past the safe integers
 without throwing, so a `runtime` FAIL that no call throws is NOT CONFIRMED,
-not DIVERGED:
+not DIVERGED.
 
-```
-$ tanny check --json typescript/examples/die_hard.ts > report.json
-$ npx temporal-typing replay report.json
-NOT CONFIRMED typescript/examples/die_hard.ts::specModel  fillBig is not an action with a body: its step is not replayed
-REPRODUCED typescript/examples/die_hard.ts::implModel  invariant notSolved is false after step 7
-2 failures: 1 reproduced, 0 diverged, 1 not confirmed
-```
+The Rust front-end does not replay: its `--playback` writes each
+counterexample as a test of the code
+([rust/README.md](../rust/README.md#a-counterexample-as-a-test)).
 
 `--test FILE` writes each counterexample replayed as a `node --test`
 test, as `--pytest` does in Python.
@@ -715,7 +738,7 @@ code itself, on random behaviours, as far past the model's bounds as you
 ask, and on code a checker refuses as `unsupported`, floats for one. In
 Python, `temporal_typing.testing` makes a model a
 [Hypothesis](https://hypothesis.works) state machine. It needs the
-`testing` extra:
+`testing` extra. TypeScript and Rust have no property tests yet:
 
 ```sh
 pip install 'temporal-typing[testing]'
@@ -806,7 +829,7 @@ replaces the class's actions and the function's code in place, so every
 caller is checked, whatever name it imported them by; outside the block
 nothing is checked, and nothing is imported unless you import the guard.
 `@guard(Tally)` on a test function guards that test, in `pytest` and
-`unittest` alike.
+`unittest` alike. TypeScript and Rust have no runtime guard yet.
 
 | Declaration | On a guarded call |
 | --- | --- |

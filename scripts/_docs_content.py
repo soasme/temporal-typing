@@ -42,21 +42,37 @@ def _admonition(kind: str, title: str, body_html: str) -> str:
 # ---------------------------------------------------------------------------
 # Code in several languages
 
-PRE_RE = r'<pre class="code-block" data-lang="(?:python|ts|rust)"[^>]*><code>[\s\S]*?</code></pre>'
+PRE_RE = r'<pre class="code-block" data-lang="(python|ts|rust)"[^>]*><code>[\s\S]*?</code></pre>'
 TABS_RE = re.compile(rf"{PRE_RE}(?:\s*{PRE_RE})+")
 
 
 def _tabs(body: str) -> str:
-    """Each run of code blocks in different languages as one example with a tab per language."""
+    """Each run of code and terminal blocks in different languages as one example with a tab per language.
+
+    A tab holds a language's blocks in their order: its code, then the command that runs it and what it prints.
+    """
 
     def group(m: re.Match[str]) -> str:
-        blocks = re.findall(PRE_RE, m.group(0))
-        langs = re.findall(r'<pre class="code-block" data-lang="(\w+)"', m.group(0))
-        if len(set(langs)) != len(langs):
+        tabs: dict[str, list[str]] = {}
+        for block in re.finditer(PRE_RE, m.group(0)):
+            tabs.setdefault(block.group(1), []).append(block.group(0))
+        if len(tabs) < 2:
             return m.group(0)
-        return '<div class="code-tabs">' + "".join(blocks) + "</div>"
+        return (
+            '<div class="code-tabs">'
+            + "".join(f'<div class="code-tab" data-lang="{lang}">{"".join(bs)}</div>' for lang, bs in tabs.items())
+            + "</div>"
+        )
 
     return TABS_RE.sub(group, body)
+
+
+def _terminal_lang(command: str) -> str:
+    """The language a command runs: its file's, else its tool's."""
+    for lang, pattern in (("python", r"\.py\b|temporal_typing"), ("ts", r"\.ts\b|npx"), ("rust", r"\.rs\b|cargo")):
+        if re.search(pattern, command):
+            return lang
+    return "text"
 
 
 # ---------------------------------------------------------------------------
@@ -371,9 +387,11 @@ def _md_body(slug: str, name: str, heading: str | None, links: dict[tuple[str, s
     body = markdown.markdown("\n".join(parts), extensions=["tables", "fenced_code", "attr_list"])
 
     def code(m: re.Match[str]) -> str:
+        if m.group(2):  # a command and what it prints: a terminal
+            return f'<pre class="code-block" data-lang="{_terminal_lang(m.group(2))}" data-kind="terminal"><code>{m.group(2)}'
         return f'<pre class="code-block" data-lang="{LANGS.get(m.group(1) or "", "text")}"><code>'
 
-    body = re.sub(r'<pre><code(?: class="language-([\w+-]+)")?>', code, body)
+    body = re.sub(r'<pre><code(?: class="language-([\w+-]+)")?>(\$ [^\n]*)?', code, body)
     return re.sub(r'href="([^"]+)"', lambda m: f'href="{html.escape(_href(html.unescape(m.group(1)), name, slug, links))}"', body)
 
 
