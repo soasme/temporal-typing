@@ -181,14 +181,19 @@ Each language's page has the whole of it: [Python](docs/languages/python.md),
 [Rust](docs/languages/rust.md) is in the repository, experimental and not
 released.
 
-## Status
+## Stability
 
-Alpha. The declarations and the Python and TypeScript front-ends are
-complete and tested against a conformance suite, and fuzzed against the
-languages themselves. [Tanny](https://github.com/soasme/tanny), built on
-[Manyan](https://github.com/soasme/manyan), checks them.
-[docs/checker.md](docs/checker.md) specifies what any checker must do. The
-API may change before 1.0 ([ROADMAP.md](ROADMAP.md)).
+1.0 freezes the Python library and its commands, the TypeScript package
+and its commands, the Temporal IR and trace (version 0), the diagnostic
+codes and the meaning in [docs/semantics.md](docs/semantics.md): a 1.x
+release adds to them and fixes them, and only 2.0 removes or changes
+them. [ROADMAP.md](ROADMAP.md) lists the surface exactly, and the
+semantic versioning promise. The [Rust](docs/languages/rust.md) front-end is
+experimental and outside it: it is in the repository, not released, and
+may change in any release.
+[Tanny](https://github.com/soasme/tanny), built on
+[Manyan](https://github.com/soasme/manyan), checks what the front-ends
+read; [docs/checker.md](docs/checker.md) specifies what any checker must do.
 
 ## Documentation
 

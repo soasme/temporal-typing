@@ -16,9 +16,9 @@ known: Python's `//` floors and JavaScript's `Math.trunc(a / b)` truncates,
 and the IR has an operator for each. A checker gives each operator the
 meaning this document gives it and nothing else.
 
-This is version 0 of the IR and of the trace (§10). Temporal Typing is
-before 1.0, so either can change in a release; §11 says how a change is
-versioned and which reader reads which version. Their JSON Schemas are
+This is version 0 of the IR and of the trace (§10). Temporal Typing 1.0
+freezes both: §11 says how a change is versioned and which reader reads which
+version. Their JSON Schemas are
 [schemas/ir.v0.json](schemas/ir.v0.json) and
 [schemas/trace.v0.json](schemas/trace.v0.json).
 

@@ -78,28 +78,101 @@ Done. What 0.4.0 left open, and the known limits it listed.
   a loop; only nesting the front-end recurses into (a subscript of a
   subscript, a few hundred deep) is refused as `unsupported`.
 
-## Later
-
-Known limits, none of which makes a checker report PASS for something it did
-not check:
-
-- The front-end leaves Python's own runtime rules to Python: a dataclass
-  field without a default after one with a default loads, and fails at import.
-- TypeScript's replay (`temporal-typing replay`) confirms a `runtime` FAIL
-  only where JavaScript throws: an index out of range gives `undefined`, and
-  arithmetic past the safe integers is inexact, so such a FAIL is NOT
-  CONFIRMED. It evaluates a `Where` from the IR as far as logic, comparison,
-  integer arithmetic and lengths go, and writes no test of a counterexample,
-  as Python's `--pytest` does.
-- No specification says how a value that two places share is modelled, within
-  a step or from one step to the next, so the TypeScript front-end refuses
-  where it would matter. One needs a judge: the reference checker copies each
-  variable between steps, so it cannot judge the second.
-
 ## 1.0.0
 
-The API is frozen once a checker passes the 0.3.0 suite on every example and
-its API changes have been used for a release.
+The bar ROADMAP set for 1.0.0 is met: a checker, Tanny, passes the whole
+conformance suite (`tests/checker`, and the examples), and the API changes of
+0.x have been used for releases. 1.0.0 freezes what follows, and
+[Semantic versioning](#semantic-versioning) says what a later release may do
+to it. What stands between 0.13.1 and 1.0.0 was
+[issue 18](https://github.com/soasme/temporal-typing/issues/18): what would
+change the API or let a checker report PASS for something it did not check
+landed; the rest is under [1.x](#1x).
+
+### The stable surface
+
+| Of | What is frozen |
+| --- | --- |
+| Python library | each name of `temporal_typing.__all__`, with its signature and its meaning in [docs/semantics.md](docs/semantics.md); `temporal_typing.guard` (`guard`, `GuardError`); `temporal_typing.testing` (`machine`), and the `testing` extra that installs its Hypothesis; `temporal_typing.replay` (`replay`, `from_itf`, `Outcome`); `temporal_typing.frontend` (`load`, `files`, `Program`, and the IR classes in its `__all__`, which mirror IR 0) |
+| Python command | `python -m temporal_typing [--json] [-q] [--root DIR] PATH ...` and `python -m temporal_typing replay REPORT [PATH ...] [--root DIR] [--pytest FILE]`: their options, and exit codes 0 (read, confirmed), 1 (an error, a diverged replay) and 2 (misuse) |
+| TypeScript package | each name the package exports at `temporal-typing`, `temporal-typing/frontend` and `temporal-typing/replay`, with its type; the `temporal-typing [--ir] [-q] PATH ...` and `temporal-typing replay REPORT [PATH ...] [--test FILE]` commands, their options and exit codes; Node 22 or later; the `typescript` peer dependency, `>=5.9.3 <7`, which the front-end reads your code with |
+| Documents | the Temporal IR, version 0 ([docs/ir.md](docs/ir.md), [schemas/ir.v0.json](docs/schemas/ir.v0.json)), and the trace, version 0 ([schemas/trace.v0.json](docs/schemas/trace.v0.json)): within a version a change only adds (ir.md §11) |
+| Diagnostics | each of the 27 codes of [docs/checker.md](docs/checker.md) §9, and whether it is an error or a warning; a code is never renamed, removed or changed in severity |
+| Meaning | [docs/semantics.md](docs/semantics.md) and what [docs/checker.md](docs/checker.md) says a checker MUST do; the verdict of each case of `tests/checker` |
+
+### Not covered
+
+- **The Rust front-end** (`rust/`) is experimental and not released. Its
+  attributes, commands and IR may change in any release, 1.x included
+  ([issue 28](https://github.com/soasme/temporal-typing/issues/28)).
+- **What the front-ends read.** A front-end refuses what no checker could
+  check, and which constructs that is can change in a release (see the
+  semantic versioning below); [docs/languages/constructs.md](docs/languages/constructs.md)
+  lists them for the version it is in.
+- **The words.** A diagnostic's message and the summary lines a command
+  prints are for people; only a code, and the IR and `--json`, are for
+  programs.
+- **Property tests.** What `machine` samples, and so which behaviours a
+  test finds, is Hypothesis's and may change.
+- **TypeScript's replay** confirms a FAIL only as far as JavaScript's own
+  behaviour goes; what it leaves NOT CONFIRMED may shrink.
+- **What is not an import or a command**: names that begin with an
+  underscore, and `tests/`, `scripts/`, `bench/`, `fuzz/`, `skills/`,
+  `docs/architecture` and the documentation site's build.
+- **The checkers** (Tanny, and the Manyan one below) are other projects with
+  their own versions: 1.0.0 says what they must do.
+
+### Semantic versioning
+
+1.y.z, with the frozen surface above.
+
+- **A patch** fixes a defect and changes no API: a front-end refuses what it
+  read wrongly, where a checker could report PASS for something it did not
+  check, as a construct a body holds twice and changes in place; a
+  front-end reads what it refused wrongly; a message, a document, a
+  speed-up, a dependency.
+- **A minor** adds: a name, an option, a command, an IR key, expression,
+  operator, type or statement (the IR stays version 0, and a reader refuses
+  what it does not know), a diagnostic code for a new check, a construct a
+  front-end reads, a SHOULD in checker.md, a supported Python, Node or
+  TypeScript; and drops one only after its end of life.
+- **A major** does anything else: removes, renames or changes the meaning of
+  what is frozen, changes a verdict of the conformance suite, adds a MUST to
+  checker.md that a 1.0 checker fails, writes IR or trace version 1.
+
+## 1.x
+
+None of these changes what a user calls, installs or reads, and each is
+additive or internal, so none waits for 2.0.
+
+- **Move the TypeScript front-end off the compiler API**
+  ([issue 12](https://github.com/soasme/temporal-typing/issues/12)):
+  TypeScript 7 has none. It is internal: the commands, exports and IR stay,
+  and 1.0.0 states the supported range, `>=5.9.3 <7`, as a peer dependency;
+  until this lands, TypeScript 7 is refused with a message.
+- **A guard and property tests in TypeScript**
+  ([issue 22](https://github.com/soasme/temporal-typing/issues/22)): new
+  exports.
+- **Say which actions `machine` never took**
+  ([issue 21](https://github.com/soasme/temporal-typing/issues/21)): a
+  report, not a failure.
+- **Warn when a `LeadsTo` is never triggered**
+  ([issue 20](https://github.com/soasme/temporal-typing/issues/20)): a
+  SHOULD in checker.md and a case in the suite, with a checker to say it.
+- **Model a value that two places share**
+  ([issue 25](https://github.com/soasme/temporal-typing/issues/25), and
+  [soasme/tanny#39](https://github.com/soasme/tanny/issues/39)): both
+  front-ends refuse it where a change in place would show; reading more of
+  it is additive.
+- **Replay confirms more in TypeScript**
+  ([issue 26](https://github.com/soasme/temporal-typing/issues/26)).
+- **Refuse a dataclass field without a default after one with**
+  ([issue 27](https://github.com/soasme/temporal-typing/issues/27)): a
+  module that cannot run.
+- **Release the Rust front-end and bring it into the surface**
+  ([issue 28](https://github.com/soasme/temporal-typing/issues/28)).
+- **Run the tests that need Tanny, and the oldest TypeScript, in CI**
+  ([issue 29](https://github.com/soasme/temporal-typing/issues/29)).
 
 ## The Manyan checker (a separate package)
 

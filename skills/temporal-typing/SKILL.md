@@ -7,7 +7,7 @@ description: Write, review, and model-check Python and TypeScript behavioural sp
 
 Write behavioural specifications directly on Python or TypeScript classes and functions, in Python's type annotations (`temporal_typing`) or TypeScript's decorators and types (the `temporal-typing` npm package), then statically model-check them with [Tanny](https://tanny.julin.ai/) (which translates them to TLA⁺ and checks them in process with Manyan without executing user code).
 
-Temporal Typing is before 1.0: names and semantics may change between minor versions. Pin `temporal-typing` and `tanny` in the project, and check the installed version's docs when something here does not match.
+Temporal Typing 1.x keeps its API: a minor version adds and a patch fixes (ROADMAP.md). The Rust front-end is experimental. Pin `temporal-typing` and `tanny` in the project, and check the installed version's docs when something here does not match.
 
 ## Verification Workflow
 
