@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import ast
 import copy
+import dataclasses
+import functools
 import itertools
 import random
 import tempfile
@@ -38,6 +40,15 @@ class S:
 {methods}
     def view(self) -> list[int]:
         return self.xs
+
+    def pick(self, v: list[int]) -> list[int]:
+        return v
+
+    def wrap(self, v: list[int]) -> list[list[int]]:
+        return [v]
+
+    def put(self, v: list[int]) -> Annotated[None, Action()]:
+        self.ys = v
 """
 
 STATEMENTS = [
@@ -80,7 +91,296 @@ STATEMENTS = [
     "for k in self.table:\n    self.table[k] = [k]",
     "for i in range(2):\n    mine = []\n    self.xs = mine",
     "for i in range(2):\n    mine.append(i)\n    self.ys = mine",
+    # the review's cases
+    "self.rows.extend([self.xs])",
+    "self.table.update({1: self.xs})",
+    "self.rows = self.rows + [self.xs]",
+    "self.table = self.table | {1: self.xs}",
+    "self.rows = [self.xs] * 2",
+    "self.ys = [r for r in self.rows][0]",
+    "mine = [*self.rows]",
+    # a value put into a container
+    "self.rows.extend(self.rows)",
+    "self.rows.extend(self.rows[:])",
+    "self.rows.extend(reversed(self.rows))",
+    "self.rows.extend([mine])",
+    "self.rows.extend(param)",
+    "self.rows.insert(0, self.xs)",
+    "self.rows.append(self.rows[0])",
+    "self.rows.insert(0, self.rows[0])",
+    "self.rows[0] = self.rows[0]",
+    "self.rows[0] = self.xs",
+    "self.rows[0] = mine",
+    "self.rows[:] = [self.xs]",
+    "self.rows[:] = self.rows + self.rows",
+    "self.rows[0:1] = [self.xs, self.xs]",
+    "self.rows[::2] = [self.xs]",
+    "self.rows += [self.xs]",
+    "self.rows += self.rows",
+    "self.rows *= 2",
+    "self.rows = self.rows * 2",
+    "self.rows = 2 * self.rows",
+    "self.rows = [[0]] * 2",
+    "self.rows = [mine] * 2",
+    "self.rows = [mine, mine]",
+    "self.rows = [self.xs, self.xs]",
+    "self.rows = [[0] for _ in range(2)]",
+    "self.rows = [mine for _ in range(2)]",
+    "self.rows = [self.xs for _ in range(2)]",
+    "self.rows = [list(r) for r in self.rows]",
+    "self.rows = [r for r in self.rows]",
+    "self.rows = list(self.rows)",
+    "self.rows = tuple(self.rows)",
+    "self.rows = list(self.rows) + [mine]",
+    "self.rows = list(self.rows) + list(self.rows)",
+    "self.rows = [*self.rows, *self.rows]",
+    "self.rows = [*self.rows, self.xs]",
+    "self.rows = sorted(self.rows)",
+    "self.rows = list(reversed(self.rows))",
+    "self.rows = list(zip(self.rows, self.rows))",
+    "self.rows = [self.xs, self.ys][:1]",
+    "self.rows = [self.xs][0:1]",
+    "self.rows = list([self.xs])",
+    "self.rows = sorted([self.xs, self.ys])",
+    "self.rows = list(enumerate(self.rows))",
+    "self.rows = [self.xs if self.n == 0 else self.ys]",
+    "self.rows = [self.xs or self.ys]",
+    "self.rows = [mine if mine else self.ys]",
+    "self.rows = self.rows + self.rows",
+    "self.rows = self.rows[:] + self.rows[:]",
+    "self.rows = [self.rows[0], self.rows[0]]",
+    "self.rows = [self.table[0]]",
+    "self.rows = [min(self.rows)]",
+    "self.rows = [max(self.rows)]",
+    "self.rows = [self.rows[0]][:]",
+    "self.ys = min(self.rows)",
+    "self.ys = max(self.rows)",
+    "self.ys = self.rows[-1]",
+    "self.ys = sorted(self.rows)[0]",
+    "self.ys = list(reversed(self.rows))[0]",
+    "self.ys = list(self.rows)[0]",
+    "self.ys = (self.rows + [])[0]",
+    "self.ys = ([*self.rows])[0]",
+    "self.ys = list(enumerate(self.rows))[0][1]",
+    "self.ys = list(zip(self.rows, self.rows))[0][0]",
+    "self.ys = self.rows.copy()[0]",
+    "self.ys = self.table.copy()[0]",
+    "self.ys = dict(self.table)[0]",
+    "self.ys = (self.table | {})[0]",
+    "self.ys = {**self.table}[0]",
+    "self.ys = {**self.table, 1: mine}[1]",
+    "self.ys = {0: self.xs}[0]",
+    "self.ys = {k: v for k, v in self.table.items()}[0]",
+    "self.ys = {k: v for k, v in self.table.items()}.get(0, [])",
+    "self.ys = list(self.table.values())[0]",
+    "self.ys = self.table.pop(0)",
+    "self.ys = self.rows.pop()",
+    "self.ys = self.table.setdefault(1, [])",
+    "self.ys = self.table.setdefault(1, self.xs)",
+    "self.table.setdefault(1, self.xs)",
+    "self.table.setdefault(1, mine)",
+    "self.table.setdefault(1, [])",
+    "self.table.update({1: mine})",
+    "self.table.update(self.table)",
+    "self.table.update({1: self.table[0]})",
+    "self.table.update(dict(self.table))",
+    "self.table.update({5: list(self.xs)})",
+    "self.table.update(((1, self.xs),))",
+    "self.table.update([(1, self.xs)])",
+    "self.table.update(x=self.xs)",
+    "self.table |= {1: self.xs}",
+    "self.table |= self.table",
+    "self.table[1] = self.table[0]",
+    "self.table = {**self.table, 1: self.xs}",
+    "self.table = {**self.table, **self.table}",
+    "self.table = {k: self.xs for k in range(2)}",
+    "self.table = {k: mine for k in range(2)}",
+    "self.table = {k: [k] for k in range(2)}",
+    "self.table = {k: v for k, v in self.table.items()}",
+    "self.table = {k: list(v) for k, v in self.table.items()}",
+    "self.table = dict(self.table)",
+    "self.table = dict(self.table) | {1: self.xs}",
+    "self.table = dict(zip([1, 2], [self.xs, self.ys]))",
+    "self.table = dict(zip([1, 2], [self.xs, self.xs]))",
+    "self.table = dict([(1, self.xs)])",
+    "self.table = self.table.copy()",
+    "self.table = {1: self.xs}",
+    "self.table = {1: self.ys, 2: self.ys}",
+    "self.table = dict(self.table.items())",
+    "self.table = dict(reversed(list(self.table.items())))",
+    "self.table = {v[0]: v for v in self.rows}",
+    "self.table = {v[0]: v for v in [self.xs, self.ys]}",
+    "self.table = {r[0]: r for r in self.rows}",
+    "for r in self.rows:\n    self.ys = r",
+    "for r in self.rows:\n    self.table[r[0]] = r",
+    "for r in self.rows:\n    mine = r",
+    "for a, b in self.table.items():\n    self.ys = b",
+    "for k, v in self.table.items():\n    self.rows.append(v)",
+    "for v in self.table.values():\n    self.ys = v",
+    "for v in list(self.rows):\n    self.rows.append(v)",
+    "for v in self.rows[:]:\n    self.rows.append(v)",
+    "for i, r in enumerate(self.rows):\n    self.ys = r",
+    "for r in self.rows:\n    r.append(1)",
+    "for r in self.rows:\n    self.xs = r",
+    "for a, b in zip(self.rows, self.rows):\n    self.xs = b",
+    "a, b = self.rows[0], self.xs",
+    "a, b = self.rows",
+    "a, *b = self.rows",
+    "*a, b = self.rows",
+    "a, b = self.xs, self.xs",
+    "a = b = self.xs",
+    "a = self.rows",
+    "a, b = self.rows\nself.ys = a",
+    "a, *b = self.rows\nself.rows = b",
+    "a, *b = self.rows\nself.rows = b\nself.ys = a",
+    "a, b = mine, mine",
+    "a = b = mine",
+    "a = b = [[0]]",
+    "a = b = self.rows",
+    "a, b = param, param",
+    "mine += [self.xs]",
+    "mine += self.rows",
+    "mine += mine",
+    "mine *= 2",
+    "mine = mine * 2",
+    "mine = [mine] * 2",
+    "mine = [mine, mine]",
+    "mine = [[0]] * 2",
+    "mine = [[0]] * 2\nmine[0].append(15)",
+    "mine = [[0], [0]]\nmine[0].append(15)",
+    "mine = [[0]]\nmine = mine + mine\nmine[0].append(15)",
+    "mine = [self.xs] + [self.xs]",
+    "mine = self.rows + []",
+    "mine = self.rows + []\nmine[0].append(15)",
+    "mine = self.rows[:]\nmine[0].append(15)",
+    "mine = list(self.rows)\nmine[0].append(15)",
+    "mine = self.rows.copy()\nmine[0].append(15)",
+    "mine = [r for r in self.rows]\nmine[0].append(15)",
+    "mine = [list(r) for r in self.rows]\nmine[0].append(15)",
+    "mine = [[*r] for r in self.rows]\nmine[0].append(15)",
+    "mine = {**self.table}\nmine[0].append(15)",
+    "mine = dict(self.table)\nmine[0].append(15)",
+    "mine = self.table | {}\nmine[0].append(15)",
+    "mine = [self.xs if True else self.ys]\nmine[0].append(15)",
+    "mine = sorted(self.rows)\nmine[0].append(15)",
+    "mine = list(reversed(self.rows))\nmine[0].append(15)",
+    "mine = list(zip(self.rows, self.rows))\nmine[0][0].append(15)",
+    "mine = list(enumerate(self.rows))\nmine[0][1].append(15)",
+    "mine = tuple(self.rows)\nmine[0].append(15)",
+    "mine = min(self.rows)\nmine.append(15)",
+    "mine = max(self.rows)\nmine.append(15)",
+    "mine = self.rows.pop()\nmine.append(15)",
+    "mine = self.table.get(0, [])\nmine.append(15)",
+    "mine = self.table.setdefault(2, [])\nmine.append(15)",
+    "mine = list(self.table.values())\nmine[0].append(15)",
+    "mine = list(self.table.items())\nmine[0][1].append(15)",
+    "mine = {1: self.xs}\nmine[1].append(15)",
+    "self.seen.update(self.xs)",
+    "self.seen.update({1, 2})",
+    "self.seen |= {1}",
+    "self.seen = self.seen | {1}",
+    "self.seen = set(self.xs) | self.seen",
+    "self.seen = {x for x in self.xs}",
+    "self.seen = self.seen.union(self.xs)",
+    "self.seen.add(self.n)",
+    "self.seen.add(len(mine))",
+    "self.seen.add(tuple(self.xs))",
+    "self.seen.add((1, 2))",
+    "self.seen = frozenset(self.xs)",
+    "self.seen.discard(1)",
+    "self.seen.intersection_update(self.xs)",
+    "self.seen.difference_update(self.xs)",
+    "self.seen.symmetric_difference_update(self.xs)",
+    "self.xs.extend(self.xs)",
+    "self.xs.extend(self.ys)",
+    "self.xs += self.ys",
+    "self.xs *= 2",
+    "self.xs = self.xs * 2",
+    "self.xs = self.xs + self.ys",
+    "self.xs = [0] * 3",
+    "self.xs = [0 for _ in range(3)]",
+    "self.xs[0:1] = self.ys",
+    "self.xs.insert(0, self.n)",
+    "self.xs.insert(0, self.xs[0])",
+    "self.xs.append(self.xs[0])",
+    "self.xs.remove(0)",
+    "self.xs.sort()",
+    "self.xs.reverse()",
+    "self.xs.clear()",
+    "self.xs.pop()",
+    "del self.xs[0]",
+    "del self.rows[0]",
+    "del self.table[0]",
+    "self.rows.remove(self.xs)",
+    "self.rows.clear()",
+    "self.rows.sort()",
+    "self.rows.reverse()",
+    "self.table.clear()",
+    "self.table.popitem()",
+    "self.table.pop(0, None)",
+    "self.ys = self.xs[:]",
+    "self.ys = self.xs[::-1]",
+    "self.ys = self.xs * 2",
+    "self.ys = self.xs + self.xs",
+    "self.ys = [*self.xs, *self.xs]",
+    "self.ys = [x for x in self.xs]",
+    "self.ys = sorted(self.xs)",
+    "self.ys = list(reversed(self.xs))",
+    "self.ys = self.xs.copy()",
+    "self.ys = param[:]",
+    "self.ys = param + []",
+    "self.ys = [*param]",
+    "self.ys = list(param)",
+    "self.rows = [param]",
+    "self.rows = [param, param]",
+    "self.rows = [param] * 2",
+    "self.rows.append(param)",
+    "self.rows.extend([param, param])",
+    "self.ys = self.rows[0][:]",
+    "self.ys = self.rows[0] + []",
+    "self.ys = mine[0] if mine and isinstance(mine[0], list) else []",
+    "self.ys = self.xs if self.n == 0 else self.xs",
+    "self.ys = self.xs or self.ys",
+    "self.ys = self.xs and self.ys",
+    "self.ys = (self.xs, self.ys)[0]",
+    "self.ys = [self.xs, self.ys][0]",
+    "self.ys = [self.xs, self.ys][1:][0]",
+    "self.ys = [[self.xs]][0][0]",
+    "self.ys = [*[self.xs]][0]",
+    "self.ys = self.pick(self.xs)",
+    "self.ys = self.pick(list(self.xs))",
+    "self.put(self.xs)",
+    "self.put(list(self.xs))",
+    "self.put(mine)",
+    "self.put(param)",
+    "self.put([1])",
+    "self.rows = self.wrap(self.xs)",
+    "self.rows = self.wrap(list(self.xs))",
+    "self.rows = self.wrap(mine)",
+    "self.xs = self.pick(self.xs)",
+    "self.ys = self.pick(mine)",
+    "self.ys = self.pick(param)",
+    "self.ys = self.pick(self.rows[0])",
+    "self.ys = self.pick(self.rows)",
+    "mine = self.pick(self.xs)\nmine.append(18)",
+    "mine = self.pick(self.rows[0])\nmine.append(18)",
+    "mine = self.wrap(self.xs)\nmine[0].append(18)",
+    "mine = self.view()\nmine.append(18)",
+    "self.seen = {self.n}",
 ]
+
+
+def copied(value: Any) -> Any:
+    """A copy as a checker makes it: a value held twice inside the value is two values, which ``copy.deepcopy`` keeps one."""
+    if isinstance(value, (list, tuple)):
+        return type(value)(copied(v) for v in value)
+    if isinstance(value, dict):
+        return {k: copied(v) for k, v in value.items()}
+    if isinstance(value, set):
+        return {copied(v) for v in value}
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return dataclasses.replace(value, **{f.name: copied(getattr(value, f.name)) for f in dataclasses.fields(value)})
+    return value
 
 
 class Copies(ast.NodeTransformer):
@@ -88,7 +388,12 @@ class Copies(ast.NodeTransformer):
 
     @staticmethod
     def copy_of(node: ast.expr) -> ast.expr:
-        return ast.Call(ast.Attribute(ast.Name("copy", ast.Load()), "deepcopy", ast.Load()), [node], [])
+        return ast.Call(ast.Name("copied", ast.Load()), [node], [])
+
+    def visit_AugAssign(self, node: ast.AugAssign) -> ast.AST:
+        self.generic_visit(node)
+        node.value = self.copy_of(node.value)
+        return node
 
     def visit_Assign(self, node: ast.Assign) -> ast.AST:
         self.generic_visit(node)
@@ -105,7 +410,10 @@ class Copies(ast.NodeTransformer):
         if isinstance(node.func, ast.Attribute):
             if node.func.attr in ("append", "add", "insert", "setdefault", "extend", "update"):
                 node.args = [self.copy_of(a) for a in node.args]
+                for kw in node.keywords:
+                    kw.value = self.copy_of(kw.value)
             elif isinstance(node.func.value, ast.Name) and node.func.value.id == "self":
+                node.args = [self.copy_of(a) for a in node.args]
                 return self.copy_of(node)
         return node
 
@@ -121,14 +429,19 @@ def program(rng: random.Random) -> tuple[str, list[list[str]]]:
     return HEAD.replace("{methods}", methods), pools
 
 
-def run(source: str, copying: bool, order: tuple[str, ...]) -> Any:
+@functools.cache
+def compiled(source: str, copying: bool) -> Any:
     tree = ast.parse(source)
     if copying:
         for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
-            for fn in (n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in "ab"):
+            for fn in (n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in ("a", "b")):
                 fn.body = [Copies().visit(stmt) for stmt in fn.body]
-    namespace: dict[str, Any] = {"copy": copy}
-    exec(compile(ast.fix_missing_locations(tree), "<sharing>", "exec"), namespace)  # noqa: S102
+    return compile(ast.fix_missing_locations(tree), "<sharing>", "exec")
+
+
+def run(source: str, copying: bool, order: tuple[str, ...]) -> Any:
+    namespace: dict[str, Any] = {"copied": copied}
+    exec(compiled(source, copying), namespace)  # noqa: S102
     state = namespace["S"]()
     for name in order:
         getattr(state, name)([20])
@@ -150,22 +463,61 @@ def differs(source: str) -> bool:
     return False
 
 
+REVIEW = [
+    "self.rows.extend([self.xs]); self.xs.append(6)",
+    "self.table.update({1: self.xs}); self.xs.append(6)",
+    "self.rows = self.rows + [self.xs]; self.xs.append(6)",
+    "self.table = self.table | {1: self.xs}; self.xs.append(6)",
+    "self.rows = [self.xs] * 2; self.xs.append(6)",
+    "self.ys = [r for r in self.rows][0]; self.ys.append(7)",
+    "mine = [*self.rows]; mine[0].append(12)",
+]
+"""The bodies a review found read, though Python runs them differently from a copying checker."""
+
+PROBES = ["self.xs.append(6)", "self.ys.append(7)", "self.rows[0].append(9)", "self.table[0].append(10)"]
+"""What the other action changes in place, to see whether a statement's values are held twice."""
+
+
+def specification(*bodies: list[str]) -> str:
+    methods = "\n".join(action(name, body) for name, body in zip("ab", bodies, strict=True))
+    return HEAD.replace("{methods}", methods)
+
+
 class Sharing(unittest.TestCase):
+    def errors(self, source: str) -> int:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "case.py"
+            path.write_text(source, encoding="utf-8")
+            return len(load([path]).errors)
+
+    def test_each_review_case_runs_differently_and_is_refused(self) -> None:
+        for body in REVIEW:
+            with self.subTest(body):
+                source = specification(body.split("; "), [])
+                self.assertTrue(differs(source))
+                self.assertGreater(self.errors(source), 0)
+
+    def test_each_statement_is_refused_where_another_action_shows_it_differs(self) -> None:
+        wrong = [
+            (statement, probe)
+            for statement in STATEMENTS
+            for probe in PROBES
+            if differs(source := specification([statement], [probe])) and not self.errors(source)
+        ]
+        self.assertEqual(wrong, [])
+
     def test_no_body_python_and_a_copying_checker_run_differently_is_read(self) -> None:
         rng = random.Random(2027)
         wrong, differing, refused = [], 0, 0
-        with tempfile.TemporaryDirectory() as tmp:
-            for i in range(400):
-                source, pools = program(rng)
-                path = Path(tmp) / f"case{i}.py"
-                path.write_text(source, encoding="utf-8")
-                errors = load([path]).errors
-                if differs(source):
-                    differing += 1
-                    if not errors:
-                        wrong.append(pools)
-                elif errors:
-                    refused += 1
+        for _ in range(400):
+            source, pools = program(rng)
+            errors = self.errors(source)
+            if differs(source):
+                differing += 1
+                if not errors:
+                    wrong.append(pools)
+            elif errors:
+                refused += 1
         self.assertEqual(wrong, [])
         self.assertGreater(differing, 40)  # the sweep finds sharing...
         self.assertGreater(refused, 0)  # ...and the front-end refuses a little more than it

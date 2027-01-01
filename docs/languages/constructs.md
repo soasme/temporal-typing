@@ -434,6 +434,115 @@ A value held twice: Python holds one list, set or dict under two names, where a 
 | `mine[0].append(1)` | `unsupported` |
 | `self.ys.append(7)` | `unsupported` |
 
+#### sharing_forms.py
+
+Every form that puts a list, set or dict under a second name, or twice in one container, is refused where a body changes it in place.
+
+| Construct | Result |
+| --- | --- |
+| `self.rows.extend([self.xs])` | `unsupported` |
+| `self.grid.extend(self.rows)` | `unsupported` |
+| `self.rows.extend(self.rows)` | `unsupported` |
+| `self.grid.extend(reversed(self.rows))` | `unsupported` |
+| `self.grid.extend(self.rows[1:])` | `unsupported` |
+| `self.grid.extend([r for r in self.rows])` | `unsupported` |
+| `self.table.update({1: self.xs})` | `unsupported` |
+| `self.table.update(self.table)` | `unsupported` |
+| `self.table.update([(1, self.xs)])` | `unsupported` |
+| `self.table.update(x=self.xs)` | `unsupported` |
+| `self.rows.append(self.xs)` | `unsupported` |
+| `self.rows.append(self.rows[0])` | `unsupported` |
+| `self.rows.insert(0, self.xs)` | `unsupported` |
+| `self.table.setdefault(1, self.xs)` | `unsupported` |
+| `self.rows[0] = self.xs` | `unsupported` |
+| `self.table[1] = self.table[0]` | `unsupported` |
+| `self.rows[:] = [self.xs]` | `unsupported` |
+| `self.rows[1:] = self.rows` | `unsupported` |
+| `self.xs[:1] = self.ys` | `unsupported` |
+| `self.rows = self.rows + [self.xs]` | `unsupported` |
+| `self.rows = self.rows + self.rows` | `unsupported` |
+| `self.rows = [self.xs] * 2` | `unsupported` |
+| `self.rows = [[0]] * 2` | `unsupported` |
+| `self.rows = self.rows * 2` | `unsupported` |
+| `self.rows = 2 * self.rows` | `unsupported` |
+| `self.table = self.table \| {1: self.xs}` | `unsupported` |
+| `self.table = self.table \| self.table` | `unsupported` |
+| `self.table = {**self.table, 1: self.xs}` | `unsupported` |
+| `self.table = {**self.table, **self.table}` | `unsupported` |
+| `self.grid = [*self.rows]` | `unsupported` |
+| `self.rows = [*self.rows, *self.rows]` | `unsupported` |
+| `self.table \|= {1: self.xs}` | `unsupported` |
+| `self.rows += [self.xs]` | `unsupported` |
+| `self.rows += self.rows` | `unsupported` |
+| `self.rows *= 2` | `unsupported` |
+| `self.rows = [self.xs, self.xs]` | `unsupported` |
+| `self.rows = list((self.xs, self.ys))` | `unsupported` |
+| `self.rows = [mine, mine]` | `unsupported` |
+| `self.table = {1: self.xs}` | `unsupported` |
+| `self.table = {1: self.ys, 2: self.ys}` | `unsupported` |
+| `self.grid = [r for r in self.rows]` | `unsupported` |
+| `self.rows = [self.xs for _ in range(2)]` | `unsupported` |
+| `self.rows = [mine for _ in range(2)]` | `unsupported` |
+| `self.ys = [r for r in self.rows][0]` | `unsupported` |
+| `self.rows = [v for v in [self.xs, self.ys]]` | `unsupported` |
+| `self.table = {k: self.xs for k in range(2)}` | `unsupported` |
+| `self.grid = list(r for r in self.rows)` | `unsupported` |
+| `self.grid = self.rows[:]` | `unsupported` |
+| `self.grid = self.rows[::-1]` | `unsupported` |
+| `self.grid = list(self.rows)` | `unsupported` |
+| `self.grid = list(tuple(self.rows))` | `unsupported` |
+| `self.grid = sorted(self.rows)` | `unsupported` |
+| `self.grid = list(reversed(self.rows))` | `unsupported` |
+| `self.ys = list(enumerate(self.rows))[0][1]` | `unsupported` |
+| `self.grid = [a for a, b in zip(self.rows, self.grid)]` | `unsupported` |
+| `self.grid = [a for a, b in zip(self.rows, self.rows)]` | `unsupported` |
+| `self.ys = min(self.rows)` | `unsupported` |
+| `self.ys = max(self.rows)` | `unsupported` |
+| `self.ys = min(self.xs, self.ys)` | `unsupported` |
+| `self.table = dict([(1, self.xs)])` | `unsupported` |
+| `self.table = dict(zip([1, 2], [self.xs, self.ys]))` | `unsupported` |
+| `self.grid = self.rows.copy()` | `unsupported` |
+| `self.grid = list(self.table.values())` | `unsupported` |
+| `self.grid = [v for k, v in self.table.items()]` | `unsupported` |
+| `self.ys = self.table.get(0, self.xs)` | `unsupported` |
+| `self.ys = self.table.get(0, [])` | `unsupported` |
+| `self.ys = self.rows.pop()` | `unsupported` |
+| `self.ys = self.table.setdefault(1, [])` | `unsupported` |
+| `self.ys = self.xs if self.size == 0 else self.ys` | `unsupported` |
+| `self.rows = [self.xs if self.size == 0 else self.ys]` | `unsupported` |
+| `self.ys = self.xs or self.ys` | `unsupported` |
+| `self.ys = self.xs and self.ys` | `unsupported` |
+| `self.ys = [self.xs, self.ys][0]` | `unsupported` |
+| `self.ys = [*[self.xs]][0]` | `unsupported` |
+| `self.rows = [self.xs, self.ys][:1]` | `unsupported` |
+| `self.rows = list([self.xs])` | `unsupported` |
+| `self.rows = sorted([self.xs, self.ys])` | `unsupported` |
+| `self.ys = a` | `unsupported` |
+| `self.grid = b` | `unsupported` |
+| `self.ys = r` | `unsupported` |
+| `self.ys = v` | `unsupported` |
+| `self.ys = r` | `unsupported` |
+| `self.table[r[0]] = r` | `unsupported` |
+| `self.rows = [a]` | `unsupported` |
+| `a.append(2)` | `unsupported` |
+| `self.rows = [a]` | `unsupported` |
+| `a.append(2)` | `unsupported` |
+| `a.append(2)` | `unsupported` |
+| `mine += [1]` | `unsupported` |
+| `mine[0].append(2)` | `unsupported` |
+| `mine[0].append(2)` | `unsupported` |
+| `mine[0].append(1)` | `unsupported` |
+| `mine[0].append(1)` | `unsupported` |
+| `mine[0].append(1)` | `unsupported` |
+| `mine[0].append(1)` | `unsupported` |
+| `mine[0].append(1)` | `unsupported` |
+| `mine[0][0].append(1)` | `unsupported` |
+| `self.keeps(self.xs)` | `unsupported` |
+| `mine.append(2)` | `unsupported` |
+| `self.ys = self.same(self.xs)` | `unsupported` |
+| `self.ys = self.same(mine)` | `unsupported` |
+| `mine.append(2)` | `unsupported` |
+
 #### statements.py
 
 Bodies: each statement and write outside the subset, and what a body may change in place.

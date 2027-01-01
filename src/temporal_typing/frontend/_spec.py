@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from . import ir
 from ._load import Def, Lib, Module, Std, Unresolved
 from ._report import Unsupported
-from ._subset import BodyFacts, MemberKind, Members, fields_written
+from ._subset import BodyFacts, MemberKind, Members, fields_written, writes_state
 from ._syntax import arity, drop_docstring, is_ellipsis_body, param_names, positional, receiver
 from ._types import Annotation
 from ._vocab import CLAUSES, Level
@@ -201,11 +201,13 @@ class SpecBuild:
                 self.members.kinds[name] = kind
 
         self.members.types = {name: f.type for name, f in {**self.constants, **self.variables}.items()}
-        for chain in merged.values():
+        for name, chain in merged.items():
             fn = chain[-1][0].node
             state = receiver(fn)
             if state is not None and not is_ellipsis_body(fn.body):
                 self.members.bodies.append((fn.body, state))
+                if writes_state(fn.body, state):
+                    self.members.writers.add(name)
 
         actions: dict[str, ir.Action] = {}
         operators: dict[str, ir.Operator] = {}
