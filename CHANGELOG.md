@@ -6,6 +6,7 @@
 * Refuse, in the Python front-end, a list, set or dict held under two names and changed in place, which a checker passed wrongly ([#24](https://github.com/soasme/temporal-typing/issues/24))
 * Read TypeScript with the user's typescript, 5.9.3 to 6 as a peer dependency where it was a dependency of 6.0.3, and say so where TypeScript 7 has no compiler API
 * Give a trace step an optional at, where its action is defined, which Tanny writes and the trace v0 schema refused
+* Compare the guide's verdicts in Python and TypeScript on the blocks that declare, not those that replay, test or guard, which Tanny refused whole
 * Show each docs example's command and its real output in its language tab, checked in CI ([#23](https://github.com/soasme/temporal-typing/pull/23))
 * Say what an aliasing specification must be judged by ([#17](https://github.com/soasme/temporal-typing/pull/17))
 
