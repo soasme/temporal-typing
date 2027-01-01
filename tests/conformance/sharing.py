@@ -112,6 +112,22 @@ class Shares:
         self.rows.append(list(v))
         self.rows[-1].append(3)
 
+    def holds_a_copy_of_a_list_of_lists(self, v: list[list[int]]) -> Annotated[None, Action()]:
+        self.grid = list(v)
+        self.grid.append([1])
+        self.grid = v[:]
+        self.grid[0] = [2]
+        self.grid = [list(r) for r in v]
+
+    def holds_a_copy_of_a_field_and_changes_the_field(self) -> Annotated[None, Action()]:
+        mine = list(self.rows)
+        self.rows.append([2])
+        mine.append([3])
+
+    def holds_the_inner_lists_of_a_copy(self, v: dict[int, list[int]]) -> Annotated[None, Action()]:
+        self.table = dict(v)
+        self.table[0].append(1)  # E: unsupported
+
     def view(self) -> list[int]:
         return self.xs
 

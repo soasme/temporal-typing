@@ -93,6 +93,10 @@ MERGES: Mapping[str, Use] = MappingProxyType({"extend": "iter", "update": "parts
 """The methods that hold the parts of their argument, and their keyword arguments."""
 TWICE = "a value held twice"
 """What a value owner is, where it is not a field: one value twice in one container."""
+PARTS = "^"
+"""Ends what a copy holds the parts of, as in ``rows^`` for ``list(self.rows)``: the copy is a value of its own, and shares only what is inside."""
+PART = "*"
+"""Ends a local that a value is a part of, as in ``mine*`` for ``mine[0]``: it is held as the local is, and not as a copy."""
 SCALAR = TypeRef("int")
 VALUE_CALLS = frozenset({"len", "sum", "abs", "int", "str", "bool", "any", "all", "round", "isinstance", "repr"})
 IMMUTABLE = frozenset({"int", "bool", "str", "none", "literal", "enum", "sort"})
@@ -117,10 +121,19 @@ class Members:
     """The methods whose body may change the state."""
 
     @cached_property
+    def changes(self) -> set[tuple[str, int]]:
+        """The fields whose value, of a type that may change in place, some body changes in place, and how many elements down."""
+        found = (c for stmts, state in self.bodies for c in changes_in_place(stmts, state))
+        return {(f, d) for f, d in found if f in self.types and may_change(self.types[f])}
+
+    @cached_property
     def changed(self) -> set[str]:
-        """The fields whose value, of a type that may change in place, some body changes in place."""
-        found = (f for stmts, state in self.bodies for f in changes_in_place(stmts, state))
-        return {f for f in found if f in self.types and may_change(self.types[f])}
+        return {f for f, _ in self.changes}
+
+    @cached_property
+    def changed_inside(self) -> set[str]:
+        """The fields some body changes an element of in place, as in ``self.rows[0].append(1)``."""
+        return {f for f, d in self.changes if d}
 
     def kind(self, name: str) -> MemberKind | None:
         return self.kinds.get(name)
@@ -1000,25 +1013,30 @@ class Checker:
         if kind is not None and not may_change(kind):
             return  # the value is a number, a string: holding it twice changes nothing
         owners = self._owners(scope, value, use)
-        self._conflict(scope, node, target, owners if inplace else owners - {target})
+        self._conflict(scope, node, target, owners if inplace else {o for o in owners if _field_of(o) != target})
         self._share_locals(scope, value, use, target)
 
     def _conflict(self, scope: Scope, node: ast.AST, target: str, others: set[str]) -> None:
+        """``target`` holds what ``others`` are, or hold the parts of (``rows^``): refused if a body changes either in place, or an element of either, for the parts."""
         assert scope.members is not None
-        if others and not {target, *others}.isdisjoint(scope.members.changed):
-            self.error(
-                scope,
-                node,
-                "unsupported",
-                f"{target} would hold {_named(sorted(others)[0])}, and a change of one would change the other; hold a copy, as in list(...)",
-            )
+        for other in sorted(others):
+            changed = scope.members.changed_inside if other.endswith(PARTS) else scope.members.changed
+            if {_field_of(other), target} & changed:
+                self.error(
+                    scope,
+                    node,
+                    "unsupported",
+                    f"{target} would hold {_named(other)}, and a change of one would change the other; hold a copy, as in list(...)",
+                )
+                return
 
     def _share_locals(self, scope: Scope, value: ast.expr, use: Use, target: str | None = None) -> None:
-        """What ``value`` is made of is held under another name now: a local that was its own is shared."""
-        for name in self._locals_of(scope, value, use):
+        """What ``value`` is made of is held under another name now: a local that was its own is shared, and one whose parts a copy holds is not."""
+        for entry in self._locals_of(scope, value, use):
+            name = _field_of(entry)
             if target is not None:
-                scope.holders.setdefault(name, set()).add(target)
-            if scope.locals.get(name) == "fresh":
+                scope.holders.setdefault(name, set()).add(target + (PARTS if entry.endswith(PARTS) else ""))
+            if scope.locals.get(name) == "fresh" and not entry.endswith(PARTS):
                 scope.locals[name] = "alias"
 
     def _augment(self, scope: Scope, stmt: ast.AugAssign) -> None:
@@ -1047,11 +1065,11 @@ class Checker:
         """A loop that changes in place what it iterates over sees it change, where a checker iterates a copy."""
         if scope.members is None or scope.receiver is None:
             return
-        held = self._owners(scope, loop.iter)
+        held = {o for o in self._owners(scope, loop.iter) if not o.endswith(PARTS)}  # a copy is not changed by the loop
         if held:
             held &= scope.members.changed
         if held:
-            changed = set(changes_in_place(loop.body, scope.receiver, frozenset(self._targets(scope, loop.target))))
+            changed = {f for f, _ in changes_in_place(loop.body, scope.receiver, frozenset(self._targets(scope, loop.target)))}
             for name in sorted(held & changed):
                 self.error(
                     scope,
@@ -1069,13 +1087,14 @@ class Checker:
             scope.types[name] = part
 
     def _owners(self, scope: Scope, value: ast.expr, use: Use = "value") -> set[str]:
-        """The fields whose value ``value`` may be, or hold: TWICE if it holds a value twice."""
+        """The fields whose value ``value`` may be, or hold: TWICE if it holds a value twice; ``rows^`` if it is a copy that holds the parts of ``rows``."""
         fields: set[str] = set()
         names: set[str] = set()
         self._refs(scope, value, use, fields, names)
         for name in names:
-            fields |= scope.holders.get(name, set())
-        return fields
+            held = scope.holders.get(_field_of(name), set())
+            fields |= {_field_of(f) for f in held} if name.endswith(PART) else held
+        return {_field_of(f) for f in fields} if use == "iter" else fields  # an element of a copy is a value of the original
 
     def _locals_of(self, scope: Scope, value: ast.expr, use: Use = "value") -> set[str]:
         """The locals whose value ``value`` may be, or hold."""
@@ -1179,7 +1198,21 @@ class Checker:
         return self._type_may_hold(self._type_of(scope, node), "parts")
 
     def _refs(self, scope: Scope, node: ast.expr, use: Use, fields: set[str], names: set[str]) -> None:
-        """Add to ``fields`` the fields, and to ``names`` the locals, whose value ``node`` may be or hold; a copy of it ("parts"), or what it is iterated as ("iter"), holds their parts."""
+        """Add to ``fields`` the fields, and to ``names`` the locals, whose value ``node`` may be or hold; a copy of it ("parts"), or what it is iterated as ("iter"), holds their parts.
+
+        A copy holds the parts of a field or local, and so ends it with ``^``. What else is made of one
+        of them (an element, a call) may be a part itself, which is held as the field is.
+        """
+        if _keeps_copies(node):
+            self._refs_of(scope, node, use, fields, names)
+            return
+        inner_fields: set[str] = set()
+        inner_names: set[str] = set()
+        self._refs_of(scope, node, use, inner_fields, inner_names)
+        fields |= {_field_of(f) for f in inner_fields}
+        names |= {_field_of(n) + PART for n in inner_names}
+
+    def _refs_of(self, scope: Scope, node: ast.expr, use: Use, fields: set[str], names: set[str]) -> None:
         members = scope.members
         if isinstance(node, ast.Name):
             if node.id in scope.locals and self._type_may_hold(scope.types.get(node.id), use):
@@ -1187,7 +1220,7 @@ class Checker:
         elif isinstance(node, (ast.Attribute, ast.Subscript)):
             if _is_slice(node):
                 assert isinstance(node, ast.Subscript)
-                self._refs(scope, node.value, "parts", fields, names)
+                self._combine(scope, [(node.value, "parts")], fields, names)
             elif (place := self._place(scope, node)) is not None:
                 if self._type_may_hold(place[1], use):
                     fields.add(place[0])
@@ -1229,6 +1262,7 @@ class Checker:
     ) -> None:
         """What a comprehension holds: a part of what it iterates over for each of its variables, and what it names besides, as many times as it runs."""
         variables = {n for gen in node.generators for n in self._targets(scope, gen.target)}
+        tops = {n for gen in node.generators if self._is_top(scope, gen.iter) for n in self._targets(scope, gen.target)}
         saved = (dict(scope.locals), dict(scope.holders), dict(scope.types))
         try:
             for gen in node.generators:
@@ -1242,13 +1276,15 @@ class Checker:
             inner_fields: set[str] = set()
             inner_names: set[str] = set()
             self._refs(scope, unstar(elt), "iter" if spread else "value", inner_fields, inner_names)
-            own = {n for n in inner_names if n in variables}
+            own = {n for n in map(_field_of, inner_names) if n in variables}
             for n in own:
-                fields |= scope.holders.get(n, set())
-            if inner_fields or inner_names - own:
+                held = scope.holders.get(n, set())
+                fields |= {_deep(h) for h in held} if n in tops else held
+            inner_names = {n for n in inner_names if _field_of(n) not in own}
+            if inner_fields or inner_names:
                 fields.add(TWICE)  # what the element names besides its variables, each element holds
             fields |= inner_fields
-            names |= inner_names - own
+            names |= inner_names
         finally:
             scope.locals, scope.holders, scope.types = saved
 
@@ -1273,7 +1309,9 @@ class Checker:
             fields.update(() if members is None else (f for f, t in members.types.items() if may_change(t)))
             self._combine(scope, [(a, "value") for a in (*args, *(k.value for k in node.keywords))], fields, names)
             return
-        if func.attr == "copy" or func.attr in VIEWS and func.attr != "keys":
+        if func.attr == "copy":
+            self._combine(scope, [(func.value, "parts")], fields, names)
+        elif func.attr in VIEWS and func.attr != "keys":
             self._refs(scope, func.value, "parts", fields, names)
         elif func.attr in ELEMENT_GETS:  # an element of it, or the default
             self._refs(scope, func.value, "parts", fields, names)
@@ -1288,12 +1326,22 @@ class Checker:
             f: set[str] = set()
             n: set[str] = set()
             self._refs(scope, part, use, f, n)
-            held = f | {key for name in n for key in scope.holders.get(name, set())} | {f"<{name}>" for name in n}
+            if use != "value" and self._is_top(scope, part):  # the container is new, and holds what the part holds
+                f, n = {_deep(x) for x in f}, {_deep(x) for x in n}
+            held = {_field_of(x) for x in f}
+            held |= {_field_of(key) for name in n for key in scope.holders.get(_field_of(name), set())}
+            held |= {f"<{_field_of(name)}>" for name in n}
             if seen & held:
                 fields.add(TWICE)
             seen |= held
             fields |= f
             names |= n
+
+    def _is_top(self, scope: Scope, node: ast.expr) -> bool:
+        """Whether ``node`` is a local or a place: what it is, is the value itself, so a copy of it holds the parts."""
+        if isinstance(node, ast.Name):
+            return True
+        return isinstance(node, (ast.Attribute, ast.Subscript)) and not _is_slice(node) and self._place(scope, node) is not None
 
     def _write(self, scope: Scope, node: ast.AST, name: str, facts: BodyFacts) -> None:
         assert scope.members is not None
@@ -1315,8 +1363,10 @@ class Checker:
     def _mutation(self, scope: Scope, value: ast.expr, node: ast.AST, facts: BodyFacts) -> Level:
         """``value`` is changed in place: it must be the state's field or a fresh local."""
         root = value
+        depth = 0
         while isinstance(root, ast.Subscript):
             self._expr(scope, root.slice, facts)
+            depth += not _is_slice(root)
             root = root.value
         if (
             isinstance(root, ast.Attribute)
@@ -1326,7 +1376,7 @@ class Checker:
         ):
             self._write(scope, root, root.attr, facts)
             for name, held in scope.holders.items():
-                if root.attr in held:
+                if root.attr in held or depth and root.attr + PARTS in held:
                     self.error(
                         scope,
                         node,
@@ -1361,7 +1411,47 @@ def _is_slice(node: ast.expr) -> bool:
 
 
 def _named(owner: str) -> str:
-    return owner if owner == TWICE else f"{owner}'s value"
+    if owner == TWICE:
+        return owner
+    return f"{owner.removesuffix(PARTS)}'s parts" if owner.endswith(PARTS) else f"{owner}'s value"
+
+
+def _field_of(owner: str) -> str:
+    """The field or local an owner is of: ``rows`` for ``rows^``."""
+    return owner.rstrip(PARTS + PART)
+
+
+def _deep(owner: str) -> str:
+    return owner if owner == TWICE or owner.endswith(PARTS) else owner + PARTS
+
+
+def _keeps_copies(node: ast.expr) -> bool:
+    """Whether what ``node`` holds the parts of is still only its parts: a copy, a display, a choice; an element or the result of a call may be a part itself."""
+    if isinstance(node, ast.Call):
+        func = node.func
+        if isinstance(func, ast.Name):
+            return func.id in COPY_CALLS and not (func.id in ("min", "max") and len(node.args) == 1)
+        return isinstance(func, ast.Attribute) and (func.attr == "copy" or func.attr in SET_OPERATIONS)
+    if isinstance(node, ast.Subscript):
+        return _is_slice(node)
+    return isinstance(
+        node,
+        (
+            ast.Name,
+            ast.List,
+            ast.Tuple,
+            ast.Set,
+            ast.Dict,
+            ast.ListComp,
+            ast.SetComp,
+            ast.GeneratorExp,
+            ast.DictComp,
+            ast.IfExp,
+            ast.BoolOp,
+            ast.BinOp,
+            ast.Starred,
+        ),
+    )
 
 
 def element(t: TypeRef | None) -> TypeRef | None:
@@ -1386,11 +1476,12 @@ def may_change(t: TypeRef) -> bool:
     return True
 
 
-def changes_in_place(stmts: list[ast.stmt], receiver: str, keys: frozenset[str] = frozenset()) -> Iterator[str]:
-    """Each field of ``receiver`` that ``stmts`` change in place, but the element a name in ``keys`` is the key of."""
+def changes_in_place(stmts: list[ast.stmt], receiver: str, keys: frozenset[str] = frozenset()) -> Iterator[tuple[str, int]]:
+    """Each field of ``receiver`` that ``stmts`` change in place, and how many elements down, but the element a name in ``keys`` is the key of."""
     for stmt in stmts:
         for node in ast.walk(stmt):
-            if isinstance(node, (ast.Assign, ast.Delete)):
+            stored = isinstance(node, (ast.Assign, ast.Delete))  # x[i] = v changes x, where x[i].append(v) changes x[i]
+            if stored:
                 targets = [t for t in node.targets if not isinstance(t, (ast.Attribute, ast.Name))]
             elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
                 targets = [node.target]
@@ -1409,7 +1500,16 @@ def changes_in_place(stmts: list[ast.stmt], receiver: str, keys: frozenset[str] 
                 for part in ast.walk(t) if isinstance(t, (ast.Tuple, ast.List)) else (t,):
                     field = _field(part, receiver)
                     if field is not None:
-                        yield field
+                        yield field, max(_depth(part) - (stored and isinstance(part, ast.Subscript)), 0)
+
+
+def _depth(node: ast.AST) -> int:
+    """How many elements down ``node`` is, as in 1 for ``self.rows[0]``; a slice is a copy, so it is not one."""
+    depth = 0
+    while isinstance(node, (ast.Subscript, ast.Attribute)):
+        depth += isinstance(node, ast.Subscript) and not _is_slice(node)
+        node = node.value
+    return depth
 
 
 def _is_fresh(value: ast.expr) -> bool:

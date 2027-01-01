@@ -91,6 +91,19 @@ STATEMENTS = [
     "self.xs = param.copy()",
     "self.rows.append(list(param))",
     "self.xs = param[:]",
+    "self.rows = list(self.rows)",
+    "self.rows.append(list(self.rows))",
+    "self.rows.append(self.rows[:])",
+    "self.rows = [list(r) for r in self.rows]",
+    "self.rows = [r for r in self.rows]",
+    "self.table = dict(self.table)",
+    "self.ys = list(self.rows)[0]",
+    "mine = list(self.rows)",
+    "mine = list(self.rows)\nself.rows.append([1])",
+    "mine = list(self.rows)\nself.ys = mine[0]",
+    "mine = list(self.rows)\nself.rows = mine",
+    "mine = [[0]]\nself.rows = list(mine)\nmine.append([1])",
+    "mine = [[0]]\nself.rows = list(mine)\nmine[0].append(1)",
     "mine = self.xs",
     "mine = self.ys",
     "mine = [self.xs]",
@@ -480,6 +493,45 @@ REVIEW = [
 ]
 """The bodies a review found read, though Python runs them differently from a copying checker."""
 
+READ = [
+    ("list[int]", "self.xs = list(param); self.xs.append(6)"),
+    ("list[int]", "self.xs = param.copy(); self.xs.append(6)"),
+    ("list[int]", "self.rows.append(list(param)); self.rows[-1].append(6)"),
+    ("list[int]", "self.xs = param[:]; self.xs.append(6)"),
+    ("list[int]", "self.xs = [x for x in param]; self.xs.append(6)"),
+    ("list[int]", "self.seen = set(param); self.seen.add(6)"),
+    ("list[int]", "self.ys = [1, 2]; self.ys.append(6)"),
+    ("list[int]", "self.rows = [[1], [2]]; self.rows[0].append(6)"),
+    ("list[list[int]]", "self.rows = list(param); self.rows.append([6])"),
+    ("list[list[int]]", "self.rows = param[:]; self.rows[0] = [6]"),
+    ("list[list[int]]", "self.rows = [list(r) for r in param]; self.rows[0].append(6)"),
+    ("list[int]", "mine = list(self.rows); self.rows.append([6])"),
+    ("list[int]", "self.rows = list(self.rows); self.rows.append([6])"),
+    ("list[int]", "self.rows = list(self.rows); self.rows[0].append(6)"),
+    ("list[int]", "self.rows.append(self.rows[:]); self.rows.append([6])"),
+]
+"""A copy is a value of its own, so storing it and changing it or what it was copied from, but not what they share, is read."""
+
+SHARED = [
+    "self.rows.append(list(self.rows)); self.rows[0].append(6)",
+    "self.ys = list(self.rows)[0]; self.ys.append(6)",
+    "self.ys = self.rows[:][0]; self.ys.append(6)",
+    "self.ys = [r for r in self.rows][0]; self.ys.append(6)",
+    "mine = list(self.rows); self.rows[0].append(6); self.ys = mine[0]",
+    "mine = list(self.rows); self.ys = mine[0]; self.ys.append(6)",
+    "mine = [[0]]; self.rows = list(mine); mine[0].append(6)",
+    "self.rows = list(self.rows) + list(self.rows); self.rows[0].append(6)",
+]
+"""A copy is shallow: what it holds of a list of lists is still the inner lists, which storing and changing is refused."""
+
+PARAMS = [
+    ("list[list[int]]", "self.rows = list(param); self.rows[0].append(6)"),
+    ("list[list[int]]", "self.ys = list(param)[0]; self.ys.append(6)"),
+    ("list[list[int]]", "self.rows = param[:]; self.rows[0].append(6)"),
+    ("list[list[int]]", "self.rows.append(list(param)); self.rows[-1][0].append(6)"),
+]
+"""A copy of a list of lists the caller holds, with an inner list stored and changed; the caller's is the second name."""
+
 PROBES = ["self.xs.append(6)", "self.ys.append(7)", "self.rows[0].append(9)", "self.table[0].append(10)"]
 """What the other action changes in place, to see whether a statement's values are held twice."""
 
@@ -501,6 +553,27 @@ class Sharing(unittest.TestCase):
             with self.subTest(body):
                 source = specification(body.split("; "), [])
                 self.assertTrue(differs(source))
+                self.assertGreater(self.errors(source), 0)
+
+    def test_each_copy_is_read_and_python_runs_it_as_a_copying_checker_does(self) -> None:
+        for kind, body in READ:
+            with self.subTest(body):
+                source = specification(body.split("; "), []).replace("param: list[int]", f"param: {kind}")
+                self.assertEqual(self.errors(source), 0)
+                if kind == "list[int]":
+                    self.assertFalse(differs(source))
+
+    def test_each_shallow_copy_that_holds_an_inner_list_twice_is_refused_as_python_runs_it_differently(self) -> None:
+        for body in SHARED:
+            with self.subTest(body):
+                source = specification(body.split("; "), [])
+                self.assertTrue(differs(source))
+                self.assertGreater(self.errors(source), 0)
+
+    def test_a_copy_of_a_parameter_that_holds_lists_still_shares_them(self) -> None:
+        for kind, body in PARAMS:
+            with self.subTest(body):
+                source = specification(body.split("; "), []).replace("param: list[int]", f"param: {kind}")
                 self.assertGreater(self.errors(source), 0)
 
     def test_each_statement_is_refused_where_another_action_shows_it_differs(self) -> None:
