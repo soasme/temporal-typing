@@ -217,7 +217,9 @@ describe("the documents", () => {
         if (!first.startsWith("$ npx temporal-typing ") || first.includes(">")) continue;
         const args = first.slice("$ npx temporal-typing ".length).split(" ");
         const out = spawnSync(process.execPath, [cli, ...args], { cwd: REPO, encoding: "utf8" });
-        assert.deepEqual(out.stdout.trimEnd().split("\n"), lines.slice(1), `${name}: ${first}`);
+        // what it printed is up to the next command of the block, which another tool runs
+        const next = lines.findIndex((l, i) => i > 0 && l.startsWith("$ "));
+        assert.deepEqual(out.stdout.trimEnd().split("\n"), lines.slice(1, next < 0 ? undefined : next), `${name}: ${first}`);
         ran += 1;
       }
     }
