@@ -178,3 +178,6 @@ jobs:
 
       - name: Check the tour's lessons in both languages
         run: make tour TANNY=tanny
+
+      - name: Check the documents' transcripts against the commands
+        run: uv run python -m unittest tests.test_docs
