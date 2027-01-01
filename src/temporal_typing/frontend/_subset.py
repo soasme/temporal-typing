@@ -84,6 +84,7 @@ MUTATORS = frozenset(
 FRESH_CALLS = frozenset({"list", "tuple", "set", "frozenset", "dict", "sorted"})
 ELEMENT_GETS = frozenset({"get", "pop", "setdefault", "popitem"})
 VIEWS = frozenset({"keys", "values", "items"})
+SPREAD_PUTS = frozenset({"extend", "update"})
 ELEMENT_PUTS: Mapping[str, int] = MappingProxyType({"append": 0, "appendleft": 0, "add": 0, "insert": 1, "setdefault": 1})
 VALUE_CALLS = frozenset({"len", "sum", "abs", "int", "str", "bool", "any", "all", "round", "isinstance", "repr"})
 IMMUTABLE = frozenset({"int", "bool", "str", "none", "literal", "enum", "sort"})
@@ -910,9 +911,16 @@ class Checker:
     def _put(self, scope: Scope, call: ast.Call) -> None:
         """``x.append(v)`` and its like: ``v`` is held by ``x`` now."""
         func = call.func
-        if not (isinstance(func, ast.Attribute) and func.attr in ELEMENT_PUTS):
+        if not (isinstance(func, ast.Attribute) and (func.attr in ELEMENT_PUTS or func.attr in SPREAD_PUTS)):
             return
-        values = call.args[ELEMENT_PUTS[func.attr] :]
+        values = call.args[ELEMENT_PUTS.get(func.attr, 0) :]
+        if func.attr in SPREAD_PUTS and call.args:  # x.extend(y) holds y's parts, as [*y] does
+            spread = (
+                ast.Dict([None], [call.args[0]])
+                if func.attr == "update"
+                else ast.List([ast.Starred(call.args[0], ast.Load())], ast.Load())
+            )
+            values = [spread]
         if (place := self._place(scope, func.value)) is not None:
             for value in values:
                 self._keep(scope, call, place[0], element(place[1]), value)
@@ -1007,16 +1015,17 @@ class Checker:
                 self._holds(scope, node.value, fields, names)
         elif isinstance(node, (ast.List, ast.Tuple, ast.Set)):
             for e in node.elts:
-                if not isinstance(e, ast.Starred):  # a spread copies
-                    self._holds(scope, e, fields, names)
+                self._parts(scope, e.value, fields, names) if isinstance(e, ast.Starred) else self._holds(scope, e, fields, names)
         elif isinstance(node, ast.Dict):
             for key, e in zip(node.keys, node.values, strict=True):
-                if key is not None:
-                    self._holds(scope, e, fields, names)
-        elif isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
-            self._holds(scope, node.elt, fields, names)
-        elif isinstance(node, ast.DictComp):
-            self._holds(scope, node.value, fields, names)
+                self._parts(scope, e, fields, names) if key is None else self._holds(scope, e, fields, names)
+        elif isinstance(node, ast.BinOp):  # x + y, x | y and x * n are new, holding the parts of x and y
+            self._parts(scope, node.left, fields, names)
+            self._parts(scope, node.right, fields, names)
+        elif isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
+            self._holds(scope, node.value if isinstance(node, ast.DictComp) else node.elt, fields, names)
+            for g in node.generators:  # what it makes of the variable is of what it iterates
+                self._parts(scope, g.iter, fields, names)
         elif isinstance(node, ast.IfExp):
             self._holds(scope, node.body, fields, names)
             self._holds(scope, node.orelse, fields, names)
@@ -1026,10 +1035,17 @@ class Checker:
         elif isinstance(node, ast.Call):
             self._holds_call(scope, node, fields, names)
 
+    def _parts(self, scope: Scope, node: ast.expr, fields: set[str], names: set[str] | None) -> None:
+        """Add what a copy of ``node`` holds: the parts of a field, and what any other value holds."""
+        if self._place(scope, node) is not None:
+            self._shares_parts(scope, node, fields)
+        else:
+            self._holds(scope, node, fields, names)
+
     def _shares_parts(self, scope: Scope, source: ast.expr, fields: set[str]) -> None:
         """A copy of the field ``source`` holds the parts of it that may change in place."""
         place = self._place(scope, source)
-        if place is not None:
+        if place is not None and (place[1] is None or may_change(place[1])):
             kind = element(place[1])
             if kind is None or may_change(kind):
                 fields.add(place[0])

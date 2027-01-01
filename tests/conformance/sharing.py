@@ -81,6 +81,29 @@ class Shares:
         self.ys.append(7)  # E: unsupported
         self.zs = list(mine)
 
+    def holds_it_by_extend(self) -> Annotated[None, Action()]:
+        self.rows.extend([self.xs])  # E: unsupported
+
+    def holds_it_by_update(self) -> Annotated[None, Action()]:
+        self.table.update({1: self.xs})  # E: unsupported
+
+    def holds_it_in_a_sum(self) -> Annotated[None, Action()]:
+        self.rows = self.rows + [self.xs]  # E: unsupported
+
+    def holds_it_in_a_repeat(self) -> Annotated[None, Action()]:
+        self.rows = [self.xs] * 2  # E: unsupported
+
+    def holds_it_in_a_spread(self) -> Annotated[None, Action()]:
+        self.rows = [*self.rows, self.xs]  # E: unsupported
+
+    def holds_an_element_by_a_comprehension(self) -> Annotated[None, Action()]:
+        self.ys = [r for r in self.rows][0]  # E: unsupported
+
+    def holds_only_values(self) -> Annotated[None, Action()]:
+        self.xs.extend(self.ys)
+        self.ys = [self.last + 1]
+        self.zs = self.xs + self.ys
+
     def view(self) -> list[int]:
         return self.xs
 

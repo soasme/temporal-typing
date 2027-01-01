@@ -433,6 +433,12 @@ A value held twice: Python holds one list, set or dict under two names, where a 
 | `self.grid = self.rows[:]` | `unsupported` |
 | `mine[0].append(1)` | `unsupported` |
 | `self.ys.append(7)` | `unsupported` |
+| `self.rows.extend([self.xs])` | `unsupported` |
+| `self.table.update({1: self.xs})` | `unsupported` |
+| `self.rows = self.rows + [self.xs]` | `unsupported` |
+| `self.rows = [self.xs] * 2` | `unsupported` |
+| `self.rows = [*self.rows, self.xs]` | `unsupported` |
+| `self.ys = [r for r in self.rows][0]` | `unsupported` |
 
 #### statements.py
 
