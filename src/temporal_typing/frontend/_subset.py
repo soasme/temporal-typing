@@ -1250,7 +1250,9 @@ class Checker:
             elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == scope.receiver:
                 # a property or operator may give any field's own value
                 fields.update(() if members is None else (f for f, t in members.types.items() if may_change(t)))
-            else:
+            elif not _indexes_local(node) or self._type_may_hold(
+                self._type_of(scope, node), use
+            ):  # list(param[0]) of a list[int] holds nothing
                 self._refs(scope, node.value, use, fields, names)
         elif isinstance(node, (ast.List, ast.Tuple, ast.Set)):
             self._combine(
@@ -1434,6 +1436,13 @@ def _root(node: ast.expr) -> str | None:
     while isinstance(node, ast.Subscript):
         node = node.value
     return node.id if isinstance(node, ast.Name) else None
+
+
+def _indexes_local(node: ast.expr) -> bool:
+    """Whether ``node`` is a local indexed, ``param[0][1]``, whose type is its declared type's element."""
+    while isinstance(node, ast.Subscript) and not _is_slice(node):
+        node = node.value
+    return isinstance(node, ast.Name)
 
 
 def _is_slice(node: ast.expr) -> bool:

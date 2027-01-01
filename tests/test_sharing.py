@@ -629,6 +629,23 @@ def calling(caller: str, params: str, body: str, way: str = "") -> str:
 
 
 class Sharing(unittest.TestCase):
+    def test_a_callee_that_changes_a_copy_of_an_element_of_its_argument_is_read(self) -> None:
+        for body in [
+            "mine = []\n        mine.append(list(param[0]))\n        mine[0].append(9)",
+            "mine = [list(param[0])]\n        mine[0].append(9)",
+            "mine = [[0]]\n        mine[0] = list(param[0])\n        mine[0].append(9)",
+            "mine = []\n        mine += [list(param[0])]\n        mine[0].append(9)",
+            "d = {}\n        d[0] = list(param[0])\n        d[0].append(9)",
+        ]:
+            callee = f"    def b(self, param: list[list[int]]) -> Annotated[None, Action()]:\n        {body}\n"
+            caller = "    def a(self, param: list[int]) -> Annotated[None, Action()]:\n        self.b(self.rows)\n"
+            source = HEAD.replace("{methods}", f"{caller}\n{callee}\n" + action("c", ["self.n = 0"]))
+            with self.subTest(body), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "case.py"
+                path.write_text(source, encoding="utf-8")
+                self.assertFalse(differs(source))
+                self.assertEqual(load([path]).errors, ())
+
     def refused(self, source: str) -> None:
         self.assertTrue(differs(source))
         self.assertGreater(self.errors(source), 0)
