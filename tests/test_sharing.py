@@ -9,6 +9,7 @@ the two end in different states, the front-end must have refused the source.
 from __future__ import annotations
 
 import ast
+import builtins
 import copy
 import dataclasses
 import functools
@@ -98,6 +99,11 @@ STATEMENTS = [
     "self.rows = [r for r in self.rows]",
     "self.table = dict(self.table)",
     "self.ys = list(self.rows)[0]",
+    "self.rows[0] += [9]",
+    "mine = list(self.rows)\nmine[0] += [9]",
+    "mine = []\nmine.extend(self.rows)\nmine[0].append(9)",
+    "mine = {}\nmine[0] = self.rows[0]\nmine[0].append(9)",
+    "self.ys = self.pick(list(self.rows)[0])",
     "mine = list(self.rows)",
     "mine = list(self.rows)\nself.rows.append([1])",
     "mine = list(self.rows)\nself.ys = mine[0]",
@@ -426,6 +432,11 @@ class Copies(ast.NodeTransformer):
 
     def visit_Call(self, node: ast.Call) -> ast.AST:
         self.generic_visit(node)
+        if isinstance(node.func, ast.Name) and not hasattr(builtins, node.func.id):  # a function of the module
+            node.args = [self.copy_of(a) for a in node.args]
+            for kw in node.keywords:
+                kw.value = self.copy_of(kw.value)
+            return self.copy_of(node)
         if isinstance(node.func, ast.Attribute):
             if node.func.attr in ("append", "add", "insert", "setdefault", "extend", "update"):
                 node.args = [self.copy_of(a) for a in node.args]
@@ -534,7 +545,64 @@ PARAMS = [
 ]
 """A copy of a list of lists the caller holds, with an inner list stored and changed; the caller's is the second name."""
 
-PROBES = ["self.xs.append(6)", "self.ys.append(7)", "self.rows[0].append(9)", "self.table[0].append(10)"]
+CALLEES = [
+    "mine = list(p)\nmine[0].append(9)",
+    "mine = p[:]\nmine[0].append(9)",
+    "mine = p.copy()\nmine[-1].append(9)",
+    "mine = [r for r in p]\nmine[0].append(9)",
+    "mine = [*p]\nmine[0].append(9)",
+    "mine = p + [[1]]\nmine[0].append(9)",
+    "mine = sorted(p)\nmine[0].append(9)",
+    "mine = list(p)\nx = mine[0]\nx.append(9)",
+    "mine = list(p)\nfor r in mine:\n    r.append(9)",
+    "mine = list(p)\nmine[0][0] = 9",
+    "mine = list(p)\nmine[0] += [9]",
+    "mine = list(p)\nq = list(mine)\nq[0].append(9)",
+    "for r in list(p):\n    r.append(9)",
+    "mine = []\nmine.append(p[0])\nmine[0].append(9)",
+    "mine = []\nmine.extend(p)\nmine[0].append(9)",
+    "mine = []\nmine += p\nmine[0].append(9)",
+    "mine = {}\nmine[0] = p[0]\nmine[0].append(9)",
+    "mine = [[0]]\nmine[0] = p[0]\nmine[0].append(9)",
+    "mine = []\nfor r in p:\n    mine += [r]\nmine[0].append(9)",
+    "mine = []\nmine.extend([r for r in p])\nmine[0].append(9)",
+]
+"""What a callee of ``self.h(self.rows)`` (``p: list[list[int]]``) does with a copy of, or a value made of, its parameter that changes an inner list, which Python shares with the field."""
+
+TABLE_CALLEES = [
+    "mine = dict(p)\nmine[0].append(9)",
+    "mine = p.copy()\nmine[0].append(9)",
+    "mine = {**p}\nmine[0].append(9)",
+    "mine = list(p.values())\nmine[0].append(9)",
+    "mine = {}\nmine.update(p)\nmine[0].append(9)",
+    "mine = {}\nmine |= p\nmine[0].append(9)",
+    "mine = {}\nmine.setdefault(0, p[0])\nmine[0].append(9)",
+    "mine = {}\nmine[0] = p[0]\nmine[0].append(9)",
+]
+"""The same, for ``self.h(self.table)`` (``p: dict[int, list[int]]``)."""
+
+INNER = "mine = list(p)\nmine[0].append(9)"
+
+# each way a field reaches a parameter: the call, the parameters, how the callee is made, and what it does (the inner list by default)
+LIST = "p: list[list[int]]"
+WAYS = [
+    ("positional", "self.h(self.rows)", LIST, "", INNER),
+    ("keyword", "self.h(p=self.rows)", LIST, "", INNER),
+    ("default, given by keyword", "self.h(p=self.rows)", "p: list[list[int]] | None = None", "", INNER),
+    ("a local that holds the field", "x = self.rows\n        self.h(x)", LIST, "", INNER),
+    ("a copy of the field", "self.h(list(self.rows))", LIST, "", INNER),
+    ("a slice of the field", "self.h(self.rows[:])", LIST, "", INNER),
+    ("two parameters", "self.h(self.rows, self.rows)", LIST + ", q: list[list[int]]", "", "mine = list(q)\nmine[0].append(9)"),
+    ("starred", "self.h(*self.rows)", "p: list[int]", "", "mine = [p]\nmine[0].append(9)"),
+    ("a method", "self.h(self.rows)", LIST, "method", INNER),
+    ("a helper that a helper calls", "self.h(self.rows)", LIST, "helper", INNER),
+    ("what a call gives", "self.h(self.g(self.rows))", LIST, "gives", INNER),
+    ("a copy that a call gives", "self.h(self.g(self.rows))", LIST, "copies", INNER),
+    ("a function of the module", "f(self.rows)", LIST, "function", INNER),
+    ("a function of the module, by keyword", "f(p=self.rows)", LIST, "function", INNER),
+]
+
+PROBES = ["self.xs.append(6)", "self.ys.append(7)", "self.rows[0].append(9)", "self.rows[0] += [9]", "self.table[0].append(10)"]
 """What the other action changes in place, to see whether a statement's values are held twice."""
 
 
@@ -543,22 +611,59 @@ def specification(*bodies: list[str]) -> str:
     return HEAD.replace("{methods}", methods)
 
 
+def calling(caller: str, params: str, body: str, way: str = "") -> str:
+    """A specification whose action ``a`` makes the call ``caller``; ``h`` has ``params`` and ``body``, as an action, or by ``way`` a method, a module's function (``f``), or a callee of what a helper (``g``) gives."""
+    at = textwrap.indent
+    main = f"    def a(self, param: list[int]) -> Annotated[None, Action()]:\n        {caller}\n\n"
+    if way == "function":
+        source = HEAD.replace("{methods}", main + action("b", ["self.n = 0"]))
+        return source.replace("@spec()", f"def f({params}) -> None:\n{at(body, '    ')}\n\n\n@spec()", 1)
+    head = f"    def h(self, {params}) -> {'None' if way == 'method' else 'Annotated[None, Action()]'}:\n"
+    others = {
+        "helper": f"    def g(self, {params}) -> None:\n{at(body, '        ')}\n\n",
+        "gives": "    def g(self, q: list[list[int]]) -> list[list[int]]:\n        return q\n\n",
+        "copies": "    def g(self, q: list[list[int]]) -> list[list[int]]:\n        return list(q)\n\n",
+    }.get(way, "")
+    callee = head + at("self.g(p)" if way == "helper" else body, "        ") + "\n\n"
+    return HEAD.replace("{methods}", main + callee + others + action("b", ["self.n = 0"]))
+
+
 class Sharing(unittest.TestCase):
-    def test_a_callee_that_changes_an_inner_list_of_a_copy_of_its_argument_is_not_read(self) -> None:
-        for body in [
-            "mine = list(param)\n        mine[0].append(9)",
-            "mine = param[:]\n        mine[0].append(9)",
-            "mine = param.copy()\n        mine[-1].append(9)",
-            "mine = [r for r in param]\n        mine[0].append(9)",
+    def refused(self, source: str) -> None:
+        self.assertTrue(differs(source))
+        self.assertGreater(self.errors(source), 0)
+
+    def test_a_callee_that_changes_an_inner_list_of_what_it_made_of_its_parameter_is_refused(self) -> None:
+        for body in CALLEES:
+            with self.subTest(body):
+                self.refused(calling("self.h(self.rows)", "p: list[list[int]]", body))
+        for body in TABLE_CALLEES:
+            with self.subTest(body):
+                self.refused(calling("self.h(self.table)", "p: dict[int, list[int]]", body))
+
+    def test_each_way_a_field_reaches_a_parameter_is_refused_where_the_callee_changes_an_inner_list_of_a_copy(self) -> None:
+        for label, caller, params, way, body in WAYS:
+            with self.subTest(label):
+                self.refused(calling(caller, params, body, way))
+
+    def test_a_callee_that_changes_a_copy_of_what_is_a_value_of_its_own_is_read(self) -> None:
+        for kind, body in [
+            ("list[list[int]]", "mine = list(p)\nmine.append([1])\nmine.pop()"),
+            ("list[list[int]]", "mine = [list(r) for r in p]\nmine[0].append(9)"),
+            ("list[list[int]]", "mine = list(p)\nmine[0] = [1]"),
+            ("list[int]", "mine = list(p)\nmine.append(9)"),
+            ("list[int]", "mine = p[:]\nmine.append(9)"),
+            ("list[int]", "mine = [x for x in p]\nmine.append(9)"),
+            ("list[int]", "mine = []\nmine.extend(p)\nmine.append(9)"),
+            ("list[int]", "mine = {}\nmine[0] = p[0]\nmine[0] += 1"),
+            ("list[int]", "mine = list(p)\nmine[0] += 1"),
+            ("dict[int, list[int]]", "mine = {k: list(v) for k, v in p.items()}\nmine[0] = []"),
         ]:
-            callee = f"    def b(self, param: list[list[int]]) -> Annotated[None, Action()]:\n        {body}\n"
-            caller = "    def a(self, param: list[int]) -> Annotated[None, Action()]:\n        self.b(self.rows)\n"
-            source = HEAD.replace("{methods}", f"{caller}\n{callee}\n" + action("c", ["self.n = 0"]))
-            with self.subTest(body), tempfile.TemporaryDirectory() as tmp:
-                path = Path(tmp) / "case.py"
-                path.write_text(source, encoding="utf-8")
-                self.assertTrue(differs(source))
-                self.assertTrue(load([path]).errors)
+            with self.subTest(body):
+                field = {"list[int]": "xs", "list[list[int]]": "rows"}.get(kind, "table")
+                source = calling(f"self.h(self.{field})", f"p: {kind}", body)
+                self.assertEqual(self.errors(source), 0)
+                self.assertFalse(differs(source))
 
     def errors(self, source: str) -> int:
         with tempfile.TemporaryDirectory() as tmp:

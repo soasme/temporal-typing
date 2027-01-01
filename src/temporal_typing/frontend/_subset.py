@@ -785,8 +785,9 @@ class Checker:
             if isinstance(stmt, ast.AnnAssign) and value is None:
                 self.error(scope, stmt, "unsupported", "a declaration without a value does nothing here")
             fresh = value is not None and _is_fresh(value) and len(targets) == 1
+            grows = isinstance(stmt, ast.AugAssign) and self._grows(scope, stmt)
             for target in targets:
-                self._assign(scope, target, facts, fresh, augmented=isinstance(stmt, ast.AugAssign))
+                self._assign(scope, target, facts, fresh, augmented=isinstance(stmt, ast.AugAssign), grows=grows)
             if value is not None:
                 self._puts(scope, value)
                 self._passes(scope, value)
@@ -882,7 +883,15 @@ class Checker:
             return func.attr in MUTATORS
         return False
 
-    def _assign(self, scope: Scope, target: ast.expr, facts: BodyFacts, fresh: bool, augmented: bool) -> None:
+    def _grows(self, scope: Scope, stmt: ast.AugAssign) -> bool:
+        """Whether ``x += v`` changes the value of ``x`` in place, as it does not for a number's."""
+        return self._type_may_hold(self._type_of(scope, stmt.target)) and (
+            self._type_may_hold(self._type_of(scope, stmt.value)) or isinstance(stmt.op, ast.Mult)
+        )
+
+    def _assign(
+        self, scope: Scope, target: ast.expr, facts: BodyFacts, fresh: bool, augmented: bool, grows: bool = False
+    ) -> None:
         if isinstance(target, ast.Name):
             if target.id == scope.receiver:
                 self.error(scope, target, "unsupported", f"assigning {target.id} itself is not supported")
@@ -895,7 +904,7 @@ class Checker:
             return
         if isinstance(target, (ast.Tuple, ast.List)):
             for t in target.elts:
-                self._assign(scope, t.value if isinstance(t, ast.Starred) else t, facts, False, augmented)
+                self._assign(scope, t.value if isinstance(t, ast.Starred) else t, facts, False, augmented, grows)
             return
         if isinstance(target, ast.Attribute):
             if isinstance(target.value, ast.Name) and target.value.id == scope.receiver and scope.members is not None:
@@ -904,6 +913,9 @@ class Checker:
             self.error(scope, target, "unsupported", f"assigning {ast.unparse(target)}: only the state's own fields are assigned")
             return
         assert isinstance(target, ast.Subscript)  # what else Python assigns to
+        if grows:  # x[i] += v changes x[i] in place
+            self._mutation(scope, target, target, facts)
+            return
         self._mutation(scope, target.value, target, facts)
         self._expr(scope, target.slice, facts)
 
@@ -947,10 +959,10 @@ class Checker:
     def _bind(self, scope: Scope, node: ast.AST, target: ast.expr, value: ast.expr, use: Use) -> None:
         """``target`` is bound to ``value``, or to what ``value`` is iterated as if ``use`` is "iter"."""
         if isinstance(target, ast.Name):
-            scope.holders[target.id] = self._owners(scope, value, use)
-            scope.holders[target.id] |= self._caller_parts(scope, value, use, target.id)
-            self._share_locals(scope, value, use)
+            self._store(scope, target.id, value, use, replace=True)
             scope.types[target.id] = self._part_type(scope, value) if use == "iter" else self._type_of(scope, value)
+        elif (root := _root(target)) is not None and root in scope.locals and root != scope.receiver:
+            self._store(scope, root, value, use)  # mine[0] = v: mine holds v
         elif (place := self._place(scope, target)) is not None and not _is_slice(target):  # a slice is refused already
             self._keep(scope, node, place[0], place[1], value, use, inplace=isinstance(target, ast.Subscript))
 
@@ -972,8 +984,7 @@ class Checker:
                     self._keep(scope, call, place[0], element(place[1]), value, use, inplace=True)
             elif isinstance(func.value, ast.Name) and func.value.id in scope.locals:
                 for value, use in values:
-                    scope.holders.setdefault(func.value.id, set()).update(self._owners(scope, value, use))
-                    self._share_locals(scope, value, use)
+                    self._store(scope, func.value.id, value, use)
 
     def _passes(self, scope: Scope, expr: ast.expr) -> None:
         """A call of an action or method of the state holds its arguments until it returns, and may keep them."""
@@ -1047,16 +1058,11 @@ class Checker:
         target = stmt.target
         if isinstance(target, ast.Name):
             if target.id in scope.locals:
-                if scope.locals[target.id] in ("alias", "param") and self._type_may_hold(scope.types.get(target.id)):
-                    if self._type_may_hold(self._type_of(scope, stmt.value)) or isinstance(
-                        stmt.op, ast.Mult
-                    ):  # x += 1 is a number's
-                        self._may_be_shared(scope, target, target.id)
-                held = scope.holders.setdefault(target.id, set())
-                held |= self._owners(scope, stmt.value, use)
+                if scope.locals[target.id] in ("alias", "param") and self._grows(scope, stmt):
+                    self._may_be_shared(scope, target, target.id)
+                self._store(scope, target.id, stmt.value, use)
                 if repeats:
-                    held.add(TWICE)
-                self._share_locals(scope, stmt.value, use)
+                    scope.holders[target.id].add(TWICE)
         elif (place := self._place(scope, target)) is not None:
             if repeats and self._type_may_hold(place[1]):
                 self._conflict(scope, stmt, place[0], {TWICE})
@@ -1081,20 +1087,27 @@ class Checker:
 
     def _loop_vars(self, scope: Scope, target: ast.expr, source: ast.expr) -> None:
         """A loop's or comprehension's variables are parts of what it iterates over."""
-        held = self._owners(scope, source, "iter")
         part = self._part_type(scope, source)
-        held |= self._caller_parts(scope, source, "iter")
         for name in self._targets(scope, target):
-            scope.holders[name] = set(held)
+            scope.holders[name] = self._held(scope, source, "iter", name)
             scope.types[name] = part
 
-    def _caller_parts(self, scope: Scope, value: ast.expr, use: Use, besides: str = "") -> set[str]:
-        """The parts of a parameter, or of a local that may be shared, that ``value`` holds: the caller's or the state's own."""
-        return {
-            _deep(n)
-            for n in self._locals_of(scope, value, use)
-            if scope.locals.get(_field_of(n)) in ("param", "alias") and _field_of(n) != besides
-        }
+    def _store(self, scope: Scope, name: str, value: ast.expr, use: Use, *, replace: bool = False) -> None:
+        """The local ``name`` now holds ``value``, or its parts (``use``): the fields it is, and the parts of a parameter, or of a local that may be shared, that it holds."""
+        held = self._held(scope, value, use, name)
+        if replace:
+            scope.holders[name] = held
+        else:
+            scope.holders.setdefault(name, set()).update(held)
+        self._share_locals(scope, value, use)
+
+    def _held(self, scope: Scope, value: ast.expr, use: Use, name: str) -> set[str]:
+        """What a local ``name`` bound to ``value`` holds: the fields it is, or has the parts of, and the parts of the parameters and shared locals it is made of, which are the caller's or the state's own."""
+        held = self._owners(scope, value, use)
+        for n in self._locals_of(scope, value, use):
+            if scope.locals.get(_field_of(n)) in ("param", "alias") and _field_of(n) != name:
+                held.add(_deep(n))
+        return held
 
     def _owners(self, scope: Scope, value: ast.expr, use: Use = "value") -> set[str]:
         """The fields whose value ``value`` may be, or hold: TWICE if it holds a value twice; ``rows^`` if it is a copy that holds the parts of ``rows``."""
@@ -1414,6 +1427,13 @@ class Checker:
             return Level.CONSTANT
         self.error(scope, node, "unsupported", f"changing {ast.unparse(value)} in place is not supported")
         return Level.CONSTANT
+
+
+def _root(node: ast.expr) -> str | None:
+    """The name a subscript chain starts at, as in ``mine`` for ``mine[0][1]``."""
+    while isinstance(node, ast.Subscript):
+        node = node.value
+    return node.id if isinstance(node, ast.Name) else None
 
 
 def _is_slice(node: ast.expr) -> bool:
