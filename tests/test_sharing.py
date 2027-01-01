@@ -433,6 +433,8 @@ class Copies(ast.NodeTransformer):
                     kw.value = self.copy_of(kw.value)
             elif isinstance(node.func.value, ast.Name) and node.func.value.id == "self":
                 node.args = [self.copy_of(a) for a in node.args]
+                for kw in node.keywords:
+                    kw.value = self.copy_of(kw.value)
                 return self.copy_of(node)
         return node
 
