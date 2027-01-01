@@ -743,15 +743,17 @@ class Checker:
         members: Members | None = None,
         receiver: str | None = None,
         params: list[str] | None = None,
+        types: Mapping[str, TypeRef] | None = None,
         *,
         writes: bool,
     ) -> BodyFacts:
-        """Check a body, with ``params`` its parameters; it may write the state ``receiver`` if ``writes``."""
+        """Check a body, with ``params`` its parameters, of ``types``; it may write the state ``receiver`` if ``writes``."""
         facts = BodyFacts()
         names = dict.fromkeys(params or [], Level.CONSTANT)
         # Levels are a predicate's notion; a body is checked for its constructs.
         scope = Scope(module, label, Level.TEMPORAL, members, receiver, names, in_body=True, writes=writes)
         scope.locals = dict.fromkeys(names, "param")
+        scope.types.update(types or {})
         self._block(scope, drop_docstring(stmts), facts, wrote=False)
         return facts
 

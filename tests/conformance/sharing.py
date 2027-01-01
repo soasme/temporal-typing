@@ -104,6 +104,14 @@ class Shares:
         self.ys = [self.last + 1]
         self.zs = self.xs + self.ys
 
+    def holds_a_copy_of_a_param(self, v: list[int]) -> Annotated[None, Action()]:
+        self.xs = list(v)
+        self.xs.append(1)
+        self.ys = v.copy()
+        self.ys.append(2)
+        self.rows.append(list(v))
+        self.rows[-1].append(3)
+
     def view(self) -> list[int]:
         return self.xs
 

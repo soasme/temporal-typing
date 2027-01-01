@@ -472,7 +472,8 @@ class SpecBuild:
             self.s.error(module, fn, "unsupported", f"{label} takes self")
             return BodyFacts()
         names = [n for n in param_names(fn) if n != state]
-        return self.s.checker.body(module, fn.body, label, self.members, state, names, writes=writes)
+        types = {p.name: p.type for p in self.s.types.params(module, fn, skip_receiver=True)}
+        return self.s.checker.body(module, fn.body, label, self.members, state, names, types, writes=writes)
 
     # -- refinements ------------------------------------------------------
 
