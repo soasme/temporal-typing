@@ -21,7 +21,8 @@
           "description": "Each argument of the action, by its parameter's name.",
           "additionalProperties": {"$ref": "ir.v0.json#/$defs/value"}
         },
-        "state": {"$ref": "#/$defs/state"}
+        "state": {"$ref": "#/$defs/state"},
+        "at": {"type": "string", "description": "Where the action is defined, as file:line; a checker may give it."}
       },
       "additionalProperties": false
     },

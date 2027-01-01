@@ -511,7 +511,7 @@ reads one to check that it is a behaviour of a model (`tanny check
 | Key | Is |
 | --- | --- |
 | `temporal_trace` | The version, `0` (§11). |
-| `steps` | Each step: its `action`, `null` for the initial state; its `args`, each argument by its parameter's name; and the `state` after it, each variable by its name. |
+| `steps` | Each step: its `action`, `null` for the initial state; its `args`, each argument by its parameter's name; the `state` after it, each variable by its name; and optionally `at`, where the action is defined, as `file:line`. |
 
 A FAIL in `tanny check --json` is a trace, with keys of its own besides
 (`file`, `model`, `kind`, ...).
