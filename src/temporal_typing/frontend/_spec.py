@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from . import ir
 from ._load import Def, Lib, Module, Std, Unresolved
 from ._report import Unsupported
-from ._subset import BodyFacts, MemberKind, Members, changes_in_place, fields_written, may_change
+from ._subset import BodyFacts, MemberKind, Members, fields_written
 from ._syntax import arity, drop_docstring, is_ellipsis_body, param_names, positional, receiver
 from ._types import Annotation
 from ._vocab import CLAUSES, Level
@@ -205,8 +205,7 @@ class SpecBuild:
             fn = chain[-1][0].node
             state = receiver(fn)
             if state is not None and not is_ellipsis_body(fn.body):
-                changed = changes_in_place(fn.body, state)
-                self.members.changed.update(f for f in changed if f in self.members.types and may_change(self.members.types[f]))
+                self.members.bodies.append((fn.body, state))
 
         actions: dict[str, ir.Action] = {}
         operators: dict[str, ir.Operator] = {}

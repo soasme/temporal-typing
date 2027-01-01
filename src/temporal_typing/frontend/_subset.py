@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
+from functools import cached_property
 from types import MappingProxyType
 from typing import Literal
 
@@ -99,8 +100,14 @@ class Members:
     kinds: dict[str, MemberKind] = field(default_factory=dict)
     arities: dict[str, tuple[int, int]] = field(default_factory=dict)
     types: dict[str, TypeRef] = field(default_factory=dict)
-    changed: set[str] = field(default_factory=set)
-    """The fields whose value, of a type that may change in place, some body changes in place."""
+    bodies: list[tuple[list[ast.stmt], str]] = field(default_factory=list)
+    """The body of each method, and the name it gives the state."""
+
+    @cached_property
+    def changed(self) -> set[str]:
+        """The fields whose value, of a type that may change in place, some body changes in place."""
+        found = (f for stmts, state in self.bodies for f in changes_in_place(stmts, state))
+        return {f for f in found if f in self.types and may_change(self.types[f])}
 
     def kind(self, name: str) -> MemberKind | None:
         return self.kinds.get(name)
@@ -936,14 +943,17 @@ class Checker:
         if scope.members is None or scope.receiver is None:
             return
         held = self._owners(scope, loop.iter)
-        changed = set(changes_in_place(loop.body, scope.receiver, frozenset(self._targets(scope, loop.target))))
-        for name in sorted(held & changed & scope.members.changed):
-            self.error(
-                scope,
-                loop,
-                "unsupported",
-                f"{name} is changed by the loop that iterates over it; iterate over a copy, as in list({name})",
-            )
+        if held:
+            held &= scope.members.changed
+        if held:
+            changed = set(changes_in_place(loop.body, scope.receiver, frozenset(self._targets(scope, loop.target))))
+            for name in sorted(held & changed):
+                self.error(
+                    scope,
+                    loop,
+                    "unsupported",
+                    f"{name} is changed by the loop that iterates over it; iterate over a copy, as in list({name})",
+                )
 
     def _owners(self, scope: Scope, value: ast.expr) -> set[str]:
         """The fields whose value ``value`` may be, or hold."""
