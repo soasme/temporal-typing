@@ -542,6 +542,22 @@ def specification(*bodies: list[str]) -> str:
 
 
 class Sharing(unittest.TestCase):
+    def test_a_callee_that_changes_an_inner_list_of_a_copy_of_its_argument_is_not_read(self) -> None:
+        for body in [
+            "mine = list(param)\n        mine[0].append(9)",
+            "mine = param[:]\n        mine[0].append(9)",
+            "mine = param.copy()\n        mine[-1].append(9)",
+            "mine = [r for r in param]\n        mine[0].append(9)",
+        ]:
+            callee = f"    def b(self, param: list[list[int]]) -> Annotated[None, Action()]:\n        {body}\n"
+            caller = "    def a(self, param: list[int]) -> Annotated[None, Action()]:\n        self.b(self.rows)\n"
+            source = HEAD.replace("{methods}", f"{caller}\n{callee}\n" + action("c", ["self.n = 0"]))
+            with self.subTest(body), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "case.py"
+                path.write_text(source, encoding="utf-8")
+                self.assertTrue(differs(source))
+                self.assertTrue(load([path]).errors)
+
     def errors(self, source: str) -> int:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "case.py"

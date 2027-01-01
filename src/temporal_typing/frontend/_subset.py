@@ -948,6 +948,7 @@ class Checker:
         """``target`` is bound to ``value``, or to what ``value`` is iterated as if ``use`` is "iter"."""
         if isinstance(target, ast.Name):
             scope.holders[target.id] = self._owners(scope, value, use)
+            scope.holders[target.id] |= self._caller_parts(scope, value, use, target.id)
             self._share_locals(scope, value, use)
             scope.types[target.id] = self._part_type(scope, value) if use == "iter" else self._type_of(scope, value)
         elif (place := self._place(scope, target)) is not None and not _is_slice(target):  # a slice is refused already
@@ -1082,9 +1083,18 @@ class Checker:
         """A loop's or comprehension's variables are parts of what it iterates over."""
         held = self._owners(scope, source, "iter")
         part = self._part_type(scope, source)
+        held |= self._caller_parts(scope, source, "iter")
         for name in self._targets(scope, target):
             scope.holders[name] = set(held)
             scope.types[name] = part
+
+    def _caller_parts(self, scope: Scope, value: ast.expr, use: Use, besides: str = "") -> set[str]:
+        """The parts of a parameter, or of a local that may be shared, that ``value`` holds: the caller's or the state's own."""
+        return {
+            _deep(n)
+            for n in self._locals_of(scope, value, use)
+            if scope.locals.get(_field_of(n)) in ("param", "alias") and _field_of(n) != besides
+        }
 
     def _owners(self, scope: Scope, value: ast.expr, use: Use = "value") -> set[str]:
         """The fields whose value ``value`` may be, or hold: TWICE if it holds a value twice; ``rows^`` if it is a copy that holds the parts of ``rows``."""
