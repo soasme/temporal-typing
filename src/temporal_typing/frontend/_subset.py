@@ -1233,11 +1233,13 @@ class Checker:
                 self._loop_vars(scope, gen.target, gen.iter)
                 for n in self._targets(scope, gen.target):
                     scope.locals[n] = "alias"
-            elt = node.value if isinstance(node, ast.DictComp) else node.elt
-            assert elt is not None  # from Python 3.15, value is None for {**d for ...}
+            if isinstance(node, ast.DictComp):
+                elt, spread = (node.key, True) if node.value is None else (node.value, False)  # from Python 3.15, {**d for ...}
+            else:
+                elt, spread = node.elt, isinstance(node.elt, ast.Starred)
             inner_fields: set[str] = set()
             inner_names: set[str] = set()
-            self._refs(scope, unstar(elt), "iter" if isinstance(elt, ast.Starred) else "value", inner_fields, inner_names)
+            self._refs(scope, unstar(elt), "iter" if spread else "value", inner_fields, inner_names)
             own = {n for n in inner_names if n in variables}
             for n in own:
                 fields |= scope.holders.get(n, set())
