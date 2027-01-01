@@ -439,6 +439,10 @@ A value held twice: Python holds one list, set or dict under two names, where a 
 | `self.rows = [self.xs] * 2` | `unsupported` |
 | `self.rows = [*self.rows, self.xs]` | `unsupported` |
 | `self.ys = [r for r in self.rows][0]` | `unsupported` |
+| `mine[0].append(1)` | `unsupported` |
+| `gathered[0].append(1)` | `unsupported` |
+| `kept[0].append(1)` | `unsupported` |
+| `mine[0] += [2]` | `unsupported` |
 | `self.table[0].append(1)` | `unsupported` |
 
 #### sharing_forms.py

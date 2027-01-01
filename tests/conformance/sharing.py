@@ -124,18 +124,18 @@ class Shares:
         mine[0].append(1)  # E: unsupported
 
     def changes_an_inner_list_of_what_it_gathers_from_a_param(self, v: list[list[int]]) -> Annotated[None, Action()]:
-        mine = []
-        mine.extend(v)
-        mine[0].append(1)  # E: unsupported
+        gathered = []
+        gathered.extend(v)
+        gathered[0].append(1)  # E: unsupported
 
     def changes_an_inner_list_of_what_it_puts_of_a_param(self, v: dict[int, list[int]]) -> Annotated[None, Action()]:
-        mine = {}
-        mine[0] = v[0]
-        mine[0].append(1)  # E: unsupported
+        kept = {}
+        kept[0] = v[0]
+        kept[0].append(1)  # E: unsupported
 
     def changes_an_inner_list_of_a_copy_of_a_param_in_place(self, v: list[list[int]]) -> Annotated[None, Action()]:
         mine = list(v)
-        mine[0] += [1]  # E: unsupported
+        mine[0] += [2]  # E: unsupported
 
     def changes_a_copy_of_the_lists_of_a_param(self, v: list[list[int]]) -> Annotated[None, Action()]:
         mine = [list(r) for r in v]
