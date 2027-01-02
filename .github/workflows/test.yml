@@ -90,6 +90,10 @@ jobs:
       - name: Test the TypeScript front-end
         run: npm ci && npm test
 
+      # package.json's peer range starts at 5.9.3
+      - name: Test the TypeScript front-end on the oldest TypeScript it supports
+        run: npm install --no-save typescript@5.9.3 && npm test
+
       # engines says >=22: the front-end must load on the first 22, and
       # replay, which needs 22.15's module.registerHooks, refuse there
       - name: Set up the oldest Node engines allows
@@ -181,3 +185,10 @@ jobs:
 
       - name: Check the documents' transcripts against the commands
         run: uv run python -m unittest tests.test_docs
+
+      # the tests that skip without tanny: its traces are trace v0, its verdicts the guide's
+      - name: Run every test with tanny on the path
+        run: uv run python -m unittest discover -s tests
+
+      - name: Run the TypeScript tests with tanny
+        run: cd typescript && TANNY=tanny npm test
