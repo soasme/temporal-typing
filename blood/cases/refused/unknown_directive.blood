@@ -1,0 +1,17 @@
+namespace unknown_directive
+
+/// tt.spec
+pub struct S { pub n: u8 }
+
+/// tt.init
+pub fn start(s: S) -> bool { s.n == 0 }
+
+
+/// tt.invariants
+pub fn bad(s: S) -> bool { s.n == 0 }
+
+/// tt.action
+pub fn S.go(mut s: S) { s.n = 1 }
+
+/// tt.model
+pub fn m() -> tt.Model<S> { tt.model<S>() }

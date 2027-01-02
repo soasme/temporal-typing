@@ -105,6 +105,8 @@ landed; the rest is under [1.x](#1x).
 - **The Rust front-end** (`rust/`) is experimental and not released. Its
   attributes, commands and IR may change in any release, 1.x included
   ([issue 28](https://github.com/soasme/temporal-typing/issues/28)).
+- **The Blood front-end** (`blood/`) is experimental and not released, on the
+  same terms.
 - **What the front-ends read.** A front-end refuses what no checker could
   check, and which constructs that is can change in a release (see the
   semantic versioning below); [docs/languages/constructs.md](docs/languages/constructs.md)

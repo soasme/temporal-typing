@@ -1,0 +1,21 @@
+namespace integers
+
+/// tt.spec
+pub struct Levels { pub low: u8, pub high: i8 }
+
+/// tt.init
+pub fn start(s: Levels) -> bool { s.low == 250 && s.high == -3 }
+
+/// tt.invariant
+pub fn ordered(s: Levels) -> bool { s.low.to_i8() != 100 && s.high < 10 }
+
+/// tt.action
+pub fn Levels.step(mut s: Levels)
+    requires s.low < 255 && s.high < 9
+{
+    s.low += 1
+    s.high = s.high * 2 - s.high + 1
+}
+
+/// tt.model
+pub fn levels_model() -> tt.Model<Levels> { tt.model<Levels>().check_deadlock(false) }

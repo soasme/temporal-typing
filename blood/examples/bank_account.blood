@@ -1,0 +1,80 @@
+/// A bank account with a ghost ledger and an action invariant.
+///
+/// Expected:
+///     small_account_model: PASS
+namespace bank_account
+
+/// tt.spec
+pub struct BankAccount {
+    /// tt.constant
+    pub owner: str
+    /// tt.constant
+    pub credit_limit: i64
+    pub balance: i64
+    /// tt.ghost
+    pub ledger: Vec<i64>
+}
+
+/// tt.assume
+pub fn valid_owner(s: BankAccount) -> bool { s.owner != "" }
+
+/// tt.init
+pub fn start(s: BankAccount) -> bool { s.balance == 0 && s.ledger.is_empty() }
+
+/// tt.invariant
+pub fn within_limit(s: BankAccount) -> bool { s.balance >= -s.credit_limit }
+
+/// tt.invariant
+pub fn ledger_matches_balance(s: BankAccount) -> bool { BankAccount.total(s) == s.balance }
+
+/// tt.action_invariant
+pub fn ledger_append_only(s: BankAccount) -> bool {
+    tt.prime(s.ledger).len() == s.ledger.len() + 1 || tt.unchanged(s.ledger)
+}
+
+/// What the account may still take: its balance and its credit.
+pub fn BankAccount.available(s: BankAccount) -> i64 { s.balance + s.credit_limit }
+
+/// The sum of the ledger.
+pub fn BankAccount.total(s: BankAccount) -> i64 {
+    let sum: i64 = 0
+    for amount in s.ledger { sum += amount }
+    sum
+}
+
+/// tt.action
+pub fn BankAccount.deposit(mut s: BankAccount, amount: i64)
+    requires amount > 0
+{
+    s.balance += amount
+    s.ledger.push(amount)
+}
+
+/// tt.action
+pub fn BankAccount.withdraw(mut s: BankAccount, amount: i64) -> i64
+    requires amount > 0 && amount <= BankAccount.available(s)
+    ensures { result => result == amount }
+{
+    s.balance -= amount
+    s.ledger.push(-amount)
+    amount
+}
+
+/// tt.model
+pub fn small_account_model() -> tt.Model<BankAccount> {
+    tt.model<BankAccount>()
+        .constant("owner", "alice")
+        .constant("credit_limit", 2i64)
+        .domain("BankAccount.deposit.amount", [1, 2, 3])
+        .domain("BankAccount.withdraw.amount", [1, 2, 3])
+        .state_constraint("small")
+}
+
+pub fn small(s: BankAccount) -> bool { s.ledger.len() <= 4 }
+
+test "deposits and withdrawals" {
+    let account = BankAccount { owner: "alice", credit_limit: 2, balance: 0, ledger: [] }
+    account.deposit(3)
+    assert account.withdraw(4) == 4
+    assert account.available() == 1
+}

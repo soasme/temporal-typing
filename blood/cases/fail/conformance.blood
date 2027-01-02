@@ -1,0 +1,20 @@
+namespace conformance
+
+/// tt.spec
+pub struct Counter { pub n: u8 }
+
+/// tt.init
+pub fn start(s: Counter) -> bool { s.n == 0 }
+
+/// tt.action
+pub fn Counter.bump(mut s: Counter)
+    requires s.n < 5
+{
+    s.n += 2
+}
+
+/// tt.transition bump
+pub fn Counter.bump_step(s: Counter) -> bool { tt.prime(s.n) == s.n + 1 }
+
+/// tt.model
+pub fn counter_model() -> tt.Model<Counter> { tt.model<Counter>() }

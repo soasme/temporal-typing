@@ -1,0 +1,11 @@
+namespace no_actions
+
+/// tt.spec
+pub struct S { pub n: u8 }
+
+/// tt.init
+pub fn start(s: S) -> bool { s.n == 0 }
+
+
+/// tt.model
+pub fn m() -> tt.Model<S> { tt.model<S>() }

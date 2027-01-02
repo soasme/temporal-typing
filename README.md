@@ -177,9 +177,9 @@ drives the code the same way.
 | Models | `Model`, `ModelValue`, `Symmetry` | `Model`, `ModelValue`, `symmetry` |
 
 Each language's page has the whole of it: [Python](docs/languages/python.md),
-[TypeScript](docs/languages/typescript.md). A front-end for
-[Rust](docs/languages/rust.md) is in the repository, experimental and not
-released.
+[TypeScript](docs/languages/typescript.md). Front-ends for
+[Rust](docs/languages/rust.md) and [Blood](docs/languages/blood.md) are in the
+repository, experimental and not released.
 
 ## Stability
 
@@ -198,7 +198,7 @@ read; [docs/checker.md](docs/checker.md) specifies what any checker must do.
 ## Documentation
 
 - [Guide](docs/guide.md): a tour of the declarations, in Python and TypeScript.
-- Languages: [Python](docs/languages/python.md), [TypeScript](docs/languages/typescript.md), [Rust](docs/languages/rust.md) (experimental); [the constructs each reads and refuses](docs/languages/constructs.md).
+- Languages: [Python](docs/languages/python.md), [TypeScript](docs/languages/typescript.md), [Rust](docs/languages/rust.md) (experimental), [Blood](docs/languages/blood.md) (experimental); [the constructs each reads and refuses](docs/languages/constructs.md).
 - [Semantics](docs/semantics.md): what each declaration means in TLA⁺.
 - [Checker specification](docs/checker.md): what a checker must accept, reject, check and report.
 - [Temporal IR](docs/ir.md): the JSON document a front-end of any language gives a checker.

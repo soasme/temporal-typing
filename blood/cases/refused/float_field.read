@@ -1,0 +1,2 @@
+blood/cases/refused/float_field.blood:4: error[unsupported]: the type f64 is not supported
+1 file: 1 specification, 0 contracts, 1 model; 1 error, 0 warnings

@@ -243,6 +243,15 @@ MD_PAGES = [
         None,
     ),
     (
+        "reference/blood",
+        "Blood (experimental)",
+        "Languages",
+        "reference",
+        "The declarations in Blood, and the meaning of its code: experimental, and not released.",
+        "languages/blood.md",
+        None,
+    ),
+    (
         "reference/constructs",
         "Constructs",
         "Languages",

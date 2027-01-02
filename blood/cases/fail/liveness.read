@@ -1,0 +1,2 @@
+blood/cases/fail/liveness.blood:19: light_model: Light; 2 actions; properties turns_red
+1 file: 1 specification, 0 contracts, 1 model; 0 errors, 0 warnings

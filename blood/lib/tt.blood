@@ -1,0 +1,38 @@
+/// Temporal Typing for Blood (experimental). A specification is ordinary Blood: a struct, and
+/// functions, each marked by a doc line such as `/// tt.invariant`. What these calls mean is
+/// the front-end's: the compiler only type-checks them, and nothing here runs.
+namespace tt
+
+/// `x` after the step.
+pub fn prime<T: std.Clone>(x: T) -> T { x.clone() }
+/// `prime(x) == x`.
+pub fn unchanged<T: std.Eq>(x: T) -> bool { x == x }
+/// Whether the action of that name can take a step.
+pub fn enabled(action: str) -> bool { action.len() > 0 }
+pub fn always(p: bool) -> bool { p }
+pub fn eventually(p: bool) -> bool { p }
+pub fn leads_to(p: bool, q: bool) -> bool { !p || q }
+pub fn weak_fairness(action: str) -> bool { action.len() > 0 }
+pub fn strong_fairness(action: str) -> bool { action.len() > 0 }
+
+/// A finite model of the specification `S`: what a checker checks. Every method returns it.
+pub struct Model<S> { spec: str = "" }
+pub fn model<S>() -> Model<S> { Model { } }
+pub fn Model.constant<S, V>(move m: Model<S>, name: str, move value: V) -> Model<S> { m }
+pub fn Model.domain<S>(move m: Model<S>, key: str, values: Vec<i64>) -> Model<S> { m }
+pub fn Model.actions<S>(move m: Model<S>, names: Vec<str>) -> Model<S> { m }
+pub fn Model.invariants<S>(move m: Model<S>, names: Vec<str>) -> Model<S> { m }
+pub fn Model.properties<S>(move m: Model<S>, names: Vec<str>) -> Model<S> { m }
+pub fn Model.check_deadlock<S>(move m: Model<S>, on: bool) -> Model<S> { m }
+pub fn Model.state_constraint<S>(move m: Model<S>, name: str) -> Model<S> { m }
+pub fn Model.action_constraint<S>(move m: Model<S>, name: str) -> Model<S> { m }
+
+/// A finite model of the contract of the function of that name.
+pub fn contract(name: str) -> Model<()> { Model { } }
+
+/// `lo, lo + 1, ..., hi - 1`: a domain.
+pub fn range(lo: i64, hi: i64) -> Vec<i64> {
+    let out: Vec<i64> = []
+    for i in lo..hi { out.push(i) }
+    out
+}

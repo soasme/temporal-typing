@@ -1,0 +1,104 @@
+/// DieHard: measure 4 gallons with a 3-gallon jug and a 5-gallon jug.
+///
+/// Two forms of one specification: `DieHardSpec` declares each action's transition, and
+/// `DieHard` is ordinary Blood whose function bodies are the transitions. `not_solved` is
+/// meant to fail: its counterexample is the solution.
+///
+/// Expected:
+///     spec_model: FAIL invariant not_solved
+///     impl_model: FAIL invariant not_solved
+namespace die_hard
+
+/// tt.spec
+pub struct DieHardSpec { pub small: i32, pub big: i32 }
+
+/// tt.init
+pub fn DieHardSpec.start(s: DieHardSpec) -> bool { s.small == 0 && s.big == 0 }
+
+/// tt.invariant
+pub fn DieHardSpec.type_ok(s: DieHardSpec) -> bool {
+    s.small >= 0 && s.small <= 3 && s.big >= 0 && s.big <= 5
+}
+
+/// tt.invariant
+pub fn DieHardSpec.not_solved(s: DieHardSpec) -> bool { s.big != 4 }
+
+/// tt.step
+pub fn DieHardSpec.fill_small(s: DieHardSpec) -> bool { tt.prime(s.small) == 3 }
+
+/// tt.step
+pub fn DieHardSpec.fill_big(s: DieHardSpec) -> bool { tt.prime(s.big) == 5 }
+
+/// tt.step
+pub fn DieHardSpec.empty_small(s: DieHardSpec) -> bool { tt.prime(s.small) == 0 }
+
+/// tt.step
+pub fn DieHardSpec.empty_big(s: DieHardSpec) -> bool { tt.prime(s.big) == 0 }
+
+/// tt.step
+pub fn DieHardSpec.pour_small_to_big(s: DieHardSpec) -> bool {
+    let poured = std.num.min(s.small, 5 - s.big)
+    tt.prime(s.small) == s.small - poured && tt.prime(s.big) == s.big + poured
+}
+
+/// tt.step
+pub fn DieHardSpec.pour_big_to_small(s: DieHardSpec) -> bool {
+    let poured = std.num.min(s.big, 3 - s.small)
+    tt.prime(s.big) == s.big - poured && tt.prime(s.small) == s.small + poured
+}
+
+/// The jugs, as ordinary Blood: a `u8` that overflowed would be a failure.
+/// tt.spec
+pub struct DieHard { pub small: u8, pub big: u8 }
+
+/// tt.init
+pub fn DieHard.start(s: DieHard) -> bool { s.small == 0 && s.big == 0 }
+
+/// tt.invariant
+pub fn DieHard.type_ok(s: DieHard) -> bool { s.small <= 3 && s.big <= 5 }
+
+/// tt.invariant
+pub fn DieHard.not_solved(s: DieHard) -> bool { s.big != 4 }
+
+/// tt.action
+pub fn DieHard.fill_small(mut s: DieHard) { s.small = 3 }
+
+/// tt.action
+pub fn DieHard.fill_big(mut s: DieHard) { s.big = 5 }
+
+/// tt.action
+pub fn DieHard.empty_small(mut s: DieHard) { s.small = 0 }
+
+/// tt.action
+pub fn DieHard.empty_big(mut s: DieHard) { s.big = 0 }
+
+/// tt.action
+pub fn DieHard.pour_small_to_big(mut s: DieHard) {
+    let poured = std.num.min(s.small, 5 - s.big)
+    s.small -= poured
+    s.big += poured
+}
+
+/// tt.action
+pub fn DieHard.pour_big_to_small(mut s: DieHard) {
+    let poured = std.num.min(s.big, 3 - s.small)
+    s.big -= poured
+    s.small += poured
+}
+
+/// tt.model
+pub fn spec_model() -> tt.Model<DieHardSpec> { tt.model<DieHardSpec>() }
+
+/// tt.model
+pub fn impl_model() -> tt.Model<DieHard> { tt.model<DieHard>() }
+
+test "the jugs hold four gallons" {
+    let jugs = DieHard { small: 0, big: 0 }
+    jugs.fill_big()
+    jugs.pour_big_to_small()
+    jugs.empty_small()
+    jugs.pour_big_to_small()
+    jugs.fill_big()
+    jugs.pour_big_to_small()
+    assert jugs.big == 4
+}

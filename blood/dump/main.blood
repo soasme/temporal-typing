@@ -1,0 +1,19 @@
+namespace ttdump
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() == 0 {
+            std.sys.Stdio.eprintln("usage: ttdump FILE.blood...")
+            return
+        }
+        let o = std.bytes.Bytes.new()
+        ttj.raw(mut o, "{\"files\":[")
+        for i in 0..args.len() {
+            if i > 0 { ttj.raw(mut o, ",") }
+            ttj.dump_file(mut o, args[i])
+        }
+        ttj.raw(mut o, "]}\n")
+        std.sys.Stdio.write_out(o.view_of())?
+    }
+}

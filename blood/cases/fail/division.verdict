@@ -1,0 +1,4 @@
+FAIL blood/cases/fail/division.blood::share_model  runtime split at blood/cases/fail/division.blood:10: division by zero
+    1. init: parts=2, whole=8
+    2. lose() at blood/cases/fail/division.blood:13: parts=0
+    3. split() at blood/cases/fail/division.blood:10: runtime

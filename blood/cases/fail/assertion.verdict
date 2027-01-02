@@ -1,0 +1,5 @@
+FAIL blood/cases/fail/assertion.blood::box_model  assertion grow at blood/cases/fail/assertion.blood:14: assert at line 14
+    1. init: n=0
+    2. grow() at blood/cases/fail/assertion.blood:10: n=1
+    3. grow() at blood/cases/fail/assertion.blood:10: n=2
+    4. grow() at blood/cases/fail/assertion.blood:10: assertion at blood/cases/fail/assertion.blood:14

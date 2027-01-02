@@ -1,0 +1,16 @@
+namespace division
+
+/// tt.spec
+pub struct Share { pub parts: u8, pub whole: u8 }
+
+/// tt.init
+pub fn start(s: Share) -> bool { s.parts == 2 && s.whole == 8 }
+
+/// tt.action
+pub fn Share.split(mut s: Share) { s.whole = s.whole / s.parts }
+
+/// tt.action
+pub fn Share.lose(mut s: Share) { s.parts = 0 }
+
+/// tt.model
+pub fn share_model() -> tt.Model<Share> { tt.model<Share>() }

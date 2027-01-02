@@ -1,0 +1,3 @@
+blood/cases/pass/constants.blood:36: default_model: Counter; 2 actions; invariants within; properties returns
+blood/cases/pass/constants.blood:39: wider_model: Counter; 2 actions; invariants within; properties returns
+1 file: 1 specification, 0 contracts, 2 models; 0 errors, 0 warnings

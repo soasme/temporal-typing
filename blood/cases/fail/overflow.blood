@@ -1,0 +1,16 @@
+namespace overflow
+
+/// tt.spec
+pub struct Counter { pub n: u8 }
+
+/// tt.init
+pub fn start(s: Counter) -> bool { s.n == 250 }
+
+/// tt.invariant
+pub fn any(s: Counter) -> bool { s.n >= 0 }
+
+/// tt.action
+pub fn Counter.bump(mut s: Counter) { s.n += 1 }
+
+/// tt.model
+pub fn counter_model() -> tt.Model<Counter> { tt.model<Counter>() }

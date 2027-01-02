@@ -1,0 +1,59 @@
+/// A counting semaphore: each action's body conforms to its declared transition.
+///
+/// Expected:
+///     semaphore_model: PASS
+namespace semaphore
+
+/// tt.spec
+pub struct Semaphore {
+    /// tt.constant
+    pub capacity: u32
+    pub available: u32
+}
+
+/// tt.assume
+pub fn positive_capacity(s: Semaphore) -> bool { s.capacity > 0 }
+
+/// tt.init
+pub fn start(s: Semaphore) -> bool { s.available == s.capacity }
+
+/// tt.invariant
+pub fn bounded(s: Semaphore) -> bool { s.available <= s.capacity }
+
+/// tt.fairness
+pub fn fair(s: Semaphore) -> bool { tt.weak_fairness("release") }
+
+/// tt.property
+pub fn progress(s: Semaphore) -> bool { tt.leads_to(s.available == 0, s.available > 0) }
+
+/// tt.action
+pub fn Semaphore.acquire(mut s: Semaphore) -> bool
+    requires s.available > 0
+    ensures { result => result }
+{
+    s.available -= 1
+    true
+}
+
+/// tt.transition acquire
+pub fn Semaphore.acquire_step(s: Semaphore) -> bool { tt.prime(s.available) == s.available - 1 }
+
+/// tt.action
+pub fn Semaphore.release(mut s: Semaphore)
+    requires s.available < s.capacity
+{
+    s.available += 1
+}
+
+/// tt.transition release
+pub fn Semaphore.release_step(s: Semaphore) -> bool { tt.prime(s.available) == s.available + 1 }
+
+/// tt.model
+pub fn semaphore_model() -> tt.Model<Semaphore> { tt.model<Semaphore>().constant("capacity", 3u32) }
+
+test "acquire and release" {
+    let s = Semaphore { capacity: 2, available: 2 }
+    assert s.acquire()
+    s.release()
+    assert s.available == 2
+}

@@ -1,0 +1,47 @@
+/// Function contracts: each body is checked against its requires and ensures.
+///
+/// A function contract is checked over the domains its model gives; the result holds for those
+/// arguments only.
+///
+/// Expected:
+///     sqrt_model: PASS
+///     clamp_model: PASS
+namespace contracts
+
+/// The largest r with r * r <= n.
+pub fn integer_sqrt(n: i64) -> i64
+    requires n >= 0
+    ensures { result => result * result <= n && n < (result + 1) * (result + 1) }
+{
+    let lo: i64 = 0
+    let hi: i64 = n
+    while lo <= hi {
+        let mid: i64 = (lo + hi) / 2
+        if mid * mid <= n { lo = mid + 1 } else { hi = mid - 1 }
+    }
+    hi
+}
+
+/// value, moved into [low, high].
+pub fn clamp(value: i32, low: i32, high: i32) -> i32
+    requires low <= high
+    ensures { result => low <= result && result <= high && (value < low || value > high || result == value) }
+{
+    if value < low { low } else if value > high { high } else { value }
+}
+
+/// tt.model
+pub fn sqrt_model() -> tt.Model<()> { tt.contract("integer_sqrt").domain("integer_sqrt.n", tt.range(0, 50)) }
+
+/// tt.model
+pub fn clamp_model() -> tt.Model<()> {
+    tt.contract("clamp")
+        .domain("clamp.value", tt.range(-2, 5))
+        .domain("clamp.low", tt.range(0, 2))
+        .domain("clamp.high", tt.range(1, 4))
+}
+
+test "the square root" {
+    assert integer_sqrt(17) == 4
+    assert clamp(9, 0, 3) == 3
+}

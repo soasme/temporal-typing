@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* Add an experimental Blood front-end, in the repository and not released: specifications as doc directives on plain Blood, read with the compiler's own parser (docs/languages/blood.md)
+
 ## 1.0.0
 
 * Freeze the API: the Python library and commands, the TypeScript package and commands, the Temporal IR and trace at version 0, the 27 diagnostic codes, and the meaning in docs/semantics.md; a minor release adds, a patch fixes, and the Rust front-end stays experimental and outside it (ROADMAP.md)

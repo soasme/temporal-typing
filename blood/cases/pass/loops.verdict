@@ -1,0 +1,1 @@
+PASS blood/cases/pass/loops.blood::tally_model  40 states; add.x ∈ {0, 1, 7}

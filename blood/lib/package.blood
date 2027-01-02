@@ -1,0 +1,5 @@
+/// Temporal Typing for Blood (experimental): the names a specification is written with.
+Package {
+    name: "tt"
+    caps: []
+}

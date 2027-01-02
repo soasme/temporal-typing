@@ -1,0 +1,5 @@
+Package {
+    name: "cases"
+    caps: []
+    deps: [Dep { name: "tt", source: .Path { path: "../lib" } }]
+}

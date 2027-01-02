@@ -1,7 +1,7 @@
 # make check: everything a release needs except the benchmark.
 PY := uv run --quiet python
 
-.PHONY: check constructs constructs-check test typecheck lint frontend typescript rust rust-mir charon charon-rust coverage fuzz rust-fuzz typescript-fuzz bench bench-check tla build-docs deploy-docs tour
+.PHONY: check blood constructs constructs-check test typecheck lint frontend typescript rust rust-mir charon charon-rust coverage fuzz rust-fuzz typescript-fuzz bench bench-check tla build-docs deploy-docs tour
 
 # The front-ends are built first: the tests check the IR they write.
 check: typescript rust test typecheck lint frontend constructs-check
@@ -11,11 +11,11 @@ test:
 
 typecheck:
 	uv run --quiet pyright src
-	uv run --quiet ty check --error-on-warning src tests examples fuzz bench scripts
+	uv run --quiet ty check --error-on-warning src tests examples fuzz bench scripts blood
 
 lint:
-	uv run --quiet ruff check src tests examples fuzz bench scripts
-	uv run --quiet ruff format --check src tests examples fuzz bench scripts
+	uv run --quiet ruff check src tests examples fuzz bench scripts blood
+	uv run --quiet ruff format --check src tests examples fuzz bench scripts blood
 
 frontend:
 	$(PY) -m temporal_typing -q examples
@@ -115,3 +115,16 @@ deploy-docs: build-docs
 	git add -A && \
 	git -c user.name="$$name" -c user.email="$$email" commit -qm "Deploy docs at $$sha" && \
 	git push -qf "$(DOCS_REMOTE)" gh-pages
+
+# Blood's compiler at the release the Blood front-end reads with: `blood` 0.0.30,
+# installed from https://blood-lang.org, and its source at that tag, into
+# build/blood, where the front-end's dumper is built against the compiler's own parser
+BLOOD ?= blood
+BLOOD_REV := c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
+blood: build/blood/ttdump
+
+build/blood/ttdump: $(wildcard blood/dump/*)
+	[ -d build/blood/src/.git ] || { rm -rf build/blood/src && mkdir -p build/blood/src && git init -q build/blood/src && git -C build/blood/src fetch -q --depth 1 https://github.com/anomalyco/blood $(BLOOD_REV) && git -C build/blood/src checkout -q FETCH_HEAD; }
+	rm -rf build/blood/src/tools/ttdump && cp -r blood/dump build/blood/src/tools/ttdump
+	grep -q tools/ttdump build/blood/src/workspace.blood || sed -i 's|"apps/\*",|"apps/*", "tools/ttdump",|' build/blood/src/workspace.blood
+	cd build/blood/src && BLOOD_TOOLCHAIN=local $(BLOOD) build ttdump -o ../ttdump

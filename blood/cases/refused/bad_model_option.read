@@ -1,0 +1,2 @@
+blood/cases/refused/bad_model_option.blood:14: error[unknown-name]: S has no action gone
+1 file: 1 specification, 0 contracts, 1 model; 1 error, 0 warnings
