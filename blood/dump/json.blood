@@ -1,0 +1,1245 @@
+namespace ttj
+
+// Emits the compiler's own parse of each file as one JSON document.
+
+pub fn raw(mut o: std.bytes.Bytes, t: str) { o.push_str(t) }
+
+priv fn num(mut o: std.bytes.Bytes, n: u64) { o.push_u64(n) }
+
+priv fn boolean(mut o: std.bytes.Bytes, b: bool) { o.push_str(if b { "true" } else { "false" }) }
+
+/// A JSON string: `\\`, `"` and control bytes escaped; every other byte, UTF-8 included, passes through.
+priv fn text(mut o: std.bytes.Bytes, t: str) {
+    let bytes: [u8] = t
+    let hex = "0123456789abcdef"
+    o.push_byte('"')
+    let start: u64 = 0
+    for i in 0..bytes.len() {
+        let c = bytes[i]
+        if c == '"' || c == '\\' || c < 32u8 {
+            o.push_bytes(bytes[start..i])
+            start = i + 1
+            if c == '"' { o.push_str("\\\"") }
+            else if c == '\\' { o.push_str("\\\\") }
+            else if c == '\n' { o.push_str("\\n") }
+            else if c == '\r' { o.push_str("\\r") }
+            else if c == '\t' { o.push_str("\\t") }
+            else {
+                o.push_str("\\u00")
+                o.push_byte(hex.byte(c.to_u64() / 16))
+                o.push_byte(hex.byte(c.to_u64() % 16))
+            }
+        }
+    }
+    o.push_bytes(bytes[start..bytes.len()])
+    o.push_byte('"')
+}
+
+priv fn opt_text(mut o: std.bytes.Bytes, t: Option<str>) {
+    match t { .Some(v) => text(mut o, v), .None => raw(mut o, "null") }
+}
+
+priv fn texts(mut o: std.bytes.Bytes, v: Vec<str>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        text(mut o, v[i])
+    }
+    raw(mut o, "]")
+}
+
+priv fn opt_texts(mut o: std.bytes.Bytes, v: Option<Vec<str>>) {
+    match v { .Some(x) => texts(mut o, x), .None => raw(mut o, "null") }
+}
+
+priv fn span(mut o: std.bytes.Bytes, sp: blood.TextSpan) {
+    raw(mut o, "[")
+    num(mut o, sp.lo.to_u64())
+    raw(mut o, ",")
+    num(mut o, sp.hi.to_u64())
+    raw(mut o, "]")
+}
+
+priv fn opt_span(mut o: std.bytes.Bytes, sp: Option<blood.TextSpan>) {
+    match sp { .Some(x) => span(mut o, x), .None => raw(mut o, "null") }
+}
+
+priv fn opt_u64(mut o: std.bytes.Bytes, n: Option<u64>) {
+    match n { .Some(x) => num(mut o, x), .None => raw(mut o, "null") }
+}
+
+priv fn binder(mut o: std.bytes.Bytes, b: blood.Binder) {
+    match b {
+        .View => raw(mut o, "\"View\""),
+        .Mut => raw(mut o, "\"Mut\""),
+        .Move => raw(mut o, "\"Move\""),
+    }
+}
+
+priv fn vis(mut o: std.bytes.Bytes, v: blood.Vis) {
+    match v {
+        .Bare => raw(mut o, "\"Bare\""),
+        .Public => raw(mut o, "\"Public\""),
+        .Private => raw(mut o, "\"Private\""),
+    }
+}
+
+priv fn ownership(mut o: std.bytes.Bytes, v: blood.DeclOwnership) {
+    match v {
+        .Affine => raw(mut o, "\"Affine\""),
+        .Copy => raw(mut o, "\"Copy\""),
+        .Linear => raw(mut o, "\"Linear\""),
+    }
+}
+
+priv fn defer_kind(mut o: std.bytes.Bytes, v: blood.DeferKind) {
+    match v {
+        .Always => raw(mut o, "\"Always\""),
+        .OnFail => raw(mut o, "\"OnFail\""),
+    }
+}
+
+priv fn unop(mut o: std.bytes.Bytes, v: std.meta.UnOp) {
+    match v {
+        .Neg => raw(mut o, "\"Neg\""),
+        .Not => raw(mut o, "\"Not\""),
+        .BitNot => raw(mut o, "\"BitNot\""),
+    }
+}
+
+priv fn binop(mut o: std.bytes.Bytes, v: std.meta.BinOp) {
+    match v {
+        .Add => raw(mut o, "\"Add\""),
+        .Sub => raw(mut o, "\"Sub\""),
+        .Mul => raw(mut o, "\"Mul\""),
+        .Div => raw(mut o, "\"Div\""),
+        .Rem => raw(mut o, "\"Rem\""),
+        .BitAnd => raw(mut o, "\"BitAnd\""),
+        .BitOr => raw(mut o, "\"BitOr\""),
+        .BitXor => raw(mut o, "\"BitXor\""),
+        .Shl => raw(mut o, "\"Shl\""),
+        .Shr => raw(mut o, "\"Shr\""),
+        .And => raw(mut o, "\"And\""),
+        .Or => raw(mut o, "\"Or\""),
+        .Eq => raw(mut o, "\"Eq\""),
+        .Ne => raw(mut o, "\"Ne\""),
+        .Lt => raw(mut o, "\"Lt\""),
+        .Le => raw(mut o, "\"Le\""),
+        .Gt => raw(mut o, "\"Gt\""),
+        .Ge => raw(mut o, "\"Ge\""),
+    }
+}
+
+priv fn scalar(mut o: std.bytes.Bytes, v: std.meta.Scalar) {
+    match v {
+        .U8 => raw(mut o, "\"U8\""),
+        .U16 => raw(mut o, "\"U16\""),
+        .U32 => raw(mut o, "\"U32\""),
+        .U64 => raw(mut o, "\"U64\""),
+        .I8 => raw(mut o, "\"I8\""),
+        .I16 => raw(mut o, "\"I16\""),
+        .I32 => raw(mut o, "\"I32\""),
+        .I64 => raw(mut o, "\"I64\""),
+        .F32 => raw(mut o, "\"F32\""),
+        .F64 => raw(mut o, "\"F64\""),
+        .F16 => raw(mut o, "\"F16\""),
+        .Bool => raw(mut o, "\"Bool\""),
+    }
+}
+
+// ---- arena references, resolved inline ----
+
+priv fn ex(mut o: std.bytes.Bytes, s: blood.Surface, id: blood.SurfaceExprId) {
+    let e = s.exprs[id.index()]
+    raw(mut o, "{\"span\":")
+    span(mut o, e.span)
+    expr_kind(mut o, s, e.kind)
+    raw(mut o, "}")
+}
+
+priv fn opt_ex(mut o: std.bytes.Bytes, s: blood.Surface, id: Option<blood.SurfaceExprId>) {
+    match id { .Some(x) => ex(mut o, s, x), .None => raw(mut o, "null") }
+}
+
+priv fn exs(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceExprId>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        ex(mut o, s, v[i])
+    }
+    raw(mut o, "]")
+}
+
+priv fn ty(mut o: std.bytes.Bytes, s: blood.Surface, id: blood.SurfaceTyId) {
+    let t = s.types[id.index()]
+    raw(mut o, "{\"span\":")
+    span(mut o, t.span)
+    type_kind(mut o, s, t.kind)
+    raw(mut o, "}")
+}
+
+priv fn opt_ty(mut o: std.bytes.Bytes, s: blood.Surface, id: Option<blood.SurfaceTyId>) {
+    match id { .Some(x) => ty(mut o, s, x), .None => raw(mut o, "null") }
+}
+
+priv fn tys(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceTyId>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        ty(mut o, s, v[i])
+    }
+    raw(mut o, "]")
+}
+
+priv fn opt_tys(mut o: std.bytes.Bytes, s: blood.Surface, v: Option<Vec<blood.SurfaceTyId>>) {
+    match v { .Some(x) => tys(mut o, s, x), .None => raw(mut o, "null") }
+}
+
+priv fn pt(mut o: std.bytes.Bytes, s: blood.Surface, id: blood.SurfacePatId) {
+    let p = s.pats[id.index()]
+    raw(mut o, "{\"span\":")
+    span(mut o, p.span)
+    pat_kind(mut o, s, p.kind)
+    raw(mut o, "}")
+}
+
+priv fn pts(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfacePatId>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        pt(mut o, s, v[i])
+    }
+    raw(mut o, "]")
+}
+
+priv fn member_ids(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceMemberId>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        item(mut o, s, s.members[v[i].index()])
+    }
+    raw(mut o, "]")
+}
+
+// ---- small structs ----
+
+priv fn attr(mut o: std.bytes.Bytes, s: blood.Surface, a: blood.SurfaceAttr) {
+    raw(mut o, "{\"path\":")
+    text(mut o, a.path)
+    raw(mut o, ",\"args\":[")
+    for i in 0..a.args.len() {
+        if i > 0 { raw(mut o, ",") }
+        raw(mut o, "{\"key\":")
+        text(mut o, a.args[i].key)
+        raw(mut o, ",\"value\":")
+        ex(mut o, s, a.args[i].value)
+        raw(mut o, "}")
+    }
+    raw(mut o, "],\"span\":")
+    span(mut o, a.span)
+    raw(mut o, ",\"has_parens\":")
+    boolean(mut o, a.has_parens)
+    raw(mut o, "}")
+}
+
+priv fn attrs(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceAttr>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        attr(mut o, s, v[i])
+    }
+    raw(mut o, "]")
+}
+
+priv fn contracts(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceContract>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        raw(mut o, "{\"promise\":")
+        boolean(mut o, v[i].promise)
+        raw(mut o, ",\"cond\":")
+        ex(mut o, s, v[i].cond)
+        raw(mut o, "}")
+    }
+    raw(mut o, "]")
+}
+
+priv fn generics(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceGeneric>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        raw(mut o, "{\"name\":")
+        text(mut o, v[i].name)
+        raw(mut o, ",\"bounds\":")
+        tys(mut o, s, v[i].bounds)
+        raw(mut o, ",\"relaxed\":")
+        tys(mut o, s, v[i].relaxed)
+        raw(mut o, ",\"default\":")
+        opt_ty(mut o, s, v[i].default)
+        raw(mut o, ",\"span\":")
+        span(mut o, v[i].span)
+        raw(mut o, "}")
+    }
+    raw(mut o, "]")
+}
+
+priv fn params(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceParam>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        raw(mut o, "{\"name\":")
+        text(mut o, v[i].name)
+        raw(mut o, ",\"binder\":")
+        binder(mut o, v[i].binder)
+        raw(mut o, ",\"ty\":")
+        ty(mut o, s, v[i].ty)
+        raw(mut o, ",\"span\":")
+        span(mut o, v[i].span)
+        raw(mut o, ",\"attrs\":")
+        attrs(mut o, s, v[i].attrs)
+        raw(mut o, ",\"default\":")
+        opt_ex(mut o, s, v[i].default)
+        raw(mut o, "}")
+    }
+    raw(mut o, "]")
+}
+
+priv fn fields(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceField>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        raw(mut o, "{\"name\":")
+        text(mut o, v[i].name)
+        raw(mut o, ",\"ty\":")
+        ty(mut o, s, v[i].ty)
+        raw(mut o, ",\"span\":")
+        span(mut o, v[i].span)
+        raw(mut o, ",\"default\":")
+        opt_ex(mut o, s, v[i].default)
+        raw(mut o, ",\"attrs\":")
+        attrs(mut o, s, v[i].attrs)
+        raw(mut o, ",\"private\":")
+        boolean(mut o, v[i].private)
+        raw(mut o, ",\"vis\":")
+        vis(mut o, v[i].vis)
+        raw(mut o, ",\"vis_span\":")
+        opt_span(mut o, v[i].vis_span)
+        raw(mut o, "}")
+    }
+    raw(mut o, "]")
+}
+
+priv fn variants(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceVariant>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        raw(mut o, "{\"name\":")
+        text(mut o, v[i].name)
+        raw(mut o, ",\"fields\":")
+        fields(mut o, s, v[i].fields)
+        raw(mut o, ",\"span\":")
+        span(mut o, v[i].span)
+        raw(mut o, ",\"attrs\":")
+        attrs(mut o, s, v[i].attrs)
+        raw(mut o, ",\"private\":")
+        boolean(mut o, v[i].private)
+        raw(mut o, ",\"vis\":")
+        vis(mut o, v[i].vis)
+        raw(mut o, ",\"vis_span\":")
+        opt_span(mut o, v[i].vis_span)
+        raw(mut o, "}")
+    }
+    raw(mut o, "]")
+}
+
+priv fn type_args(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceTypeArg>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        raw(mut o, "{\"binder\":")
+        binder(mut o, v[i].binder)
+        raw(mut o, ",\"ty\":")
+        ty(mut o, s, v[i].ty)
+        raw(mut o, "}")
+    }
+    raw(mut o, "]")
+}
+
+priv fn fails_row(mut o: std.bytes.Bytes, s: blood.Surface, f: blood.FailsRow) {
+    match f {
+        .None => raw(mut o, "\"None\""),
+        .Declared { errors } => {
+            raw(mut o, "{\"k\":\"Declared\",\"errors\":")
+            tys(mut o, s, errors)
+            raw(mut o, "}")
+        },
+        .Forwarded { errors } => {
+            raw(mut o, "{\"k\":\"Forwarded\",\"errors\":")
+            tys(mut o, s, errors)
+            raw(mut o, "}")
+        },
+    }
+}
+
+priv fn call_args(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceArg>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        raw(mut o, "{\"binder\":")
+        binder(mut o, v[i].binder)
+        raw(mut o, ",\"value\":")
+        ex(mut o, s, v[i].value)
+        raw(mut o, "}")
+    }
+    raw(mut o, "]")
+}
+
+priv fn parts(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceStringPart>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        match v[i] {
+            .Text { decoded } => {
+                raw(mut o, "{\"k\":\"Text\",\"decoded\":")
+                text(mut o, decoded)
+                raw(mut o, "}")
+            },
+            .Hole { expr } => {
+                raw(mut o, "{\"k\":\"Hole\",\"expr\":")
+                ex(mut o, s, expr)
+                raw(mut o, "}")
+            },
+        }
+    }
+    raw(mut o, "]")
+}
+
+priv fn arm(mut o: std.bytes.Bytes, s: blood.Surface, a: blood.SurfaceArm) {
+    raw(mut o, "{\"pat\":")
+    pt(mut o, s, a.pat)
+    raw(mut o, ",\"guard\":")
+    opt_ex(mut o, s, a.guard)
+    raw(mut o, ",\"body\":")
+    ex(mut o, s, a.body)
+    raw(mut o, "}")
+}
+
+priv fn arms(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceArm>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        arm(mut o, s, v[i])
+    }
+    raw(mut o, "]")
+}
+
+priv fn quote_arms(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceQuoteArm>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        match v[i] {
+            .Arm { arm: a } => {
+                raw(mut o, "{\"k\":\"Arm\",\"arm\":")
+                arm(mut o, s, a)
+                raw(mut o, "}")
+            },
+            .Splice { expr } => {
+                raw(mut o, "{\"k\":\"Splice\",\"expr\":")
+                ex(mut o, s, expr)
+                raw(mut o, "}")
+            },
+        }
+    }
+    raw(mut o, "]")
+}
+
+priv fn pat_fields(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfacePatField>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        raw(mut o, "{\"name\":")
+        text(mut o, v[i].name)
+        raw(mut o, ",\"pat\":")
+        pt(mut o, s, v[i].pat)
+        raw(mut o, ",\"shorthand\":")
+        boolean(mut o, v[i].shorthand)
+        raw(mut o, "}")
+    }
+    raw(mut o, "]")
+}
+
+// ---- kinds: each writes `,"k":"Name",...fields` into an already open object ----
+
+priv fn type_kind(mut o: std.bytes.Bytes, s: blood.Surface, k: blood.SurfaceTypeKind) {
+    match k {
+        .Unit => raw(mut o, ",\"k\":\"Unit\""),
+        .Path { name, args } => {
+            raw(mut o, ",\"k\":\"Path\",\"name\":")
+            text(mut o, name)
+            raw(mut o, ",\"args\":")
+            tys(mut o, s, args)
+        },
+        .Slice { elem } => {
+            raw(mut o, ",\"k\":\"Slice\",\"elem\":")
+            ty(mut o, s, elem)
+        },
+        .Buf { elem } => {
+            raw(mut o, ",\"k\":\"Buf\",\"elem\":")
+            ty(mut o, s, elem)
+        },
+        .Array { elem, len } => {
+            raw(mut o, ",\"k\":\"Array\",\"elem\":")
+            ty(mut o, s, elem)
+            raw(mut o, ",\"len\":")
+            num(mut o, len.to_u64())
+        },
+        .Tuple { items } => {
+            raw(mut o, ",\"k\":\"Tuple\",\"items\":")
+            tys(mut o, s, items)
+        },
+        .Fn { params: ps, ret } => {
+            raw(mut o, ",\"k\":\"Fn\",\"params\":")
+            type_args(mut o, s, ps)
+            raw(mut o, ",\"ret\":")
+            opt_ty(mut o, s, ret)
+        },
+        .Closure { params: ps, ret, forwards_fails, from_clause } => {
+            raw(mut o, ",\"k\":\"Closure\",\"params\":")
+            type_args(mut o, s, ps)
+            raw(mut o, ",\"ret\":")
+            opt_ty(mut o, s, ret)
+            raw(mut o, ",\"forwards_fails\":")
+            boolean(mut o, forwards_fails)
+            raw(mut o, ",\"from_clause\":")
+            opt_texts(mut o, from_clause)
+        },
+        .Simd { lane, width } => {
+            raw(mut o, ",\"k\":\"Simd\",\"lane\":")
+            scalar(mut o, lane)
+            raw(mut o, ",\"width\":")
+            num(mut o, width.to_u64())
+        },
+        .View { elem } => {
+            raw(mut o, ",\"k\":\"View\",\"elem\":")
+            ty(mut o, s, elem)
+        },
+        .Splice { expr } => {
+            raw(mut o, ",\"k\":\"Splice\",\"expr\":")
+            ex(mut o, s, expr)
+        },
+        .Any { ty: inner } => {
+            raw(mut o, ",\"k\":\"Any\",\"ty\":")
+            ty(mut o, s, inner)
+        },
+    }
+}
+
+priv fn pat_kind(mut o: std.bytes.Bytes, s: blood.Surface, k: blood.SurfacePatKind) {
+    match k {
+        .Wildcard => raw(mut o, ",\"k\":\"Wildcard\""),
+        .Name { path } => {
+            raw(mut o, ",\"k\":\"Name\",\"path\":")
+            text(mut o, path)
+        },
+        .Lit { spelling } => {
+            raw(mut o, ",\"k\":\"Lit\",\"spelling\":")
+            text(mut o, spelling)
+        },
+        .Variant { path, fields: fs, rest, braced } => {
+            raw(mut o, ",\"k\":\"Variant\",\"path\":")
+            text(mut o, path)
+            raw(mut o, ",\"fields\":")
+            pat_fields(mut o, s, fs)
+            raw(mut o, ",\"rest\":")
+            boolean(mut o, rest)
+            raw(mut o, ",\"braced\":")
+            boolean(mut o, braced)
+        },
+        .Tuple { items } => {
+            raw(mut o, ",\"k\":\"Tuple\",\"items\":")
+            pts(mut o, s, items)
+        },
+        .Or { alts } => {
+            raw(mut o, ",\"k\":\"Or\",\"alts\":")
+            pts(mut o, s, alts)
+        },
+        .Splice { expr } => {
+            raw(mut o, ",\"k\":\"Splice\",\"expr\":")
+            ex(mut o, s, expr)
+        },
+        .QuoteVariant { owner, variant, fields: fs, rest } => {
+            raw(mut o, ",\"k\":\"QuoteVariant\",\"owner\":")
+            ex(mut o, s, owner)
+            raw(mut o, ",\"variant\":")
+            opt_ex(mut o, s, variant)
+            raw(mut o, ",\"fields\":")
+            pat_fields(mut o, s, fs)
+            raw(mut o, ",\"rest\":")
+            boolean(mut o, rest)
+        },
+    }
+}
+
+priv fn expr_kind(mut o: std.bytes.Bytes, s: blood.Surface, k: blood.SurfaceExprKind) {
+    match k {
+        .Lit { spelling } => {
+            raw(mut o, ",\"k\":\"Lit\",\"spelling\":")
+            text(mut o, spelling)
+        },
+        .Format { spelling, parts: ps } => {
+            raw(mut o, ",\"k\":\"Format\",\"spelling\":")
+            text(mut o, spelling)
+            raw(mut o, ",\"parts\":")
+            parts(mut o, s, ps)
+        },
+        .TaggedFormat { tag, spelling, parts: ps } => {
+            raw(mut o, ",\"k\":\"TaggedFormat\",\"tag\":")
+            ex(mut o, s, tag)
+            raw(mut o, ",\"spelling\":")
+            text(mut o, spelling)
+            raw(mut o, ",\"parts\":")
+            parts(mut o, s, ps)
+        },
+        .Path { name } => {
+            raw(mut o, ",\"k\":\"Path\",\"name\":")
+            text(mut o, name)
+        },
+        .Pinned { name, pin } => {
+            raw(mut o, ",\"k\":\"Pinned\",\"name\":")
+            text(mut o, name)
+            raw(mut o, ",\"pin\":")
+            text(mut o, pin)
+        },
+        .Unary { op, operand } => {
+            raw(mut o, ",\"k\":\"Unary\",\"op\":")
+            unop(mut o, op)
+            raw(mut o, ",\"operand\":")
+            ex(mut o, s, operand)
+        },
+        .Binary { op, lhs, rhs } => {
+            raw(mut o, ",\"k\":\"Binary\",\"op\":")
+            binop(mut o, op)
+            raw(mut o, ",\"lhs\":")
+            ex(mut o, s, lhs)
+            raw(mut o, ",\"rhs\":")
+            ex(mut o, s, rhs)
+        },
+        .Field { base, name } => {
+            raw(mut o, ",\"k\":\"Field\",\"base\":")
+            ex(mut o, s, base)
+            raw(mut o, ",\"name\":")
+            text(mut o, name)
+        },
+        .Call { callee, type_args: targs, args } => {
+            raw(mut o, ",\"k\":\"Call\",\"callee\":")
+            ex(mut o, s, callee)
+            raw(mut o, ",\"type_args\":")
+            tys(mut o, s, targs)
+            raw(mut o, ",\"args\":")
+            call_args(mut o, s, args)
+        },
+        .DotCall { recv, member, member_hi, type_args: targs, args } => {
+            raw(mut o, ",\"k\":\"DotCall\",\"recv\":")
+            ex(mut o, s, recv)
+            raw(mut o, ",\"member\":")
+            text(mut o, member)
+            raw(mut o, ",\"member_hi\":")
+            num(mut o, member_hi.to_u64())
+            raw(mut o, ",\"type_args\":")
+            tys(mut o, s, targs)
+            raw(mut o, ",\"args\":")
+            call_args(mut o, s, args)
+        },
+        .Index { base, index } => {
+            raw(mut o, ",\"k\":\"Index\",\"base\":")
+            ex(mut o, s, base)
+            raw(mut o, ",\"index\":")
+            ex(mut o, s, index)
+        },
+        .ByteSlice { base, lo, hi } => {
+            raw(mut o, ",\"k\":\"ByteSlice\",\"base\":")
+            ex(mut o, s, base)
+            raw(mut o, ",\"lo\":")
+            opt_ex(mut o, s, lo)
+            raw(mut o, ",\"hi\":")
+            opt_ex(mut o, s, hi)
+        },
+        .Is { value, pat } => {
+            raw(mut o, ",\"k\":\"Is\",\"value\":")
+            ex(mut o, s, value)
+            raw(mut o, ",\"pat\":")
+            pt(mut o, s, pat)
+        },
+        .Closure { params: ps, ret, body } => {
+            raw(mut o, ",\"k\":\"Closure\",\"params\":[")
+            for i in 0..ps.len() {
+                if i > 0 { raw(mut o, ",") }
+                raw(mut o, "{\"name\":")
+                text(mut o, ps[i].name)
+                raw(mut o, ",\"binder\":")
+                binder(mut o, ps[i].binder)
+                raw(mut o, ",\"ty\":")
+                opt_ty(mut o, s, ps[i].ty)
+                raw(mut o, ",\"span\":")
+                span(mut o, ps[i].span)
+                raw(mut o, "}")
+            }
+            raw(mut o, "],\"ret\":")
+            opt_ty(mut o, s, ret)
+            raw(mut o, ",\"body\":")
+            ex(mut o, s, body)
+        },
+        .Provide { items, body } => {
+            raw(mut o, ",\"k\":\"Provide\",\"items\":")
+            call_args(mut o, s, items)
+            raw(mut o, ",\"body\":")
+            ex(mut o, s, body)
+        },
+        .Applied { base, type_args: targs } => {
+            raw(mut o, ",\"k\":\"Applied\",\"base\":")
+            ex(mut o, s, base)
+            raw(mut o, ",\"type_args\":")
+            tys(mut o, s, targs)
+        },
+        .Return { value } => {
+            raw(mut o, ",\"k\":\"Return\",\"value\":")
+            opt_ex(mut o, s, value)
+        },
+        .Hole { name, ty: t } => {
+            raw(mut o, ",\"k\":\"Hole\",\"name\":")
+            text(mut o, name)
+            raw(mut o, ",\"ty\":")
+            opt_ty(mut o, s, t)
+        },
+        .Quote { body } => {
+            raw(mut o, ",\"k\":\"Quote\",\"body\":")
+            ex(mut o, s, body)
+        },
+        .Splice { expr } => {
+            raw(mut o, ",\"k\":\"Splice\",\"expr\":")
+            ex(mut o, s, expr)
+        },
+        .SpliceList { expr } => {
+            raw(mut o, ",\"k\":\"SpliceList\",\"expr\":")
+            ex(mut o, s, expr)
+        },
+        .QuoteRecord { head, fields: fs } => {
+            raw(mut o, ",\"k\":\"QuoteRecord\",\"head\":")
+            ex(mut o, s, head)
+            raw(mut o, ",\"fields\":")
+            ex(mut o, s, fs)
+        },
+        .SpliceField { base, name } => {
+            raw(mut o, ",\"k\":\"SpliceField\",\"base\":")
+            ex(mut o, s, base)
+            raw(mut o, ",\"name\":")
+            ex(mut o, s, name)
+        },
+        .ImplicitVariant { name } => {
+            raw(mut o, ",\"k\":\"ImplicitVariant\",\"name\":")
+            text(mut o, name)
+        },
+        .QuoteMatch { scrutinee, arms: as } => {
+            raw(mut o, ",\"k\":\"QuoteMatch\",\"scrutinee\":")
+            ex(mut o, s, scrutinee)
+            raw(mut o, ",\"arms\":")
+            quote_arms(mut o, s, as)
+        },
+        .TryResult { operand } => {
+            raw(mut o, ",\"k\":\"TryResult\",\"operand\":")
+            ex(mut o, s, operand)
+        },
+        .LetPat { pat, ty: t, value, otherwise, body } => {
+            raw(mut o, ",\"k\":\"LetPat\",\"pat\":")
+            pt(mut o, s, pat)
+            raw(mut o, ",\"ty\":")
+            opt_ty(mut o, s, t)
+            raw(mut o, ",\"value\":")
+            ex(mut o, s, value)
+            raw(mut o, ",\"otherwise\":")
+            opt_ex(mut o, s, otherwise)
+            raw(mut o, ",\"body\":")
+            ex(mut o, s, body)
+        },
+        .Construct { head, fields: fs, update } => {
+            raw(mut o, ",\"k\":\"Construct\",\"head\":")
+            ex(mut o, s, head)
+            raw(mut o, ",\"fields\":[")
+            for i in 0..fs.len() {
+                if i > 0 { raw(mut o, ",") }
+                raw(mut o, "{\"name\":")
+                text(mut o, fs[i].name)
+                raw(mut o, ",\"value\":")
+                ex(mut o, s, fs[i].value)
+                raw(mut o, ",\"shorthand\":")
+                boolean(mut o, fs[i].shorthand)
+                raw(mut o, "}")
+            }
+            raw(mut o, "],\"update\":")
+            opt_ex(mut o, s, update)
+        },
+        .Propagate { operand } => {
+            raw(mut o, ",\"k\":\"Propagate\",\"operand\":")
+            ex(mut o, s, operand)
+        },
+        .Fail { value } => {
+            raw(mut o, ",\"k\":\"Fail\",\"value\":")
+            ex(mut o, s, value)
+        },
+        .Default { operand, fallback } => {
+            raw(mut o, ",\"k\":\"Default\",\"operand\":")
+            ex(mut o, s, operand)
+            raw(mut o, ",\"fallback\":")
+            ex(mut o, s, fallback)
+        },
+        .Assign { place, value } => {
+            raw(mut o, ",\"k\":\"Assign\",\"place\":")
+            ex(mut o, s, place)
+            raw(mut o, ",\"value\":")
+            ex(mut o, s, value)
+        },
+        .List { items } => {
+            raw(mut o, ",\"k\":\"List\",\"items\":")
+            exs(mut o, s, items)
+        },
+        .Comprehension { item: it, pat, ty: t, access, source, end, filter } => {
+            raw(mut o, ",\"k\":\"Comprehension\",\"item\":")
+            ex(mut o, s, it)
+            raw(mut o, ",\"pat\":")
+            pt(mut o, s, pat)
+            raw(mut o, ",\"ty\":")
+            opt_ty(mut o, s, t)
+            raw(mut o, ",\"access\":")
+            binder(mut o, access)
+            raw(mut o, ",\"source\":")
+            ex(mut o, s, source)
+            raw(mut o, ",\"end\":")
+            opt_ex(mut o, s, end)
+            raw(mut o, ",\"filter\":")
+            opt_ex(mut o, s, filter)
+        },
+        .Repeat { value, len } => {
+            raw(mut o, ",\"k\":\"Repeat\",\"value\":")
+            ex(mut o, s, value)
+            raw(mut o, ",\"len\":")
+            num(mut o, len.to_u64())
+        },
+        .Tuple { items } => {
+            raw(mut o, ",\"k\":\"Tuple\",\"items\":")
+            exs(mut o, s, items)
+        },
+        .Let { name, ty: t, value, body } => {
+            raw(mut o, ",\"k\":\"Let\",\"name\":")
+            text(mut o, name)
+            raw(mut o, ",\"ty\":")
+            opt_ty(mut o, s, t)
+            raw(mut o, ",\"value\":")
+            ex(mut o, s, value)
+            raw(mut o, ",\"body\":")
+            ex(mut o, s, body)
+        },
+        .Block { stmts, tail } => {
+            raw(mut o, ",\"k\":\"Block\",\"stmts\":")
+            exs(mut o, s, stmts)
+            raw(mut o, ",\"tail\":")
+            opt_ex(mut o, s, tail)
+        },
+        .If { cond, then_branch, else_branch } => {
+            raw(mut o, ",\"k\":\"If\",\"cond\":")
+            ex(mut o, s, cond)
+            raw(mut o, ",\"then_branch\":")
+            ex(mut o, s, then_branch)
+            raw(mut o, ",\"else_branch\":")
+            opt_ex(mut o, s, else_branch)
+        },
+        .Match { scrutinee, arms: as } => {
+            raw(mut o, ",\"k\":\"Match\",\"scrutinee\":")
+            ex(mut o, s, scrutinee)
+            raw(mut o, ",\"arms\":")
+            arms(mut o, s, as)
+        },
+        .Try { body, arms: as, pass_on } => {
+            raw(mut o, ",\"k\":\"Try\",\"body\":")
+            ex(mut o, s, body)
+            raw(mut o, ",\"arms\":")
+            arms(mut o, s, as)
+            raw(mut o, ",\"pass_on\":")
+            boolean(mut o, pass_on)
+        },
+        .For { pat, ty: t, access, start, end, body, otherwise } => {
+            raw(mut o, ",\"k\":\"For\",\"pat\":")
+            pt(mut o, s, pat)
+            raw(mut o, ",\"ty\":")
+            opt_ty(mut o, s, t)
+            raw(mut o, ",\"access\":")
+            binder(mut o, access)
+            raw(mut o, ",\"start\":")
+            ex(mut o, s, start)
+            raw(mut o, ",\"end\":")
+            opt_ex(mut o, s, end)
+            raw(mut o, ",\"body\":")
+            ex(mut o, s, body)
+            raw(mut o, ",\"otherwise\":")
+            opt_ex(mut o, s, otherwise)
+        },
+        .TailLoop { init, body } => {
+            raw(mut o, ",\"k\":\"TailLoop\",\"init\":[")
+            for i in 0..init.len() {
+                if i > 0 { raw(mut o, ",") }
+                raw(mut o, "{\"name\":")
+                text(mut o, init[i].name)
+                raw(mut o, ",\"ty\":")
+                opt_ty(mut o, s, init[i].ty)
+                raw(mut o, ",\"value\":")
+                ex(mut o, s, init[i].value)
+                raw(mut o, "}")
+            }
+            raw(mut o, "],\"body\":")
+            ex(mut o, s, body)
+        },
+        .While { cond, body } => {
+            raw(mut o, ",\"k\":\"While\",\"cond\":")
+            ex(mut o, s, cond)
+            raw(mut o, ",\"body\":")
+            ex(mut o, s, body)
+        },
+        .Recur { args } => {
+            raw(mut o, ",\"k\":\"Recur\",\"args\":")
+            exs(mut o, s, args)
+        },
+        .Break { value } => {
+            raw(mut o, ",\"k\":\"Break\",\"value\":")
+            opt_ex(mut o, s, value)
+        },
+        .Assert { cond } => {
+            raw(mut o, ",\"k\":\"Assert\",\"cond\":")
+            ex(mut o, s, cond)
+        },
+        .Defer { action, body } => {
+            raw(mut o, ",\"k\":\"Defer\",\"action\":")
+            ex(mut o, s, action)
+            raw(mut o, ",\"body\":")
+            ex(mut o, s, body)
+        },
+        .Scope { max_concurrency, body } => {
+            raw(mut o, ",\"k\":\"Scope\",\"max_concurrency\":")
+            opt_u64(mut o, max_concurrency)
+            raw(mut o, ",\"body\":")
+            ex(mut o, s, body)
+        },
+        .All { arms: as } => {
+            raw(mut o, ",\"k\":\"All\",\"arms\":")
+            exs(mut o, s, as)
+        },
+        .Race { arms: as, ok_only } => {
+            raw(mut o, ",\"k\":\"Race\",\"arms\":")
+            exs(mut o, s, as)
+            raw(mut o, ",\"ok_only\":")
+            boolean(mut o, ok_only)
+        },
+        .Fork { body } => {
+            raw(mut o, ",\"k\":\"Fork\",\"body\":")
+            ex(mut o, s, body)
+        },
+        .WithTimeout { duration, body } => {
+            raw(mut o, ",\"k\":\"WithTimeout\",\"duration\":")
+            ex(mut o, s, duration)
+            raw(mut o, ",\"body\":")
+            ex(mut o, s, body)
+        },
+        .Errdefer { action, body } => {
+            raw(mut o, ",\"k\":\"Errdefer\",\"action\":")
+            ex(mut o, s, action)
+            raw(mut o, ",\"body\":")
+            ex(mut o, s, body)
+        },
+        .Move { value } => {
+            raw(mut o, ",\"k\":\"Move\",\"value\":")
+            ex(mut o, s, value)
+        },
+    }
+}
+
+// ---- items ----
+
+priv fn item_kind(mut o: std.bytes.Bytes, s: blood.Surface, k: blood.SurfaceItemKind) {
+    match k {
+        .Fn { generics: gs, params: ps, ret, needs_row, fails_row: fr, body } => {
+            raw(mut o, "{\"k\":\"Fn\",\"generics\":")
+            generics(mut o, s, gs)
+            raw(mut o, ",\"params\":")
+            params(mut o, s, ps)
+            raw(mut o, ",\"ret\":")
+            opt_ty(mut o, s, ret)
+            raw(mut o, ",\"needs_row\":")
+            opt_tys(mut o, s, needs_row)
+            raw(mut o, ",\"fails_row\":")
+            fails_row(mut o, s, fr)
+            raw(mut o, ",\"body\":")
+            ex(mut o, s, body)
+        },
+        .Struct { fields: fs } => {
+            raw(mut o, "{\"k\":\"Struct\",\"fields\":")
+            fields(mut o, s, fs)
+        },
+        .Enum { variants: vs } => {
+            raw(mut o, "{\"k\":\"Enum\",\"variants\":")
+            variants(mut o, s, vs)
+        },
+        .Const { ty: t, value } => {
+            raw(mut o, "{\"k\":\"Const\",\"ty\":")
+            ty(mut o, s, t)
+            raw(mut o, ",\"value\":")
+            ex(mut o, s, value)
+        },
+        .Test { params: ps, body, is_prop, guard } => {
+            raw(mut o, "{\"k\":\"Test\",\"params\":")
+            params(mut o, s, ps)
+            raw(mut o, ",\"body\":")
+            ex(mut o, s, body)
+            raw(mut o, ",\"is_prop\":")
+            boolean(mut o, is_prop)
+            raw(mut o, ",\"guard\":")
+            opt_ex(mut o, s, guard)
+        },
+        .Sig { generics: gs, params: ps, ret, needs_row, fails_row: fr } => {
+            raw(mut o, "{\"k\":\"Sig\",\"generics\":")
+            generics(mut o, s, gs)
+            raw(mut o, ",\"params\":")
+            params(mut o, s, ps)
+            raw(mut o, ",\"ret\":")
+            opt_ty(mut o, s, ret)
+            raw(mut o, ",\"needs_row\":")
+            opt_tys(mut o, s, needs_row)
+            raw(mut o, ",\"fails_row\":")
+            fails_row(mut o, s, fr)
+        },
+        .Trait { generics: gs, members } => {
+            raw(mut o, "{\"k\":\"Trait\",\"generics\":")
+            generics(mut o, s, gs)
+            raw(mut o, ",\"members\":")
+            member_ids(mut o, s, members)
+        },
+        .Service { members, shareable, default_layer } => {
+            raw(mut o, "{\"k\":\"Service\",\"members\":")
+            member_ids(mut o, s, members)
+            raw(mut o, ",\"shareable\":")
+            boolean(mut o, shareable)
+            raw(mut o, ",\"default_layer\":")
+            opt_ty(mut o, s, default_layer)
+        },
+        .Layer { params: ps, services, needs_row, fails_row: fr, members, forward } => {
+            raw(mut o, "{\"k\":\"Layer\",\"params\":")
+            params(mut o, s, ps)
+            raw(mut o, ",\"services\":")
+            tys(mut o, s, services)
+            raw(mut o, ",\"needs_row\":")
+            opt_tys(mut o, s, needs_row)
+            raw(mut o, ",\"fails_row\":")
+            fails_row(mut o, s, fr)
+            raw(mut o, ",\"members\":")
+            member_ids(mut o, s, members)
+            raw(mut o, ",\"forward\":")
+            opt_span(mut o, forward)
+        },
+        .LayerLet { ty: t, value } => {
+            raw(mut o, "{\"k\":\"LayerLet\",\"ty\":")
+            ty(mut o, s, t)
+            raw(mut o, ",\"value\":")
+            ex(mut o, s, value)
+        },
+        .Bundle { items } => {
+            raw(mut o, "{\"k\":\"Bundle\",\"items\":")
+            tys(mut o, s, items)
+        },
+        .Impl { generics: gs, trait_ty, for_ty, members } => {
+            raw(mut o, "{\"k\":\"Impl\",\"generics\":")
+            generics(mut o, s, gs)
+            raw(mut o, ",\"trait_ty\":")
+            ty(mut o, s, trait_ty)
+            raw(mut o, ",\"for_ty\":")
+            ty(mut o, s, for_ty)
+            raw(mut o, ",\"members\":")
+            member_ids(mut o, s, members)
+        },
+        .DerivedImpl { generics: gs, trait_ty, for_ty } => {
+            raw(mut o, "{\"k\":\"DerivedImpl\",\"generics\":")
+            generics(mut o, s, gs)
+            raw(mut o, ",\"trait_ty\":")
+            ty(mut o, s, trait_ty)
+            raw(mut o, ",\"for_ty\":")
+            ty(mut o, s, for_ty)
+        },
+        .Alias { ty: t, rule } => {
+            raw(mut o, "{\"k\":\"Alias\",\"ty\":")
+            ty(mut o, s, t)
+            raw(mut o, ",\"rule\":")
+            opt_ex(mut o, s, rule)
+        },
+        .Cleanup { kind, action } => {
+            raw(mut o, "{\"k\":\"Cleanup\",\"kind\":")
+            defer_kind(mut o, kind)
+            raw(mut o, ",\"action\":")
+            ex(mut o, s, action)
+        },
+    }
+    raw(mut o, "}")
+}
+
+priv fn item(mut o: std.bytes.Bytes, s: blood.Surface, it: blood.SurfaceItem) {
+    raw(mut o, "{\"name\":")
+    text(mut o, it.name)
+    raw(mut o, ",\"span\":")
+    span(mut o, it.span)
+    raw(mut o, ",\"kind\":")
+    item_kind(mut o, s, it.kind)
+    raw(mut o, ",\"vis\":")
+    vis(mut o, it.vis)
+    raw(mut o, ",\"private_item\":")
+    boolean(mut o, it.private_item)
+    raw(mut o, ",\"vis_span\":")
+    opt_span(mut o, it.vis_span)
+    raw(mut o, ",\"attrs\":")
+    attrs(mut o, s, it.attrs)
+    raw(mut o, ",\"contracts\":")
+    contracts(mut o, s, it.contracts)
+    raw(mut o, ",\"generics\":")
+    generics(mut o, s, it.generics)
+    raw(mut o, ",\"ns\":")
+    text(mut o, it.ns)
+    raw(mut o, ",\"head\":")
+    num(mut o, it.head.to_u64())
+    raw(mut o, ",\"name_span\":")
+    span(mut o, it.name_span)
+    raw(mut o, ",\"ownership\":")
+    ownership(mut o, it.ownership)
+    raw(mut o, ",\"from_clause\":")
+    opt_texts(mut o, it.from_clause)
+    raw(mut o, ",\"intrinsic\":")
+    opt_text(mut o, it.intrinsic)
+    raw(mut o, ",\"extern_binding\":")
+    match it.extern_binding {
+        .Some(b) => {
+            raw(mut o, "{\"name\":")
+            text(mut o, b.name)
+            raw(mut o, ",\"variadic_from\":")
+            match b.variadic_from {
+                .Some(v) => num(mut o, v.to_u64()),
+                .None => raw(mut o, "null"),
+            }
+            raw(mut o, ",\"ptr_params\":")
+            num(mut o, b.ptr_params)
+            raw(mut o, ",\"attr_lo\":")
+            match b.attr_lo {
+                .Some(v) => num(mut o, v.to_u64()),
+                .None => raw(mut o, "null"),
+            }
+            raw(mut o, "}")
+        },
+        .None => raw(mut o, "null"),
+    }
+    raw(mut o, ",\"local_companion\":")
+    boolean(mut o, it.local_companion)
+    raw(mut o, "}")
+}
+
+priv fn items(mut o: std.bytes.Bytes, s: blood.Surface, v: Vec<blood.SurfaceItem>) {
+    raw(mut o, "[")
+    for i in 0..v.len() {
+        if i > 0 { raw(mut o, ",") }
+        item(mut o, s, v[i])
+    }
+    raw(mut o, "]")
+}
+
+priv fn surface(mut o: std.bytes.Bytes, s: blood.Surface) {
+    raw(mut o, "\"error\":null,\"namespace\":")
+    text(mut o, s.ns)
+    raw(mut o, ",\"ns_span\":")
+    opt_span(mut o, s.ns_span)
+    raw(mut o, ",\"docs\":[")
+    for i in 0..s.docs.len() {
+        if i > 0 { raw(mut o, ",") }
+        raw(mut o, "{\"text\":")
+        text(mut o, s.docs[i].text)
+        raw(mut o, ",\"span\":")
+        span(mut o, s.docs[i].span)
+        raw(mut o, ",\"target\":")
+        num(mut o, s.docs[i].target.to_u64())
+        raw(mut o, "}")
+    }
+    raw(mut o, "],\"items\":")
+    items(mut o, s, s.items)
+    raw(mut o, ",\"members\":")
+    items(mut o, s, s.members)
+    raw(mut o, ",\"scopes\":[")
+    for i in 0..s.scopes.len() {
+        if i > 0 { raw(mut o, ",") }
+        raw(mut o, "{\"ns\":")
+        text(mut o, s.scopes[i].ns)
+        raw(mut o, ",\"span\":")
+        span(mut o, s.scopes[i].span)
+        raw(mut o, "}")
+    }
+    raw(mut o, "]")
+}
+
+priv fn failure(mut o: std.bytes.Bytes, msg: str, lo: u32, hi: u32) {
+    raw(mut o, "\"error\":{\"message\":")
+    text(mut o, msg)
+    raw(mut o, ",\"lo\":")
+    num(mut o, lo.to_u64())
+    raw(mut o, ",\"hi\":")
+    num(mut o, hi.to_u64())
+    raw(mut o, "}")
+}
+
+priv fn rejected_message(r: blood.Rejected) -> str {
+    let m = ""
+    for i in 0..r.diags.len() {
+        let d = r.diags[i]
+        for j in 0..d.args.len() {
+            match d.args[j] {
+                .Word { text: w } => {
+                    if m != "" { m.push(" ") }
+                    m.push(w)
+                },
+                _ => {},
+            }
+        }
+    }
+    if m == "" { "syntax error" } else { m }
+}
+
+priv fn rejected_span(r: blood.Rejected) -> (u32, u32) {
+    if r.diags.len() == 0 { return (0u32, 0u32) }
+    match r.diags[0].site {
+        .Text { lo, hi } => (lo, hi),
+        _ => (0u32, 0u32),
+    }
+}
+
+pub fn dump_file(mut o: std.bytes.Bytes, path: str) needs { std.sys.Fs } {
+    raw(mut o, "{\"path\":")
+    text(mut o, path)
+    raw(mut o, ",")
+    let src = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => {
+            failure(mut o, "cannot read: $path", 0u32, 0u32)
+            raw(mut o, "}")
+            return
+        },
+    }
+    let parsed = try { blood.parse(src)? } catch {
+        blood.Rejected { diags } => {
+            let r = blood.Rejected { diags }
+            let (lo, hi) = rejected_span(r)
+            failure(mut o, rejected_message(r), lo, hi)
+            raw(mut o, "}")
+            return
+        },
+    }
+    surface(mut o, parsed)
+    raw(mut o, "}")
+}
+

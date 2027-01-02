@@ -1,0 +1,2 @@
+/// The library the specifications call, and the examples. `dump` is built against the compiler's source: `make blood`.
+Workspace { members: ["lib", "examples"] }

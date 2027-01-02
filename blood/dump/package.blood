@@ -1,0 +1,7 @@
+/// Writes the compiler's own parse of `.blood` files as JSON, for the Temporal Typing front-end.
+Package {
+    name: "ttdump"
+    entry: "ttdump.main"
+    caps: [.Fs, .Env, .Stdio, .Net]
+    deps: [Dep { name: "blood", caps: [.Net] }]
+}

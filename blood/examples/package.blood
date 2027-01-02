@@ -1,0 +1,5 @@
+Package {
+    name: "examples"
+    caps: []
+    deps: [Dep { name: "tt", source: .Path { path: "../lib" } }]
+}

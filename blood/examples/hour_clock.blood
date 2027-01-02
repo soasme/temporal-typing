@@ -1,0 +1,22 @@
+/// The hour clock of Lamport's Specifying Systems: a clock that shows only the hour.
+///
+/// Expected:
+///     hour_clock_model: PASS
+namespace hour_clock
+
+/// tt.spec
+pub struct HourClock { pub hr: u8 }
+
+/// tt.init
+pub fn start(s: HourClock) -> bool { s.hr >= 1 && s.hr <= 12 }
+
+/// tt.invariant
+pub fn type_ok(s: HourClock) -> bool { s.hr >= 1 && s.hr <= 12 }
+
+/// tt.action
+pub fn tick(mut s: HourClock) {
+    s.hr = if s.hr != 12 { s.hr + 1 } else { 1 }
+}
+
+/// tt.model
+pub fn hour_clock_model() -> tt.Model<HourClock> { tt.model<HourClock>() }
