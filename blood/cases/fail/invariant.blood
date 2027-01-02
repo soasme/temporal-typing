@@ -1,0 +1,23 @@
+namespace invariant
+
+/// tt.spec
+pub struct Lamp { pub on: bool, pub uses: u8 }
+
+/// tt.init
+pub fn start(s: Lamp) -> bool { !s.on && s.uses == 0 }
+
+/// tt.invariant
+pub fn rarely(s: Lamp) -> bool { s.uses < 3 }
+
+/// tt.action
+pub fn Lamp.toggle(mut s: Lamp)
+    requires s.uses < 5
+{
+    if s.on { s.on = false } else {
+        s.on = true
+        s.uses += 1
+    }
+}
+
+/// tt.model
+pub fn lamp_model() -> tt.Model<Lamp> { tt.model<Lamp>() }

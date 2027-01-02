@@ -1,0 +1,3 @@
+FAIL blood/cases/fail/liveness.blood::light_model  property turns_red at blood/cases/fail/liveness.blood:10
+    1. init: green=true
+    back to state 1

@@ -7,7 +7,7 @@
   "required": ["temporal_ir", "language", "files", "specs", "functions", "models", "diagnostics"],
   "properties": {
     "temporal_ir": {"const": 0, "description": "The version."},
-    "language": {"enum": ["python", "typescript", "rust"]},
+    "language": {"enum": ["python", "typescript", "rust", "blood"]},
     "files": {"type": "array", "items": {"type": "string"}},
     "specs": {"type": "array", "items": {"$ref": "#/$defs/spec"}},
     "functions": {"type": "array", "items": {"$ref": "#/$defs/function"}},

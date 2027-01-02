@@ -1,0 +1,2 @@
+PASS blood/cases/pass/constants.blood::default_model  4 states
+PASS blood/cases/pass/constants.blood::wider_model  6 states

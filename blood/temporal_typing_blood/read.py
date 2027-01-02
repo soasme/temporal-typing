@@ -112,6 +112,16 @@ class Program:
 
     # ------------------------------------------------------------------ reading files
 
+    def located(self, body: list[dict] | None, file: int) -> list[dict] | None:
+        """A body with the byte spans the lowering left as `at` turned into places."""
+
+        def visit(n: dict) -> None:
+            if len(n.get("at") or ()) == 2:
+                n["at"] = self.at(file, n["at"])
+
+        walk(body, visit)
+        return body
+
     def at(self, file: int, span: list[int]) -> list[int]:
         line, col = self.sources[file].at(span[0])
         return [file, line, col]
@@ -147,7 +157,14 @@ class Program:
                 continue
             name, _, rest = text[3:].partition(" ")
             if name not in DIRECTIVES.get("fn" if kind == "Fn" else kind.lower(), ()):
-                self.report("misplaced-clause" if any(name in v for v in DIRECTIVES.values()) else "bad-clause", file, d["span"], f"tt.{name} does not belong on a {kind.lower()}" if kind != "Fn" else f"tt.{name} is not a declaration")
+                self.report(
+                    "misplaced-clause" if any(name in v for v in DIRECTIVES.values()) else "bad-clause",
+                    file,
+                    d["span"],
+                    f"tt.{name} does not belong on a {kind.lower()}"
+                    if kind != "Fn"
+                    else f"tt.{name} is not a declaration of Temporal Typing",
+                )
                 continue
             out.append((name, rest.strip(), d["span"]))
         return out
@@ -265,7 +282,9 @@ class Program:
         for f in d.node["kind"]["fields"]:
             roles = [n for n, _, _ in f["directives"]]
             if len(roles) > 1:
-                info.diags.append(self.report("role-conflict", d.file, f["span"], f"{f['name']} is both {roles[0]} and {roles[1]}"))
+                info.diags.append(
+                    self.report("role-conflict", d.file, f["span"], f"{f['name']} is both {roles[0]} and {roles[1]}")
+                )
             ty = self.guard(info.diags, d, lambda f=f: self.ty(f["ty"], d.ns))
             if ty is not None:
                 info.fields[f["name"]] = (ty, roles[0] if roles else "state")
@@ -292,7 +311,9 @@ class Program:
         sink = info.diags if info is not None else self.fdiags.setdefault(d.qual, [])
         for qual, rule in ty.wheres:
             base = Ty(ty.kind, ty.name, ty.args)
-            expr = self.guard(sink, d, lambda rule=rule, base=base: self.lower.expr(rule, Scope(locals={"self": base}, ns=d.ns), BOOL)[0])
+            expr = self.guard(
+                sink, d, lambda rule=rule, base=base: self.lower.expr(rule, Scope(locals={"self": base}, ns=d.ns), BOOL)[0]
+            )
             if expr is not None:
                 out.append(where("self", expr, self.at(d.file, at), qual.rpartition(".")[2]))
         return out
@@ -320,16 +341,22 @@ class Program:
             seen["temporal"] |= k in ("always", "eventually", "leads_to", "fair")
 
         walk(expr, visit)
-        for what, seen_it, allowed in (("a variable", seen["var"], state), ("prime", seen["prime"], prime), ("a temporal operator", seen["temporal"], temporal)):
+        for what, seen_it, allowed in (
+            ("a variable", seen["var"], state),
+            ("prime", seen["prime"], prime),
+            ("a temporal operator", seen["temporal"], temporal),
+        ):
             if seen_it and not allowed:
-                raise Refuse("level-error", span, f"{what} is above a {kind.replace('_', ' ')}'s level")
+                raise Refuse(
+                    "level-error", span, f"{what} is above {'an' if kind[0] in 'ai' else 'a'} {kind.replace('_', ' ')}'s level"
+                )
 
     def read_members(self, info: SpecInfo) -> None:
         d = info.decl
         for m in self.decls:
             if m.kind != "Fn" or self.spec_of(m) is not d:
                 continue
-            for name, rest, span in m.directives:
+            for name, rest, _ in m.directives:
                 if name == "model":
                     continue
                 if name in ("action", "step"):
@@ -351,7 +378,14 @@ class Program:
     def clause(self, info: SpecInfo, m: Decl, kind: str, description: str) -> None:
         params = m.node["kind"]["params"]
         if len(params) != 1:
-            info.diags.append(self.report("bad-binding", m.file, m.node["span"], f"a {kind.replace('_', ' ')} takes the state alone"))
+            info.diags.append(
+                self.report(
+                    "bad-binding",
+                    m.file,
+                    m.node["span"],
+                    f"{'an' if kind[0] in 'ai' else 'a'} {kind.replace('_', ' ')} takes the state alone",
+                )
+            )
             return
         if any(c["name"] == m.short for c in info.clauses):
             info.diags.append(self.report("duplicate-clause", m.file, m.node["span"], f"{m.short} is declared twice"))
@@ -389,7 +423,18 @@ class Program:
                     requires.append(p)
                 continue
             ensures.append(self.ensures(info, m, c["cond"], sc))
-        out: dict = {"name": m.short, "params": plist, "returns": ir_type(ret, self.enums), "return_wheres": self.wheres(info, m, ret, m.node["span"]), "requires": requires, "pred": None, "ensures": [e for e in ensures if e is not None], "frame": [], "body": None, "at": self.at(m.file, m.node["span"])}
+        out: dict = {
+            "name": m.short,
+            "params": plist,
+            "returns": ir_type(ret, self.enums),
+            "return_wheres": self.wheres(info, m, ret, m.node["span"]),
+            "requires": requires,
+            "pred": None,
+            "ensures": [e for e in ensures if e is not None],
+            "frame": [],
+            "body": None,
+            "at": self.at(m.file, m.node["span"]),
+        }
         if step:
             if ret.kind != "bool":
                 raise Refuse("bad-clause", m.node["span"], "a step function returns bool: its transition")
@@ -399,7 +444,7 @@ class Program:
             if out["pred"] is None:
                 raise Refuse("bad-clause", m.node["span"], f"the transition of {m.short} is not read")
         else:
-            out["body"] = self.lower.body(kind["body"], sc)
+            out["body"] = self.located(self.lower.body(kind["body"], sc), m.file)
         out["frame"] = self.frame(info, out)
         return out
 
@@ -418,7 +463,11 @@ class Program:
             def unprimed(n: object, under: bool = False) -> None:
                 if isinstance(n, dict):
                     if n.get("k") == "var" and not under:
-                        raise Refuse("unsupported", cond["span"], "Blood checks ensures after the body: read the state as tt.prime(s.x), or state it in a tt.transition")
+                        raise Refuse(
+                            "unsupported",
+                            cond["span"],
+                            "Blood checks ensures after the body: read the state as tt.prime(s.x), or state it in a tt.transition",
+                        )
                     for v in n.values():
                         unprimed(v, under or n.get("k") == "prime")
                 elif isinstance(n, list):
@@ -439,7 +488,11 @@ class Program:
             raise Refuse("duplicate-clause", m.node["span"], f"{target} has a transition already")
         sc, plist, ret = self.signature(info, m)
         if [p["name"] for p in plist] != [p["name"] for p in action["params"]] or ret.kind != "bool":
-            raise Refuse("bad-binding", m.node["span"], f"a transition of {target} takes the state and {target}'s parameters, and returns bool")
+            raise Refuse(
+                "bad-binding",
+                m.node["span"],
+                f"a transition of {target} takes the state and {target}'s parameters, and returns bool",
+            )
         action["pred"] = self.pred(info, m, m.node["kind"]["body"], "action_invariant", sc)
         action["frame"] = self.frame(info, action)
 
@@ -465,7 +518,8 @@ class Program:
     def read_routine(self, m: Decl) -> None:
         """A function a predicate or body calls: an operator of a specification, or a function."""
         kind = m.node["kind"]
-        info = self.specs.get(self.spec_of(m).qual) if self.spec_of(m) is not None else None
+        owner = self.spec_of(m)
+        info = self.specs.get(owner.qual) if owner is not None else None
         if info is not None:
             if m.short in info.operators:
                 return
@@ -478,9 +532,15 @@ class Program:
                 plist.append({"name": p["name"], "type": ir_type(ty, self.enums), "wheres": self.wheres(info, m, ty, p["span"])})
             ret = self.ty(kind["ret"], m.ns) if kind["ret"] is not None else UNIT
             sc.returns = ret
-            body = self.guard(info.diags, m, lambda: self.lower.body(kind["body"], sc))
+            body = self.located(self.guard(info.diags, m, lambda: self.lower.body(kind["body"], sc)), m.file)
             if body is not None:
-                info.operators[m.short] = {"name": m.short, "params": plist, "returns": ir_type(ret, self.enums), "body": body, "at": self.at(m.file, m.node["span"])}
+                info.operators[m.short] = {
+                    "name": m.short,
+                    "params": plist,
+                    "returns": ir_type(ret, self.enums),
+                    "body": body,
+                    "at": self.at(m.file, m.node["span"]),
+                }
             return
         if m.qual in self.functions:
             return
@@ -499,9 +559,19 @@ class Program:
                 ensures.append(self.ensures(None, m, c["cond"], sc))
             else:
                 requires.append(self.fpred(m, c["cond"], sc))
-        body = self.guard(sink, m, lambda: self.lower.body(kind["body"], sc))
+        body = self.located(self.guard(sink, m, lambda: self.lower.body(kind["body"], sc)), m.file)
         if body is not None:
-            self.functions[m.qual] = {"name": m.short, "qualname": m.qual, "params": plist, "returns": ir_type(ret, self.enums), "return_wheres": self.wheres(None, m, ret, m.node["span"]), "requires": [r for r in requires if r], "ensures": [e for e in ensures if e], "body": body, "at": self.at(m.file, m.node["span"])}
+            self.functions[m.qual] = {
+                "name": m.short,
+                "qualname": m.qual,
+                "params": plist,
+                "returns": ir_type(ret, self.enums),
+                "return_wheres": self.wheres(None, m, ret, m.node["span"]),
+                "requires": [r for r in requires if r],
+                "ensures": [e for e in ensures if e],
+                "body": body,
+                "at": self.at(m.file, m.node["span"]),
+            }
 
     def fpred(self, m: Decl, e: dict, sc: Scope) -> dict | None:
         def go() -> dict:
@@ -529,7 +599,11 @@ class Program:
                 if isinstance(inner, int) and not isinstance(inner, bool):
                     return -inner
             case "List":
-                return {"seq": [self.value(i) for i in e["items"]]} if want is not None and want.kind == "vec" else [self.value(i) for i in e["items"]]
+                return (
+                    {"seq": [self.value(i) for i in e["items"]]}
+                    if want is not None and want.kind == "vec"
+                    else [self.value(i) for i in e["items"]]
+                )
             case "Path" if e["name"] in ("true", "false"):
                 return e["name"] == "true"
             case "Block" if not e["stmts"] and e["tail"] is not None:
@@ -552,7 +626,9 @@ class Program:
             modelled = self.chain(e["recv"], opts)
             opts.append((e["member"], e, [a["value"] for a in e["args"]]))
             return modelled
-        raise Refuse("bad-model", e["span"], "a model is tt.model<Spec>() or tt.contract(\"function\"), and the calls that configure it")
+        raise Refuse(
+            "bad-model", e["span"], 'a model is tt.model<Spec>() or tt.contract("function"), and the calls that configure it'
+        )
 
     def read_models(self) -> list[dict]:
         out = []
@@ -569,7 +645,21 @@ class Program:
         def err(code: str, span: list[int], message: str, severity: str = "error") -> None:
             own.append(self.report(code, m.file, span, message, severity))
 
-        base = {"name": m.short, "at": self.at(m.file, m.node["span"]), "spec": None, "contract": None, "constants": [], "domains": [], "actions": [], "invariants": [], "properties": [], "symmetry": [], "state_constraint": None, "action_constraint": None, "check_deadlock": True}
+        base = {
+            "name": m.short,
+            "at": self.at(m.file, m.node["span"]),
+            "spec": None,
+            "contract": None,
+            "constants": [],
+            "domains": [],
+            "actions": [],
+            "invariants": [],
+            "properties": [],
+            "symmetry": [],
+            "state_constraint": None,
+            "action_constraint": None,
+            "check_deadlock": True,
+        }
         opts: list[tuple[str, dict, list[dict]]] = []
         try:
             what, node = self.chain(m.node["kind"]["body"], opts)
@@ -591,7 +681,11 @@ class Program:
                 self.option(name, call, args, info, given, constants, domains)
             except Refuse as r:
                 err(r.code, r.span, r.message)
-        names = {"actions": [a["name"] for a in info.actions], "invariants": [c["name"] for c in info.clauses if c["kind"] in ("invariant", "action_invariant")], "properties": [c["name"] for c in info.clauses if c["kind"] == "property"]}
+        names = {
+            "actions": [a["name"] for a in info.actions],
+            "invariants": [c["name"] for c in info.clauses if c["kind"] in ("invariant", "action_invariant")],
+            "properties": [c["name"] for c in info.clauses if c["kind"] == "property"],
+        }
         for key, all_names in names.items():
             chosen = all_names
             if key in given:
@@ -601,7 +695,7 @@ class Program:
                     if n not in all_names:
                         err("unknown-name", call["span"], f"{info.decl.short} has no {key[:-1]} {n}")
             base[key] = chosen
-        if not base["actions"]:
+        if not base["actions"] and not info.diags:
             err("no-actions", m.node["span"], f"{info.decl.short} has no action to check")
         if "check_deadlock" in given:
             base["check_deadlock"] = bool(self.value(given["check_deadlock"][1][0]))
@@ -620,7 +714,11 @@ class Program:
             elif f["default"] is not None:
                 base["constants"].append([f["name"], self.value(f["default"], ty)])
             else:
-                err("unbound-constant", m.node["span"], f"the constant {f['name']} has no value: give it with .constant(\"{f['name']}\", ...)")
+                err(
+                    "unbound-constant",
+                    m.node["span"],
+                    f'the constant {f["name"]} has no value: give it with .constant("{f["name"]}", ...)',
+                )
         for n in constants:
             if info.fields.get(n, (None, ""))[1] != "constant":
                 err("unknown-name", m.node["span"], f"{info.decl.short} has no constant {n}")
@@ -633,7 +731,7 @@ class Program:
                 if p["type"]["t"] in ("bool", "variants"):
                     continue
                 if key not in domains:
-                    err("missing-domain", m.node["span"], f"{key} has no domain: give it with .domain(\"{key}\", [...])")
+                    err("missing-domain", m.node["span"], f'{key} has no domain: give it with .domain("{key}", [...])')
                     continue
                 used.add(key)
                 values = domains[key]
@@ -665,7 +763,7 @@ class Program:
             if ty.kind in ("bool", "enum", "option"):
                 continue
             if key not in domains:
-                err("missing-domain", m.node["span"], f"{key} has no domain: give it with .domain(\"{key}\", [...])")
+                err("missing-domain", m.node["span"], f'{key} has no domain: give it with .domain("{key}", [...])')
                 continue
             used.add(key)
             if not domains[key]:
@@ -682,15 +780,32 @@ class Program:
         f = self.resolve(name, m.ns) if isinstance(name, str) else None
         if f is None or f.kind != "Fn" or self.spec_of(f) is not info.decl or len(f.node["kind"]["params"]) != 1:
             raise Refuse("bad-model", e["span"], f"{name} is no function of {info.decl.short}'s state alone")
-        return self.pred(info, f, f.node["kind"]["body"], "invariant" if key == "state_constraint" else "action_invariant", self.state_scope(info, f))
+        return self.pred(
+            info,
+            f,
+            f.node["kind"]["body"],
+            "invariant" if key == "state_constraint" else "action_invariant",
+            self.state_scope(info, f),
+        )
 
     def names(self, e: dict) -> list[str]:
         if e["k"] != "List" or any(i["k"] != "Lit" or not i["spelling"].startswith('"') for i in e["items"]):
             raise Refuse("bad-model", e["span"], "names are a list of strings")
         return [i["spelling"][1:-1] for i in e["items"]]
 
-    def option(self, name: str, call: dict, args: list[dict], info: SpecInfo, given: dict, constants: dict, domains: dict) -> None:
-        arity = {"constant": 2, "domain": 2, "actions": 1, "invariants": 1, "properties": 1, "check_deadlock": 1, "state_constraint": 1, "action_constraint": 1}
+    def option(
+        self, name: str, call: dict, args: list[dict], info: SpecInfo | None, given: dict, constants: dict, domains: dict
+    ) -> None:
+        arity = {
+            "constant": 2,
+            "domain": 2,
+            "actions": 1,
+            "invariants": 1,
+            "properties": 1,
+            "check_deadlock": 1,
+            "state_constraint": 1,
+            "action_constraint": 1,
+        }
         if name not in arity:
             raise Refuse("bad-model", call["span"], f"a model has no {name}")
         if len(args) != arity[name]:
@@ -713,7 +828,9 @@ class Program:
         """A state variable nothing says the initial value of."""
         said = {c["name"] for c in info.clauses if c["kind"] == "init"}
         del said
-        if not any(c["kind"] == "init" for c in info.clauses) and not any(f["default"] is not None for f in info.decl.node["kind"]["fields"]):
+        if not any(c["kind"] == "init" for c in info.clauses) and not any(
+            f["default"] is not None for f in info.decl.node["kind"]["fields"]
+        ):
             err("no-init", m.node["span"], f"{info.decl.short} has no init clause")
 
     # ------------------------------------------------------------------ the document
@@ -731,7 +848,16 @@ class Program:
             walk(p["expr"], lambda n: mentioned.add(n["name"]) if n.get("k") == "var" else None)
         for v in variables:
             if "default" in v and v["name"] not in mentioned:
-                init.append({"expr": {"k": "op", "op": "eq", "args": [{"k": "var", "name": v["name"], "primed": False}, lit(v["default"])]}, "at": v["at"]})
+                init.append(
+                    {
+                        "expr": {
+                            "k": "op",
+                            "op": "eq",
+                            "args": [{"k": "var", "name": v["name"], "primed": False}, lit(v["default"])],
+                        },
+                        "at": v["at"],
+                    }
+                )
         return {
             "name": d.short,
             "qualname": d.qual,
@@ -761,7 +887,14 @@ class Program:
         rest = []
         for c in conjuncts:
             a = c["args"] if c["k"] == "op" else []
-            if c["k"] == "op" and c["op"] in ("int.ge", "int.le", "int.gt", "int.lt") and len(a) == 2 and a[0].get("k") == "var" and a[1].get("k") == "lit" and isinstance(a[1]["v"], int):
+            if (
+                c["k"] == "op"
+                and c["op"] in ("int.ge", "int.le", "int.gt", "int.lt")
+                and len(a) == 2
+                and a[0].get("k") == "var"
+                and a[1].get("k") == "lit"
+                and isinstance(a[1]["v"], int)
+            ):
                 bounds.setdefault(a[0]["name"], {})[c["op"]] = a[1]["v"]
             else:
                 rest.append(c)
@@ -770,10 +903,14 @@ class Program:
             lo = b.get("int.ge", b["int.gt"] + 1 if "int.gt" in b else None)
             hi = b["int.le"] + 1 if "int.le" in b else b.get("int.lt")
             if lo is None or hi is None:
-                rest += [{"k": "op", "op": o, "args": [{"k": "var", "name": name, "primed": False}, lit(v)]} for o, v in b.items()]
+                rest += [
+                    {"k": "op", "op": o, "args": [{"k": "var", "name": name, "primed": False}, lit(v)]} for o, v in b.items()
+                ]
                 continue
             var = {"k": "var", "name": name, "primed": False}
-            out.append({"k": "op", "op": "set.contains", "args": [{"k": "op", "op": "set.range", "args": [lit(lo), lit(hi)]}, var]})
+            out.append(
+                {"k": "op", "op": "set.contains", "args": [{"k": "op", "op": "set.range", "args": [lit(lo), lit(hi)]}, var]}
+            )
         parts = [*out, *rest]
         expr = parts[0]
         for p in parts[1:]:

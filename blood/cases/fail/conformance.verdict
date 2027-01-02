@@ -1,0 +1,2 @@
+FAIL blood/cases/fail/conformance.blood::counter_model  conformance bump at blood/cases/fail/conformance.blood:17: predicate
+    1. init: n=0

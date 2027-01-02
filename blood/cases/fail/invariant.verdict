@@ -1,0 +1,7 @@
+FAIL blood/cases/fail/invariant.blood::lamp_model  invariant rarely at blood/cases/fail/invariant.blood:10
+    1. init: on=false, uses=0
+    2. toggle() at blood/cases/fail/invariant.blood:13: on=true, uses=1
+    3. toggle() at blood/cases/fail/invariant.blood:13: on=false
+    4. toggle() at blood/cases/fail/invariant.blood:13: on=true, uses=2
+    5. toggle() at blood/cases/fail/invariant.blood:13: on=false
+    6. toggle() at blood/cases/fail/invariant.blood:13: on=true, uses=3

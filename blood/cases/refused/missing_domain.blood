@@ -1,0 +1,14 @@
+namespace missing_domain
+
+/// tt.spec
+pub struct S { pub n: u8 }
+
+/// tt.init
+pub fn start(s: S) -> bool { s.n == 0 }
+
+
+/// tt.action
+pub fn S.set(mut s: S, v: u8) { s.n = v }
+
+/// tt.model
+pub fn m() -> tt.Model<S> { tt.model<S>() }

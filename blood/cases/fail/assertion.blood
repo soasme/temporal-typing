@@ -1,0 +1,18 @@
+namespace assertion
+
+/// tt.spec
+pub struct Box2 { pub n: u8 }
+
+/// tt.init
+pub fn start(s: Box2) -> bool { s.n == 0 }
+
+/// tt.action
+pub fn Box2.grow(mut s: Box2)
+    requires s.n < 4
+{
+    s.n += 1
+    assert s.n < 3
+}
+
+/// tt.model
+pub fn box_model() -> tt.Model<Box2> { tt.model<Box2>() }

@@ -1,0 +1,2 @@
+blood/cases/refused/match_expression.blood:11: error[unsupported]: Match is not supported in an expression
+1 file: 1 specification, 0 contracts, 1 model; 1 error, 0 warnings

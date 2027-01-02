@@ -221,7 +221,10 @@ class Lower:
             if name not in sc.fields:
                 raise Refuse("unknown-name", span(e), f"the specification has no field {name}")
             ty, role = sc.fields[name]
-            return {"k": "const" if role == "constant" else "var", **({"name": name} if role == "constant" else {"name": name, "primed": False})}, ty
+            return {
+                "k": "const" if role == "constant" else "var",
+                **({"name": name} if role == "constant" else {"name": name, "primed": False}),
+            }, ty
         value, ty = self.expr(base, sc)
         if ty.kind == "tuple" and name.isdigit() and int(name) < len(ty.args):
             return op("tuple.get", value, lit(int(name))), ty.args[int(name)]

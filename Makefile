@@ -11,11 +11,11 @@ test:
 
 typecheck:
 	uv run --quiet pyright src
-	uv run --quiet ty check --error-on-warning src tests examples fuzz bench scripts
+	uv run --quiet ty check --error-on-warning src tests examples fuzz bench scripts blood
 
 lint:
-	uv run --quiet ruff check src tests examples fuzz bench scripts
-	uv run --quiet ruff format --check src tests examples fuzz bench scripts
+	uv run --quiet ruff check src tests examples fuzz bench scripts blood
+	uv run --quiet ruff format --check src tests examples fuzz bench scripts blood
 
 frontend:
 	$(PY) -m temporal_typing -q examples

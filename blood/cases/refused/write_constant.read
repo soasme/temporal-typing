@@ -1,0 +1,2 @@
+blood/cases/refused/write_constant.blood:15: error[bad-write]: k is a constant: a body does not assign it
+1 file: 1 specification, 0 contracts, 1 model; 1 error, 0 warnings

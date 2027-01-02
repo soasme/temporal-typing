@@ -14,6 +14,8 @@ from pathlib import Path
 from .dump import NoDumper
 from .read import load
 
+MANIFESTS = ("package.blood", "workspace.blood")
+
 
 def plural(n: int, what: str) -> str:
     return f"{n} {what}{'' if n == 1 else 's'}"
@@ -54,7 +56,7 @@ def summary(doc: dict, quiet: bool) -> list[str]:
 def files(paths: list[str]) -> list[str]:
     found: list[str] = []
     for p in map(Path, paths):
-        found += sorted(map(str, p.rglob("*.blood"))) if p.is_dir() else [str(p)]
+        found += sorted(str(f) for f in p.rglob("*.blood") if f.name not in MANIFESTS) if p.is_dir() else [str(p)]
     return found
 
 

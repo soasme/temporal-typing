@@ -1,0 +1,39 @@
+namespace constants
+
+/// tt.spec
+pub struct Counter {
+    /// tt.constant
+    pub limit: u8 = 3
+    pub n: u8 = 0
+}
+
+/// tt.assume
+pub fn sensible(s: Counter) -> bool { s.limit > 0 }
+
+/// tt.invariant
+pub fn within(s: Counter) -> bool { s.n <= s.limit }
+
+/// tt.action
+pub fn Counter.up(mut s: Counter)
+    requires s.n < s.limit
+{
+    s.n += 1
+}
+
+/// tt.action
+pub fn Counter.reset(mut s: Counter) { s.n = 0 }
+
+/// tt.property
+pub fn returns(s: Counter) -> bool { tt.always(tt.eventually(s.n == 0)) }
+
+/// tt.fairness
+pub fn fair(s: Counter) -> bool { tt.weak_fairness("reset") }
+
+/// tt.cover
+pub fn full(s: Counter) -> bool { s.n == s.limit }
+
+/// tt.model
+pub fn default_model() -> tt.Model<Counter> { tt.model<Counter>() }
+
+/// tt.model
+pub fn wider_model() -> tt.Model<Counter> { tt.model<Counter>().constant("limit", 5u8).actions(["up", "reset"]) }

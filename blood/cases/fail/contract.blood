@@ -1,0 +1,12 @@
+namespace contract
+
+/// The half, rounded wrongly for odd numbers.
+pub fn half(n: i32) -> i32
+    requires n >= 0
+    ensures { result => result * 2 == n }
+{
+    n / 2
+}
+
+/// tt.model
+pub fn half_model() -> tt.Model<()> { tt.contract("half").domain("half.n", tt.range(0, 6)) }

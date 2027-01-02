@@ -1,0 +1,19 @@
+namespace liveness
+
+/// tt.spec
+pub struct Light { pub green: bool }
+
+/// tt.init
+pub fn start(s: Light) -> bool { s.green }
+
+/// tt.property
+pub fn turns_red(s: Light) -> bool { tt.eventually(!s.green) }
+
+/// tt.action
+pub fn Light.wait(mut s: Light) { s.green = s.green }
+
+/// tt.action
+pub fn Light.flip(mut s: Light) { s.green = !s.green }
+
+/// tt.model
+pub fn light_model() -> tt.Model<Light> { tt.model<Light>() }

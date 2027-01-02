@@ -1,0 +1,8 @@
+FAIL blood/cases/fail/overflow.blood::counter_model  runtime bump at blood/cases/fail/overflow.blood:13: integer overflow
+    1. init: n=250
+    2. bump() at blood/cases/fail/overflow.blood:13: n=251
+    3. bump() at blood/cases/fail/overflow.blood:13: n=252
+    4. bump() at blood/cases/fail/overflow.blood:13: n=253
+    5. bump() at blood/cases/fail/overflow.blood:13: n=254
+    6. bump() at blood/cases/fail/overflow.blood:13: n=255
+    7. bump() at blood/cases/fail/overflow.blood:13: runtime

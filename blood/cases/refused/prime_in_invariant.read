@@ -1,0 +1,2 @@
+blood/cases/refused/prime_in_invariant.blood:11: error[level-error]: prime is above an invariant's level
+1 file: 1 specification, 0 contracts, 1 model; 1 error, 0 warnings
