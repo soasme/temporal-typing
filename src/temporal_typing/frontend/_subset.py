@@ -97,11 +97,15 @@ PARTS = "^"
 """Ends what a copy holds the parts of, as in ``rows^`` for ``list(self.rows)``: the copy is a value of its own, and shares only what is inside."""
 PART = "*"
 """Ends a local that a value is a part of, as in ``mine*`` for ``mine[0]``: it is held as the local is, and not as a copy."""
+NOWHERE = 1 << 20
+"""A depth no value has: nothing below a value is shared."""
 SCALAR = TypeRef("int")
 VALUE_CALLS = frozenset({"len", "sum", "abs", "int", "str", "bool", "any", "all", "round", "isinstance", "repr"})
 IMMUTABLE = frozenset({"int", "bool", "str", "none", "literal", "enum", "sort"})
 
 
+Flow = tuple[dict[str, str], dict[str, set[str]], dict[str, int], dict[str, TypeRef | None]]
+"""What a body's locals hold at a point: how each came to be, what it holds, how far down, and its type."""
 Use = Literal["value", "parts", "iter"]
 """How a value is used: as it is, as the value a copy of it holds the parts of, or iterated (a dict as its keys)."""
 MemberKind = Literal[FieldRole, "operator", "property", "action", "method", "refinement"]
@@ -161,6 +165,8 @@ class Scope:
     """The fields that may hold each local's value."""
     types: dict[str, TypeRef | None] = field(default_factory=dict)
     """The type of each local's value, where it is known."""
+    depths: dict[str, int] = field(default_factory=dict)
+    """How far down each local's parts are its own: the parts at this depth of it, and below, may be held by a field or a caller too."""
     repeating: bool = False
 
 
@@ -812,8 +818,12 @@ class Checker:
                 self.error(scope, stmt, "unsupported", "a value computed and thrown away")
         elif isinstance(stmt, ast.If):
             self._expr(scope, stmt.test, facts)
+            start = self._snapshot(scope)
             a = self._block(scope, stmt.body, facts, wrote)
+            after = self._snapshot(scope)
+            self._restore(scope, start)
             b = self._block(scope, stmt.orelse, facts, wrote)
+            self._join(scope, after)
             wrote = wrote or a or b
         elif isinstance(stmt, (ast.For, ast.While)):
             if stmt.orelse:
@@ -828,11 +838,13 @@ class Checker:
             else:
                 self._expr(scope, stmt.test, facts)
             loop_writes = writes_state(stmt.body, scope.receiver) if scope.writes else False
+            start = self._snapshot(scope)
             wrote = self._block(scope, stmt.body, facts, wrote or loop_writes) or wrote
             if not scope.repeating:  # what one turn shares, the next changes in place
                 scope.repeating = True
                 self._block(scope, stmt.body, facts, wrote)
                 scope.repeating = False
+            self._join(scope, start)  # a loop may not run
         elif isinstance(stmt, ast.Return):
             if stmt.value is not None:
                 self._expr(scope, stmt.value, facts)
@@ -962,7 +974,7 @@ class Checker:
             self._store(scope, target.id, value, use, replace=True)
             scope.types[target.id] = self._part_type(scope, value) if use == "iter" else self._type_of(scope, value)
         elif (root := _root(target)) is not None and root in scope.locals and root != scope.receiver:
-            self._store(scope, root, value, use)  # mine[0] = v: mine holds v
+            self._store(scope, root, value, use, down=_subscripts(target))  # mine[0] = v: mine holds v
         elif (place := self._place(scope, target)) is not None and not _is_slice(target):  # a slice is refused already
             self._keep(scope, node, place[0], place[1], value, use, inplace=isinstance(target, ast.Subscript))
 
@@ -982,9 +994,9 @@ class Checker:
             if (place := self._place(scope, func.value)) is not None:
                 for value, use in values:
                     self._keep(scope, call, place[0], element(place[1]), value, use, inplace=True)
-            elif isinstance(func.value, ast.Name) and func.value.id in scope.locals:
+            elif (root := _root(func.value)) is not None and root in scope.locals and root != scope.receiver:
                 for value, use in values:
-                    self._store(scope, func.value.id, value, use)
+                    self._store(scope, root, value, use, down=_subscripts(func.value) + 1)
 
     def _passes(self, scope: Scope, expr: ast.expr) -> None:
         """A call of an action or method of the state holds its arguments until it returns, and may keep them."""
@@ -1048,6 +1060,7 @@ class Checker:
             name = _field_of(entry)
             if target is not None:
                 scope.holders.setdefault(name, set()).add(target + (PARTS if entry.endswith(PARTS) else ""))
+                scope.depths[name] = min(scope.depths.get(name, NOWHERE), 1)
             if scope.locals.get(name) == "fresh" and not entry.endswith(PARTS):
                 scope.locals[name] = "alias"
 
@@ -1060,13 +1073,56 @@ class Checker:
             if target.id in scope.locals:
                 if scope.locals[target.id] in ("alias", "param") and self._grows(scope, stmt):
                     self._may_be_shared(scope, target, target.id)
-                self._store(scope, target.id, stmt.value, use)
+                self._store(scope, target.id, stmt.value, use, down=1)
                 if repeats:
                     scope.holders[target.id].add(TWICE)
+                    scope.depths[target.id] = min(scope.depths[target.id], 1)
+        elif (root := _root(target)) is not None and root in scope.locals and root != scope.receiver:
+            self._store(scope, root, stmt.value, use, down=_subscripts(target) + 1)  # mine[0] += v
         elif (place := self._place(scope, target)) is not None:
             if repeats and self._type_may_hold(place[1]):
                 self._conflict(scope, stmt, place[0], {TWICE})
             self._keep(scope, stmt, place[0], place[1], stmt.value, use, inplace=True)
+
+    @staticmethod
+    def _snapshot(scope: Scope) -> Flow:
+        return dict(scope.locals), {k: set(v) for k, v in scope.holders.items()}, dict(scope.depths), dict(scope.types)
+
+    @staticmethod
+    def _restore(scope: Scope, saved: Flow) -> None:
+        scope.locals, scope.holders, scope.depths, scope.types = (
+            dict(saved[0]),
+            {k: set(v) for k, v in saved[1].items()},
+            dict(saved[2]),
+            dict(saved[3]),
+        )
+
+    @staticmethod
+    def _join(scope: Scope, other: Flow) -> None:
+        """After an ``if``, a local holds what it held in either branch."""
+        locals_, holders, depths, types = other
+        for name, state in locals_.items():
+            here = scope.locals.get(name)
+            scope.locals[name] = (
+                state
+                if here is None
+                else here
+                if state == here
+                else "alias"
+                if "fresh" not in (state, here)
+                else "param"
+                if "param" in (state, here)
+                else "alias"
+            )
+        for name, held in holders.items():
+            scope.holders.setdefault(name, set()).update(held)
+        for name, depth in depths.items():
+            scope.depths[name] = min(scope.depths.get(name, NOWHERE), depth)
+        for name, t in types.items():
+            if name in scope.types and scope.types[name] != t:
+                scope.types[name] = None
+            else:
+                scope.types.setdefault(name, t)
 
     def _iterate(self, scope: Scope, loop: ast.For) -> None:
         """A loop that changes in place what it iterates over sees it change, where a checker iterates a copy."""
@@ -1092,14 +1148,103 @@ class Checker:
             scope.holders[name] = self._held(scope, source, "iter", name)
             scope.types[name] = part
 
-    def _store(self, scope: Scope, name: str, value: ast.expr, use: Use, *, replace: bool = False) -> None:
-        """The local ``name`` now holds ``value``, or its parts (``use``): the fields it is, and the parts of a parameter, or of a local that may be shared, that it holds."""
+    def _store(self, scope: Scope, name: str, value: ast.expr, use: Use, *, replace: bool = False, down: int = 0) -> None:
+        """The local ``name`` now holds ``value``, or its parts (``use``), ``down`` levels below it: the fields it is, and the parts of a parameter, or of a local that may be shared, that it holds."""
         held = self._held(scope, value, use, name)
+        depth = _down(self._shared_from(scope, value) if use == "value" else _up(self._shared_from(scope, value)), down)
+        if TWICE in held:
+            depth = min(depth, 1)
         if replace:
             scope.holders[name] = held
+            scope.depths[name] = depth
         else:
             scope.holders.setdefault(name, set()).update(held)
+            scope.depths[name] = min(scope.depths.get(name, NOWHERE), depth)
         self._share_locals(scope, value, use)
+
+    def _shared_from(self, scope: Scope, node: ast.expr) -> int:
+        """How far down ``node``'s value has parts that the state or a caller holds too: 0 if the value itself is, 1 if its elements are, NOWHERE if none is."""
+        depth = self._shared_from_expr(scope, node)
+        levels = _levels(self._type_of(scope, node))
+        return NOWHERE if levels is not None and depth >= levels else depth  # below its type's containers are numbers
+
+    def _shared_from_expr(self, scope: Scope, node: ast.expr) -> int:
+        if isinstance(node, ast.Name):
+            if scope.locals.get(node.id) != "fresh":
+                return 0  # a parameter, an alias, a loop variable: the value itself
+            return scope.depths.get(node.id, 1 if scope.holders.get(node.id) else NOWHERE)
+        if isinstance(node, ast.Subscript):
+            inner = self._shared_from(scope, node.value)
+            return max(inner, 1) if _is_slice(node) else _up(inner)  # a slice is a copy, an element is one level up
+        if isinstance(node, (ast.Constant, ast.Compare, ast.UnaryOp)):
+            return NOWHERE
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            return min((self._within(scope, e) for e in node.elts), default=NOWHERE)
+        if isinstance(node, ast.Dict):
+            return min(
+                (
+                    self._within(scope, v) if k is not None else self._copied(scope, v)
+                    for k, v in zip(node.keys, node.values, strict=True)
+                ),
+                default=NOWHERE,
+            )
+        if isinstance(node, ast.BinOp):
+            both = min(self._shared_from(scope, node.left), self._shared_from(scope, node.right))
+            return min(both, 1) if isinstance(node.op, ast.Mult) else max(both, 1)  # x * 2 holds each of x's parts twice
+        if isinstance(node, ast.IfExp):
+            return min(self._shared_from(scope, node.body), self._shared_from(scope, node.orelse))
+        if isinstance(node, ast.BoolOp):
+            return min(self._shared_from(scope, e) for e in node.values)
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
+            return self._shared_from_comprehension(scope, node)
+        if isinstance(node, ast.Call):
+            return self._shared_from_call(scope, node)
+        return 0
+
+    def _within(self, scope: Scope, element: ast.expr) -> int:
+        """How far down a container of ``element``, or of the elements of ``*element``, has parts held elsewhere."""
+        if isinstance(element, ast.Starred):
+            return self._copied(scope, element.value)
+        return _down(self._shared_from(scope, element), 1)
+
+    def _copied(self, scope: Scope, node: ast.expr) -> int:
+        """How far down a copy of ``node``'s value has them: its elements are the copy's."""
+        return max(self._shared_from(scope, node), 1)
+
+    def _shared_from_comprehension(self, scope: Scope, node: ast.ListComp | ast.SetComp | ast.GeneratorExp | ast.DictComp) -> int:
+        saved = dict(scope.locals)
+        try:
+            for gen in node.generators:
+                for n in self._targets(scope, gen.target):
+                    scope.locals[n] = "alias"
+            if isinstance(node, ast.DictComp):
+                return self._copied(scope, node.key) if node.value is None else _down(self._shared_from(scope, node.value), 1)
+            return self._within(scope, node.elt)
+        finally:
+            scope.locals = saved
+
+    def _shared_from_call(self, scope: Scope, node: ast.Call) -> int:
+        func = node.func
+        args = [a.value if isinstance(a, ast.Starred) else a for a in node.args]
+        every = [*args, *(k.value for k in node.keywords)]
+        if isinstance(func, ast.Name) and func.id in VALUE_CALLS:
+            return NOWHERE
+        if isinstance(func, ast.Name) and func.id in COPY_CALLS:
+            if func.id in ("min", "max") and len(args) == 1:
+                return _up(self._shared_from(scope, args[0]))  # an element of it
+            return max(min((self._shared_from(scope, a) for a in args), default=NOWHERE), 1)
+        if isinstance(func, ast.Attribute) and not (isinstance(func.value, ast.Name) and func.value.id == scope.receiver):
+            inner = self._shared_from(scope, func.value)
+            if func.attr == "copy" or func.attr in VIEWS:
+                return max(inner, 1)
+            if func.attr in SET_OPERATIONS:
+                return max(min([inner, *(self._shared_from(scope, a) for a in args)]), 1)
+            if func.attr in ELEMENT_GETS:
+                return min([_up(inner), *(self._shared_from(scope, a) for a in args[1:])])
+        # a method of the state may give a field; a function of the module, anything made of its arguments
+        if isinstance(func, ast.Name) and all(self._shared_from(scope, a) >= NOWHERE for a in every):
+            return NOWHERE
+        return 0
 
     def _held(self, scope: Scope, value: ast.expr, use: Use, name: str) -> set[str]:
         """What a local ``name`` bound to ``value`` holds: the fields it is, or has the parts of, and the parts of the parameters and shared locals it is made of, which are the caller's or the state's own."""
@@ -1166,7 +1311,7 @@ class Checker:
             return kinds.pop() if len(kinds) == 1 else None
         if isinstance(node, (ast.List, ast.Set, ast.Tuple)):
             items = [self._type_of(scope, e) for e in node.elts]
-            if all(t is not None and not may_change(t) for t in items):
+            if items and all(t is not None and not may_change(t) for t in items):  # [] may come to hold lists
                 return TypeRef("set" if isinstance(node, ast.Set) else "seq", (SCALAR,))
             return None
         if isinstance(node, (ast.ListComp, ast.SetComp)):
@@ -1412,7 +1557,12 @@ class Checker:
             return Level.STATE
         if isinstance(root, ast.Name) and root.id != scope.receiver:
             state = scope.locals.get(root.id)
-            if state == "fresh" and isinstance(value, ast.Subscript) and (held := scope.holders.get(root.id)):
+            if (
+                state == "fresh"
+                and isinstance(value, ast.Subscript)
+                and (held := scope.holders.get(root.id))
+                and (not depth or depth >= scope.depths.get(root.id, 1))  # the parts above it are the local's own
+            ):
                 self.error(
                     scope,
                     node,
@@ -1429,6 +1579,15 @@ class Checker:
             return Level.CONSTANT
         self.error(scope, node, "unsupported", f"changing {ast.unparse(value)} in place is not supported")
         return Level.CONSTANT
+
+
+def _subscripts(node: ast.expr) -> int:
+    """How many elements down ``node`` is of the name it starts at, as in 2 for ``mine[0][1]``."""
+    count = 0
+    while isinstance(node, ast.Subscript):
+        count += not _is_slice(node)
+        node = node.value
+    return count
 
 
 def _root(node: ast.expr) -> str | None:
@@ -1458,6 +1617,29 @@ def _named(owner: str) -> str:
 def _field_of(owner: str) -> str:
     """The field or local an owner is of: ``rows`` for ``rows^``."""
     return owner.rstrip(PARTS + PART)
+
+
+def _down(depth: int, by: int = 1) -> int:
+    """The depth of the same parts of a container ``by`` levels further out."""
+    return NOWHERE if depth >= NOWHERE else depth + by
+
+
+def _up(depth: int) -> int:
+    """The depth of the same parts of an element of the value: one level less."""
+    return NOWHERE if depth >= NOWHERE else max(depth - 1, 0)
+
+
+def _levels(t: TypeRef | None) -> int | None:
+    """How many levels of containers a value of type ``t`` may have: 0 for a number, 1 for ``list[int]``; None if it is not known."""
+    if t is None:
+        return None
+    if not may_change(t):
+        return 0
+    if t.kind in ("seq", "set", "dict", "tuple", "union"):
+        parts = t.args[1:] if t.kind == "dict" else t.args
+        inner = [_levels(a) for a in parts]
+        return None if None in inner else (1 if t.kind != "union" else 0) + max((i for i in inner if i is not None), default=0)
+    return None
 
 
 def _deep(owner: str) -> str:
@@ -1567,7 +1749,6 @@ def _is_fresh(value: ast.expr) -> bool:
             ast.BinOp,
             ast.UnaryOp,
             ast.Compare,
-            ast.BoolOp,
         ),
     ):
         return True

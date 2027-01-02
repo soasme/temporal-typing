@@ -38,6 +38,7 @@ class S:
     seen: State[set[int]] = field(default_factory=set)
     table: State[dict[int, list[int]]] = field(default_factory=lambda: {0: [3]})
     n: State[int] = 0
+    cube: State[list[list[list[int]]]] = field(default_factory=lambda: [[[4]]])
 {methods}
     def view(self) -> list[int]:
         return self.xs
@@ -518,6 +519,7 @@ READ = [
     ("list[list[int]]", "self.rows = list(param); self.rows.append([6])"),
     ("list[list[int]]", "self.rows = param[:]; self.rows[0] = [6]"),
     ("list[list[int]]", "self.rows = [list(r) for r in param]; self.rows[0].append(6)"),
+    ("list[list[int]]", "self.rows.append(list(param[0])); self.rows[-1].append(9)"),
     ("list[int]", "mine = list(self.rows); self.rows.append([6])"),
     ("list[int]", "self.rows = list(self.rows); self.rows.append([6])"),
     ("list[int]", "self.rows = list(self.rows); self.rows[0].append(6)"),
@@ -566,6 +568,13 @@ CALLEES = [
     "mine = [[0]]\nmine[0] = p[0]\nmine[0].append(9)",
     "mine = []\nfor r in p:\n    mine += [r]\nmine[0].append(9)",
     "mine = []\nmine.extend([r for r in p])\nmine[0].append(9)",
+    "mine = [[0]]\nmine[0].append(p[0])\nmine[0][1].append(9)",
+    "mine = [[0]]\nmine[0] += p\nmine[0][1].append(9)",
+    "mine = [[]]\nmine[0].extend(p)\nmine[0][0].append(9)",
+    "mine = p or []\nmine.append([1])",
+    "if p:\n    mine = [p[0]]\nelse:\n    mine = []\nmine[0].append(9)",
+    "mine = [p[0]]\nfor i in range(0):\n    mine = []\nmine[0].append(9)",
+    "mine = []\nfor r in p:\n    mine = mine + [r]\nmine[0].append(9)",
 ]
 """What a callee of ``self.h(self.rows)`` (``p: list[list[int]]``) does with a copy of, or a value made of, its parameter that changes an inner list, which Python shares with the field."""
 
@@ -601,6 +610,30 @@ WAYS = [
     ("a function of the module", "f(self.rows)", LIST, "function", INNER),
     ("a function of the module, by keyword", "f(p=self.rows)", LIST, "function", INNER),
 ]
+
+CUBE = "list[list[list[int]]]"
+COPIES = ["list({x})", "{x}[:]", "{x}.copy()", "[e for e in {x}]", "[*{x}]", "sorted({x})", "{x} + []"]
+"""Each copy of ``p`` (depth 0), ``p[0]`` (depth 1) and ``p[0][0]`` (depth 2): it holds the parts one level down."""
+PATHS = ["p", "p[0]", "p[0][0]"]
+PUTS = [
+    ("", "m = {F}"),
+    ("[0]", "m = []\nm.append({F})"),
+    ("[0]", "m = [{F}]"),
+    ("[0]", "m = [[0]]\nm[0] = {F}"),
+    ("[0]", "m = []\nm += [{F}]"),
+    ("[0]", "m = {}\nm[0] = {F}"),
+    ("[0]", "m = []\nm.extend([{F}])"),
+]
+"""Each way to put the copy in a local: the copy is ``m`` itself, or ``m[0]``."""
+CHANGES = [
+    "m{at}.append(9)",
+    "m{at}[0].append(9)",
+    "m{at}[0][0].append(9)",
+    "m{at}.clear()",
+    "m{at}[0] += [9]",
+    "m{at}[0][0] += [9]",
+]
+"""Each change in place of the copy, of an element of it, and of an element of that."""
 
 PROBES = ["self.xs.append(6)", "self.ys.append(7)", "self.rows[0].append(9)", "self.rows[0] += [9]", "self.table[0].append(10)"]
 """What the other action changes in place, to see whether a statement's values are held twice."""
@@ -645,6 +678,22 @@ class Sharing(unittest.TestCase):
                 path.write_text(source, encoding="utf-8")
                 self.assertFalse(differs(source))
                 self.assertEqual(load([path]).errors, ())
+
+    def test_a_change_is_refused_exactly_where_a_copy_shares_what_it_changes(self) -> None:
+        """A copy holds the parts one level down: ``list(p)`` of a ``list[list[list[int]]]`` shares ``p[*]``, ``list(p[0])`` shares ``p[0][*]``, and ``list(p[0][0])`` shares nothing."""
+        wrong, cases = [], 0
+        for copy_of, path, (at, put), change in itertools.product(COPIES, PATHS, PUTS, CHANGES):
+            body = put.replace("{F}", copy_of.replace("{x}", path)) + "\n" + change.replace("{at}", at)
+            source = calling("self.h(self.cube)", f"p: {CUBE}", body)
+            try:
+                run(source, False, ("a",))
+            except Exception:  # an element that is a number has no append
+                continue
+            cases += 1
+            if differs(source) != bool(self.errors(source)):
+                wrong.append((differs(source), body))
+        self.assertEqual(wrong, [])
+        self.assertGreater(cases, 400)
 
     def refused(self, source: str) -> None:
         self.assertTrue(differs(source))
