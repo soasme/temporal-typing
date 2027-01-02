@@ -144,6 +144,13 @@ class Blood(unittest.TestCase):
         self.assertIn("FAIL", out)
         self.assertIn("conformance release", out)
 
+    def test_the_reading_in_the_docs_is_what_the_command_prints(self) -> None:
+        page = (ROOT / "docs" / "languages" / "blood.md").read_text(encoding="utf-8")
+        shown = page.split("$ PYTHONPATH=blood python3 -m temporal_typing_blood blood/examples/hour_clock.blood\n")[1].split(
+            "```"
+        )[0]
+        self.assertEqual(shown.rstrip("\n"), "\n".join(summary(load(["blood/examples/hour_clock.blood"]), False)))
+
     def test_a_file_that_does_not_parse_is_a_syntax_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bad.blood"

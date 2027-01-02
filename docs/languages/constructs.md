@@ -4,8 +4,8 @@
 
 What each front-end reads and what it refuses, with the diagnostic it
 gives, as its tests check it. [checker.md §9](../checker.md) says what
-each code means. The Rust front-end, experimental, has no case in the
-suite yet.
+each code means. The Rust and Blood front-ends, experimental, have no
+case in this page yet; blood/cases holds Blood's.
 
 ## Python
 

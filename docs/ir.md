@@ -39,7 +39,7 @@ version. Their JSON Schemas are
 | Key | Is |
 | --- | --- |
 | `temporal_ir` | The version, `0` (§11). |
-| `language` | `python`, `typescript` or `rust`: how a checker prints values (§8). |
+| `language` | `python`, `typescript`, `rust` or `blood`: how a checker prints values (§8). |
 | `files` | The source files, in the order `at` refers to them. |
 | `specs` | Specifications (§3). |
 | `functions` | Contracts, and the functions predicates and bodies call (§3.5). |
@@ -479,6 +479,8 @@ types for one IR type:
 | a map | `{1: 'a'}` | `Map {1 => "a"}` | `{1: "a"}` |
 | a model value | `Proc('p1')` | `"p1"`, as the string it is | `Proc("p1")` |
 | a variant | | | `Some(1)`, `None` |
+
+A `blood` document is printed as `rust`'s is, with a Blood integer as a `rust` one.
 
 ## 9. What a checker must do
 
