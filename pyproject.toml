@@ -1,6 +1,6 @@
 [project]
 name = "temporal-typing"
-version = "0.13.1"
+version = "1.0.0"
 description = "Declare behavioural specifications in Python with typing annotations, using the semantics of TLA+."
 readme = "README.md"
 license = "MIT"
@@ -12,7 +12,7 @@ requires-python = ">=3.10"
 dependencies = []
 keywords = ["tla+", "formal-methods", "specification", "verification", "contracts", "typing"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",

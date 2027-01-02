@@ -107,6 +107,16 @@ key, division by zero, an arithmetic overflow, a failed assertion) is a
 failure of the specification, not an undefined value. Each language's page
 says what its meaning is.
 
+A value is held once. A list, set, dict or array that a program holds under
+two names (`self.ys = self.xs`), or twice in one container
+(`[self.xs] * 2`), is one value in the language and two in TLA⁺, and the two
+differ where a change in place shows through the other name. No meaning is
+given to that here: a front-end refuses a body that puts a value under a
+second name or inside another container, in any form, and changes it in place,
+unless what it holds is a copy ([checker.md §4.3](checker.md)), and
+how to read one that nothing changes is left to a later release
+([ROADMAP.md](../ROADMAP.md)).
+
 ## 4. Class clauses
 
 The class's clauses are named by their key. The predicate's one parameter,

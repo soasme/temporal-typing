@@ -167,9 +167,11 @@ describe("the documents", () => {
   const tanny = process.env["TANNY"];
   it("the guide's models have the same verdicts in Python and TypeScript", { skip: tanny === undefined && "TANNY names no tanny binary" }, () => {
     const text = fs.readFileSync(path.join(REPO, "docs/guide.md"), "utf8");
+    // a Python block that replays, tests or guards runs code: a module that holds it is not one a checker reads
+    const runs = /\b(replay|machine|guard)\(/;
     const of = (lang: string) =>
       fenced(text)
-        .filter((b) => b.lang === lang)
+        .filter((b) => b.lang === lang && !(lang === "python" && runs.test(b.body)))
         .map((b) => b.body)
         .join("\n");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tt-guide-"));

@@ -32,6 +32,15 @@ export function refuse(code: Code, node: ts.Node, message: string): never {
   throw new Refused(code, node, message);
 }
 
+/** The TypeScript the front-end reads with is the installed one, and it needs the compiler API, which TypeScript 7 has not. */
+export function requireCompilerApi(api: { version?: string; ScriptTarget?: unknown } = ts): void {
+  if (api.ScriptTarget === undefined) {
+    throw new Error(
+      `temporal-typing reads TypeScript through its compiler API, which the installed typescript${api.version ? ` ${api.version}` : ""} does not have: use TypeScript 5.9 to 6 (package.json's peer dependency)`,
+    );
+  }
+}
+
 export class Program {
   readonly program: ts.Program;
   readonly checker: ts.TypeChecker;
@@ -44,6 +53,7 @@ export class Program {
     files: readonly string[],
     private readonly env: Env,
   ) {
+    requireCompilerApi();
     const path = env.path;
     this.files = [...files];
     const options: ts.CompilerOptions = {

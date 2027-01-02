@@ -5,7 +5,7 @@ with the semantics of TLA⁺ ([docs/semantics.md](https://github.com/soasme/temp
 front-end reads them from source, never running it, and writes each model as
 a [Temporal IR](https://github.com/soasme/temporal-typing/blob/main/docs/ir.md) document that a checker, such as Tanny, checks.
 
-This is version 0.1, before 1.0: the API and the IR may change.
+Its exports, commands and the IR it writes are stable from 1.0 ([ROADMAP.md](https://github.com/soasme/temporal-typing/blob/main/ROADMAP.md)). It reads your code with the `typescript` you installed, 5.9.3 to 6.
 
 ```ts
 import { action, init, invariant, Model, prime, range, spec, type State } from "temporal-typing";

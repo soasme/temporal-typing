@@ -159,7 +159,13 @@ const args = process.argv.slice(2);
 if (args[0] === "replay") {
   process.exitCode = await replayMain(args.slice(1));
 } else {
-  main();
+  try {
+    main();
+  } catch (e) {
+    if (!(e instanceof Error) || !e.message.startsWith("temporal-typing reads TypeScript")) throw e;
+    console.error(e.message);
+    process.exitCode = 2;
+  }
 }
 
 function main(): void {

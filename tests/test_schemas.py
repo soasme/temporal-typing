@@ -87,6 +87,9 @@ class Schemas(unittest.TestCase):
         section = text[text.index("## 10. Traces") : text.index("## 11.")]
         steps, states = re.findall(r"^```\w*\n(.*?)^```", section, re.S | re.M)
         self.valid(self.trace, json.loads(steps))
+        located = json.loads(steps)
+        located["steps"][1]["at"] = "examples/die_hard.py:32"
+        self.valid(self.trace, located)
         for line in states.splitlines():
             self.valid(self.state, json.loads(line))
         self.assertFalse(self.trace.is_valid({**json.loads(steps), "temporal_trace": 1}))
